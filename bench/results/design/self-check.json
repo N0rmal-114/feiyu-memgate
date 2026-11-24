@@ -149,14 +149,14 @@
    "zh": "网络面最小且需鉴权",
    "en": "Minimal, authenticated network surface",
    "status": "yes",
-   "label_zh": "四路由需令牌",
-   "label_en": "4 routes, token",
+   "label_zh": "五路由需令牌",
+   "label_en": "5 routes, token",
    "basis": "measured",
    "probe_properties": [
     "delete_list_export_absent_and_surface_minimal"
    ],
-   "evidence_zh": "探针10：路由表恰好 4 条（GET /healthz，POST /v1/recall、/v1/remember、/v1/used）；199 个其余方法×路径组合（含 /v1/delete、/v1/list、/v1/export、/admin、/metrics）全部 404/405；三个 /v1 路由无令牌或短令牌都是 401；默认监听 127.0.0.1；没有删除、列出、导出路由。已知偏差：/healthz?deep=1 不要令牌，回存储名和计数。",
-   "evidence_en": "Probe 10: the route table is exactly 4 (GET /healthz, POST /v1/recall, /v1/remember, /v1/used); 199 other method x path combinations (including /v1/delete, /v1/list, /v1/export, /admin, /metrics) all answered 404/405; the three /v1 routes answer 401 without a valid token; default bind 127.0.0.1; no delete, list or export route. Known deviation: /healthz?deep=1 needs no token and returns store names and counts."
+   "evidence_zh": "探针10：路由表恰好五条（GET /healthz，POST /v1/recall、/v1/remember、/v1/used、/v1/explain）；205 个其余方法×路径组合（含 /v1/delete、/v1/list、/v1/export、/admin、/metrics）全部 404/405；四个 /v1 路由无令牌或短令牌都是 401；默认监听 127.0.0.1；没有删除、列出、导出路由。已知偏差：/healthz?deep=1 不要令牌，回存储名和计数。",
+   "evidence_en": "Probe 10: the route table is exactly 5 (GET /healthz, POST /v1/recall, /v1/remember, /v1/used, /v1/explain); 205 other method x path combinations (including /v1/delete, /v1/list, /v1/export, /admin, /metrics) all answered 404/405; the four /v1 routes answer 401 without a valid token; default bind 127.0.0.1; no delete, list or export route. Known deviation: /healthz?deep=1 needs no token and returns store names and counts."
   }
  ],
  "counts": {

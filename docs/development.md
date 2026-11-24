@@ -59,11 +59,11 @@ python -B -m feiyu_memgate check --config examples/quickstart/gateway.toml
 
 ```text
 存储：
-  private: sqlite，可写
+  private: sqlite，可写；受众 主人
 租户来源：
   （没有）
 客户端：
-  owner: 召回 private；写入 private；租户 无；公开 否；每日写入上限 50；令牌 有可用令牌
+  owner: 召回 private；写入 private；租户 无；公开 否；受众 主人；每日写入上限 50；令牌 有可用令牌
 召回阶段（按顺序）：min_score -> redact -> dedupe -> budget
 分数线档位：min_score broad
 写入关卡（按顺序）：redact -> daily_cap

@@ -1,4 +1,5 @@
-"""The HTTP face of the gateway: POST /v1/recall, POST /v1/remember, POST /v1/used, GET /healthz.
+"""The HTTP face of the gateway: POST /v1/recall, POST /v1/remember, POST /v1/used,
+POST /v1/explain and GET /healthz.
 
 Standard library only. The server is built to stay answerable: a connection cap, a
 wall-clock deadline for reading a request, bounded bodies, and an access log that

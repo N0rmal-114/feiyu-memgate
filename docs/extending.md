@@ -103,7 +103,7 @@ python -B loop.py 2>/dev/null        # 进程内网关的访问日志写在标�
 
 ## 用别的语言接入
 
-接口就是 HTTP：`POST /v1/recall`、`POST /v1/remember`、`POST /v1/used`、`GET /healthz`，都是 JSON，令牌放在 `Authorization: Bearer <令牌>` 里。请求和回答的每个字段、写死的上限、全部错误码见 [api.md](api.md)。网关只说明文 HTTP，要跨机器、要 TLS，在前面自己加。
+接口就是 HTTP：`POST /v1/recall`、`POST /v1/remember`、`POST /v1/used`、`POST /v1/explain`（只有配置了 `explain = true` 的客户端能用）、`GET /healthz`，都是 JSON，令牌放在 `Authorization: Bearer <令牌>` 里。请求和回答的每个字段、写死的上限、全部错误码见 [api.md](api.md)。网关只说明文 HTTP，要跨机器、要 TLS，在前面自己加。
 
 网关只做存储和检索。下面这些要客户端自己做，Python 客户端（`feiyu_memgate.client`）替你做了，换语言就要自己做：
 

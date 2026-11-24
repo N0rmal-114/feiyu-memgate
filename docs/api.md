@@ -25,7 +25,7 @@
 
 | 接口 | 范围 |
 |---|---|
-| HTTP 接口 | `/v1` 下的 `POST /v1/recall`、`POST /v1/remember`、`POST /v1/used`，和 `GET /healthz`。见 [HTTP 接口](#http-接口) |
+| HTTP 接口 | `/v1` 下的 `POST /v1/recall`、`POST /v1/remember`、`POST /v1/used`、`POST /v1/explain`，和 `GET /healthz`。见 [HTTP 接口](#http-接口) |
 | Python 客户端 | `feiyu_memgate.client` 的 `__all__` 里的名字：`MemoryClient`、`LocalClient`、`BlockFormatter`、`format_block`、`QueryShaper`、`build_query`、`previous_user_text`、`meaningful`。见 [Python 客户端](#python-客户端) |
 | 扩展接口 | `feiyu_memgate.pieces` 的 `__all__` 里的名字，[pieces.md](pieces.md) 称它们是对拼图的承诺。见 [扩展接口](#扩展接口) |
 | 命令行 | `feiyu-memgate` 和它的子命令（也可以用 `python -m feiyu_memgate`）。见 [命令行](#命令行) |
@@ -867,7 +867,7 @@ class Hit:
 
 #### 记忆的字段
 
-除了文字和日期，一条记忆还可以带七个可选的字段，每个都是一小段字符串：`model.FIELDS = ("speaker", "about", "channel", "audience", "origin", "event_date", "kind")`。其中 `speaker`（谁说的）和 `about`（说的是谁）现在只是记录里有的字段，还没有东西往里填；其余五个可以从 `POST /v1/remember` 的消息里带进来（见上）。`model.clean_fields(fields)` 检查一组字段：值是 `None` 的丢掉，键不在 `FIELDS` 里、值不是 1 到 128 个字符的字符串，抛 `ValueError`。值应该是什么由网关规定，存储只管记。
+除了文字和日期，一条记忆还可以带七个可选的字段，每个都是一小段字符串：`model.FIELDS = ("speaker", "about", "channel", "audience", "origin", "event_date", "kind")`。其中 `speaker`（谁说的）和 `about`（说的是谁）只有配了 `[identity]` 时网关才往里填（见“账号和身份”）；其余五个可以从 `POST /v1/remember` 的消息里带进来（见上）。`model.clean_fields(fields)` 检查一组字段：值是 `None` 的丢掉，键不在 `FIELDS` 里、值不是 1 到 128 个字符的字符串，抛 `ValueError`。值应该是什么由网关规定，存储只管记。
 
 记录字段的后端要做到：
 
@@ -1174,7 +1174,7 @@ feiyu-memgate restamp --config FILE --store NAME [--tenant ID] (--missing | --al
 
 ## DSH 插件的接口
 
-这一节说的是插件 `dsh-feiyu-memgate`（`plugins/dsh-feiyu-memgate/`）。设置项和 `/memgate` 命令在插件的 [README.zh.md](../plugins/dsh-feiyu-memgate/README.zh.md) 里，每个版本改了什么在它的 [CHANGELOG.md](../plugins/dsh-feiyu-memgate/CHANGELOG.md) 里。下面是别的程序会碰到的三样东西：给模型的工具、插件加进对话的消息、设置页面用的两条 HTTP 路由。
+这一节说的是插件 `dsh-feiyu-memgate`（`plugins/dsh-feiyu-memgate/`）。设置项和 `/memgate` 命令在插件的 [README.zh.md](../plugins/dsh-feiyu-memgate/README.zh.md) 里，每个版本改了什么在它的 [CHANGELOG.md](../plugins/dsh-feiyu-memgate/CHANGELOG.md) 里。下面是别的程序会碰到的三样东西：给模型的工具、插件加进对话的消息、设置页面用的五条 HTTP 路由。
 
 ### 给模型的工具
 
@@ -1198,12 +1198,15 @@ feiyu-memgate restamp --config FILE --store NAME [--tenant ID] (--missing | --al
 
 ### HTTP 路由
 
-两条路由挂在宿主的网页服务上，只回应所有者的会话：先过宿主的 Host、Origin 检查和登录校验，再要求身份是所有者。没有登录是 401，不是所有者或被宿主的检查拒绝是 403，宿主的连接服务不可用是 503。回答都是 JSON，带 `cache-control: no-store`；出错时是 `{ "code": "..." }`。
+五条路由挂在宿主的网页服务上，只回应所有者的会话：先过宿主的 Host、Origin 检查和登录校验，再要求身份是所有者。没有登录是 401，不是所有者或被宿主的检查拒绝是 403，宿主的连接服务不可用是 503。回答是 JSON，带 `cache-control: no-store`；出错时是 `{ "code": "..." }`。只有图片路由例外：它回图片，出错时只有状态码，没有正文。
 
 | 路由 | 方法 | 作用 |
 |---|---|---|
 | `/feiyu-memgate/status` | `GET`、`HEAD` | 插件的状态。其他方法 405 `method-not-allowed`；读不出状态 500 `status-unavailable` |
 | `/feiyu-memgate/models` | `GET`、`HEAD`、`POST` | 本地向量模型的列表和操作。其他方法 405 `method-not-allowed` |
+| `/feiyu-memgate/try` | `POST` | 设置页面的试查：请求体 `{ "query": "..." }`，回答这句话的召回解释，不改任何东西。其他方法 405 `method-not-allowed`；415 `unsupported-media-type`，413 `too-large`，400 `bad-json`、`bad-query`（`query` 不是字符串、是空白或超过 500 个字符）。查不了时仍回 200，是 `{ "ok": false, "code": ... }`，`code` 为 `no-recall`、`unavailable`、`unsupported` 或 `failed` |
+| `/feiyu-memgate/changelog` | `GET`、`HEAD` | 插件自己 CHANGELOG.md 里已发布的版本，回 `{ "version", "entries" }`。其他方法 405 `method-not-allowed`；500 `changelog-unavailable` |
+| `/feiyu-memgate/art/<名字>` | `GET`、`HEAD` | 设置页面里吉祥物的图，`image/webp`；名字只有 `mascot-ready.webp`、`mascot-busy.webp`、`mascot-asleep.webp`、`mascot-trouble.webp`、`mascot-nag.webp` 五个，别的路径不是这条路由。带 `If-None-Match` 且没变时回 304。其他方法 405；文件缺失或不是图的大小 404；读不出 500。这几种出错回答没有正文，401、403、503 也是 |
 
 `GET /feiyu-memgate/status` 的回答（不含任何记忆、查询、令牌或密钥；密钥只说有没有设置）：
 
@@ -1235,7 +1238,7 @@ feiyu-memgate restamp --config FILE --store NAME [--tenant ID] (--missing | --al
 
 请求不合格时的状态码和 `code`：415 `unsupported-media-type`，413 `too-large`，400 `bad-json`、`bad-action`、`confirm-required`、`bad-decision`、`bad-id`、`bad-licence`。合格的请求回 200，`{ "result": { "ok", "code", "problem", "licence" }, "view": ... }`：`result.ok` 为假时 `problem` 是给人看的原因，`view` 和 `GET` 的回答相同，是设置页面要显示的模型列表和当前进度。
 
-这两条路由是给插件自己的设置页面用的，字段会随页面的需要增减，改动记在插件的更新记录里。
+这些路由是给插件自己的设置页面用的，字段会随页面的需要增减，改动记在插件的更新记录里。
 
 ### 和向量插件之间
 

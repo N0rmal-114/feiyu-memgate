@@ -329,7 +329,7 @@ In an updated question, the same fact has a newer and an older memory. The table
 
 Systems where the newer memory was delivered on fewer than 5 questions are not listed (the keyword backend's 3/4 with the precise profile is left over from the earlier table). The two Hindsight model configurations deliver observations that a model consolidated, and the adapter gives them the id of the earliest memory among their source facts, so the numbers in those two rows depend on that id rule; in the configuration without a model each memory is an independent verbatim chunk and the rule does not apply. Other configurations of this project, default (broad profile): bge-small-zh 11/15, bge-base-zh 12/15, embeddinggemma 12/19, qwen3-embedding 14/19; precise profile: 11/11, 8/10, 9/9, 10/10. With the broad profile every configuration except `openviking` is short of all correct, because its score thresholds are wider than the range `newer_first` works on: this stage reorders only among candidates whose score is at least 85% of the best score, and candidates outside that range keep their original position.
 
-`newer_first` reorders only the candidates that passed the score thresholds. It does not change which memories are delivered, so the numbers in the default delivery table above did not change because of it. It does not judge whether two memories contradict each other, and it does not invalidate the older one. It has no effect on a memory without a date. By the backend's own ranking (without the recall stages), every system ranks the newer memory before the older one between 5% and 65% of the time, and this project is also at 50% – 55%. The test set has only 20 updated questions and the development set has 12, so the sample is small.
+`newer_first` reorders only the candidates that passed the score thresholds. It drops no candidate (where the limit or the character budget cuts the list, the memories delivered can differ), and the numbers in the default delivery table above did not change because of it. It does not judge whether two memories contradict each other, and it does not invalidate the older one. It has no effect on a memory without a date. By the backend's own ranking (without the recall stages), every system ranks the newer memory before the older one between 5% and 65% of the time, and this project is also at 50% – 55%. The test set has only 20 updated questions and the development set has 12, so the sample is small.
 
 ### Cost
 
@@ -879,7 +879,7 @@ Properties beyond retrieval, measured one by one on this project with probe scri
 | Output is bounded, whole items kept or dropped | ✓ | Item limit 10. Within the character budget an item is kept whole or dropped. An oversize item is dropped whole |
 | Forgetting is recoverable | ✓ | A forgotten memory is archived first and can be restored unchanged during the retention period |
 | Writes do not need an LLM | ✓ | With the network disconnected, all writes and recalls on the SQLite path succeed |
-| Minimal network surface, authentication required | ✓ | Only 4 routes. The other 199 combinations of method and path all return 404 or 405 |
+| Minimal network surface, authentication required | ✓ | Only 5 routes. The other 205 combinations of method and path all return 404 or 405 |
 
 How each check was done, the numbers, and the places where a check did not pass are in [bench/results/design/self-check.en.md](bench/results/design/self-check.en.md). The probes were written and run by this project, and they show only that these checks hold on this version.
 
@@ -1178,7 +1178,7 @@ Version 0.1.0. Running the tests needs no installation:
 python -m unittest discover -s tests -t .
 ```
 
-The gateway currently has 1470 tests and the two plugins another 427; they run automatically on Linux and Windows for every push and pull request. The gateway's approach comes from the version that actually ran in the project it was extracted from, but note the following:
+The gateway currently has 2386 tests and the two plugins another 796; they run automatically on Linux and Windows for every push and pull request. The gateway's approach comes from the version that actually ran in the project it was extracted from, but note the following:
 
 - This version, after the rework into a framework, has not yet run in production for a long time.
 - The forgetting curve has been verified only in simulation and is off by default.
