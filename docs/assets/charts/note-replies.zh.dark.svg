@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="444" viewBox="0 0 1000 444" role="img" lang="zh">
+<style>text{font-family:-apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Helvetica Neue", Arial, sans-serif;fill:#c3c2b7;font-size:13px}.t{font-size:17px;font-weight:600;fill:#f0efec}.l{font-size:13px;fill:#f0efec}.lb{font-size:13px;font-weight:600;fill:#f0efec}.s{font-size:11px;fill:#c3c2b7}.grid{stroke:#2c2c2a;stroke-width:1;fill:none}.axis{stroke:#383835;stroke-width:1;fill:none}.tick{stroke:#f0efec;stroke-width:2;fill:none}.lead{stroke-width:1;fill:none}.fa{fill:#3987e5}.fo{fill:#898781}.tint{fill:#898781;fill-opacity:0.35}</style>
+<rect width="1000" height="444" fill="#1a1a19"/>
+<text x="24.0" y="32.0" class="t">四个设置和现在的产品盲评配对：按轮（左）和按会话（右）</text>
+<rect x="24.0" y="47.0" width="14" height="8" rx="2" fill="#3987e5"/>
+<text x="46.0" y="56.0" class="s">偏好该设置</text>
+<rect x="123.0" y="47.0" width="14" height="8" rx="2" fill="#898781"/>
+<text x="145.0" y="56.0" class="s">持平</text>
+<rect x="189.0" y="47.0" width="14" height="8" rx="2" fill="#d95926"/>
+<text x="211.0" y="56.0" class="s">偏好基线</text>
+<rect x="277.0" y="47.0" width="14" height="8" rx="2" fill="#898781" fill-opacity="0.3"/>
+<text x="299.0" y="56.0" class="s">未评判：回复相同，或整段会话没有评过的轮</text>
+<text x="282.0" y="100.0" class="lb">按轮，每条柱 284 轮</text>
+<text x="612.0" y="100.0" class="lb">按会话，每条柱 36 段</text>
+<line x1="282.0" y1="118.0" x2="282.0" y2="342.0" class="axis"/>
+<text x="282.0" y="360.0" class="s" text-anchor="middle">0%</text>
+<line x1="379.5" y1="118.0" x2="379.5" y2="342.0" class="grid"/>
+<text x="379.5" y="360.0" class="s" text-anchor="middle">50%</text>
+<line x1="477.0" y1="118.0" x2="477.0" y2="342.0" class="grid"/>
+<text x="477.0" y="360.0" class="s" text-anchor="middle">100%</text>
+<line x1="612.0" y1="118.0" x2="612.0" y2="342.0" class="axis"/>
+<text x="612.0" y="360.0" class="s" text-anchor="middle">0%</text>
+<line x1="709.5" y1="118.0" x2="709.5" y2="342.0" class="grid"/>
+<text x="709.5" y="360.0" class="s" text-anchor="middle">50%</text>
+<line x1="807.0" y1="118.0" x2="807.0" y2="342.0" class="grid"/>
+<text x="807.0" y="360.0" class="s" text-anchor="middle">100%</text>
+<text x="24.0" y="145.0" class="lb">after</text>
+<text x="24.0" y="159.0" class="s">回复之后再查一次，最多留 2 条</text>
+<rect x="282.0" y="141.0" width="50.1" height="24" fill="#3987e5" stroke="#1a1a19" stroke-width="2"/>
+<text x="307.1" y="157.5" class="lb" text-anchor="middle" style="fill:#000000">73</text>
+<rect x="332.1" y="141.0" width="18.5" height="24" fill="#898781" stroke="#1a1a19" stroke-width="2"/>
+<rect x="350.7" y="141.0" width="37.1" height="24" fill="#d95926" stroke="#1a1a19" stroke-width="2"/>
+<text x="369.2" y="157.5" class="lb" text-anchor="middle" style="fill:#000000">54</text>
+<rect x="387.7" y="141.0" width="89.3" height="24" fill="#1a1a19"/>
+<rect x="387.7" y="141.0" width="89.3" height="24" fill="#898781" fill-opacity="0.3" stroke="#1a1a19" stroke-width="2"/>
+<text x="432.4" y="157.5" class="lb" text-anchor="middle" style="fill:#ffffff">130</text>
+<text x="487.0" y="157.0" class="s" text-anchor="start" style="fill:#c3c2b7">p（轮）= 0.11</text>
+<rect x="612.0" y="141.0" width="92.1" height="24" fill="#3987e5" stroke="#1a1a19" stroke-width="2"/>
+<text x="658.0" y="157.5" class="lb" text-anchor="middle" style="fill:#000000">17</text>
+<rect x="704.1" y="141.0" width="37.9" height="24" fill="#898781" stroke="#1a1a19" stroke-width="2"/>
+<text x="723.0" y="157.5" class="lb" text-anchor="middle" style="fill:#000000">7</text>
+<rect x="742.0" y="141.0" width="43.3" height="24" fill="#d95926" stroke="#1a1a19" stroke-width="2"/>
+<text x="763.7" y="157.5" class="lb" text-anchor="middle" style="fill:#000000">8</text>
+<rect x="785.3" y="141.0" width="21.7" height="24" fill="#1a1a19"/>
+<rect x="785.3" y="141.0" width="21.7" height="24" fill="#898781" fill-opacity="0.3" stroke="#1a1a19" stroke-width="2"/>
+<text x="796.2" y="157.5" class="lb" text-anchor="middle" style="fill:#ffffff">4</text>
+<text x="817.0" y="157.0" class="s" text-anchor="start" style="fill:#c3c2b7">p（会话）= 0.11</text>
+<text x="24.0" y="199.0" class="lb">recent</text>
+<text x="24.0" y="213.0" class="s">新对话第一轮带上上一段对话里最强的 3 条</text>
+<rect x="282.0" y="195.0" width="14.4" height="24" fill="#3987e5" stroke="#1a1a19" stroke-width="2"/>
+<rect x="296.4" y="195.0" width="8.2" height="24" fill="#898781" stroke="#1a1a19" stroke-width="2"/>
+<rect x="304.7" y="195.0" width="13.7" height="24" fill="#d95926" stroke="#1a1a19" stroke-width="2"/>
+<rect x="318.4" y="195.0" width="158.6" height="24" fill="#1a1a19"/>
+<rect x="318.4" y="195.0" width="158.6" height="24" fill="#898781" fill-opacity="0.3" stroke="#1a1a19" stroke-width="2"/>
+<text x="397.7" y="211.5" class="lb" text-anchor="middle" style="fill:#ffffff">231</text>
+<text x="487.0" y="211.0" class="s" text-anchor="start" style="fill:#c3c2b7">p（轮）= 1.00</text>
+<rect x="612.0" y="195.0" width="43.3" height="24" fill="#3987e5" stroke="#1a1a19" stroke-width="2"/>
+<text x="633.7" y="211.5" class="lb" text-anchor="middle" style="fill:#000000">8</text>
+<rect x="655.3" y="195.0" width="75.8" height="24" fill="#898781" stroke="#1a1a19" stroke-width="2"/>
+<text x="693.2" y="211.5" class="lb" text-anchor="middle" style="fill:#000000">14</text>
+<rect x="731.2" y="195.0" width="43.3" height="24" fill="#d95926" stroke="#1a1a19" stroke-width="2"/>
+<text x="752.8" y="211.5" class="lb" text-anchor="middle" style="fill:#000000">8</text>
+<rect x="774.5" y="195.0" width="32.5" height="24" fill="#1a1a19"/>
+<rect x="774.5" y="195.0" width="32.5" height="24" fill="#898781" fill-opacity="0.3" stroke="#1a1a19" stroke-width="2"/>
+<text x="790.8" y="211.5" class="lb" text-anchor="middle" style="fill:#ffffff">6</text>
+<text x="817.0" y="211.0" class="s" text-anchor="start" style="fill:#c3c2b7">p（会话）= 1.00</text>
+<text x="24.0" y="253.0" class="lb">cap3</text>
+<text x="24.0" y="267.0" class="s">第二轮起每轮最多新交 3 条</text>
+<rect x="282.0" y="249.0" width="43.3" height="24" fill="#3987e5" stroke="#1a1a19" stroke-width="2"/>
+<text x="303.6" y="265.5" class="lb" text-anchor="middle" style="fill:#000000">63</text>
+<rect x="325.3" y="249.0" width="23.3" height="24" fill="#898781" stroke="#1a1a19" stroke-width="2"/>
+<rect x="348.6" y="249.0" width="55.6" height="24" fill="#d95926" stroke="#1a1a19" stroke-width="2"/>
+<text x="376.4" y="265.5" class="lb" text-anchor="middle" style="fill:#000000">81</text>
+<rect x="404.2" y="249.0" width="72.8" height="24" fill="#1a1a19"/>
+<rect x="404.2" y="249.0" width="72.8" height="24" fill="#898781" fill-opacity="0.3" stroke="#1a1a19" stroke-width="2"/>
+<text x="440.6" y="265.5" class="lb" text-anchor="middle" style="fill:#ffffff">106</text>
+<text x="487.0" y="265.0" class="s" text-anchor="start" style="fill:#c3c2b7">p（轮）= 0.16</text>
+<rect x="612.0" y="249.0" width="65.0" height="24" fill="#3987e5" stroke="#1a1a19" stroke-width="2"/>
+<text x="644.5" y="265.5" class="lb" text-anchor="middle" style="fill:#000000">12</text>
+<rect x="677.0" y="249.0" width="32.5" height="24" fill="#898781" stroke="#1a1a19" stroke-width="2"/>
+<text x="693.2" y="265.5" class="lb" text-anchor="middle" style="fill:#000000">6</text>
+<rect x="709.5" y="249.0" width="97.5" height="24" fill="#d95926" stroke="#1a1a19" stroke-width="2"/>
+<text x="758.2" y="265.5" class="lb" text-anchor="middle" style="fill:#000000">18</text>
+<text x="817.0" y="265.0" class="s" text-anchor="start" style="fill:#c3c2b7">p（会话）= 0.36</text>
+<text x="24.0" y="307.0" class="lb">strict</text>
+<text x="24.0" y="321.0" class="s">记忆块第一句用严格的说法</text>
+<rect x="282.0" y="303.0" width="77.6" height="24" fill="#3987e5" stroke="#1a1a19" stroke-width="2"/>
+<text x="320.8" y="319.5" class="lb" text-anchor="middle" style="fill:#000000">113</text>
+<rect x="359.6" y="303.0" width="47.4" height="24" fill="#898781" stroke="#1a1a19" stroke-width="2"/>
+<text x="383.3" y="319.5" class="lb" text-anchor="middle" style="fill:#000000">69</text>
+<rect x="407.0" y="303.0" width="70.0" height="24" fill="#d95926" stroke="#1a1a19" stroke-width="2"/>
+<text x="442.0" y="319.5" class="lb" text-anchor="middle" style="fill:#000000">102</text>
+<text x="487.0" y="319.0" class="s" text-anchor="start" style="fill:#c3c2b7">p（轮）= 0.50</text>
+<rect x="612.0" y="303.0" width="92.1" height="24" fill="#3987e5" stroke="#1a1a19" stroke-width="2"/>
+<text x="658.0" y="319.5" class="lb" text-anchor="middle" style="fill:#000000">17</text>
+<rect x="704.1" y="303.0" width="32.5" height="24" fill="#898781" stroke="#1a1a19" stroke-width="2"/>
+<text x="720.3" y="319.5" class="lb" text-anchor="middle" style="fill:#000000">6</text>
+<rect x="736.6" y="303.0" width="70.4" height="24" fill="#d95926" stroke="#1a1a19" stroke-width="2"/>
+<text x="771.8" y="319.5" class="lb" text-anchor="middle" style="fill:#000000">13</text>
+<text x="817.0" y="319.0" class="s" text-anchor="start" style="fill:#c3c2b7">p（会话）= 0.58</text>
+<text x="24.0" y="392.0" class="s">一条柱是一个设置和基线（现在的产品）比较的结果。评判模型不知道哪条回复来自哪个设置，顺序随机；回复相同的轮不评。p 值是符号检验；p（会话）按整段会话算，因为同一段会话里的轮不</text>
+<text x="24.0" y="410.0" class="s">独立。没有一个设置的差别达到 p&lt;0.05。窄的色块里不写数字，数字见原文的表。只用了开发集。</text>
+<text x="24.0" y="428.0" class="s">docs/design/2026-11-22-reply-quality.md · 聊天测试题的会话，写回复和评判的都是语言模型，只用开发集 · 2026-11-22 · 题目由语言模型编写，另做过一遍复核</text>
+</svg>

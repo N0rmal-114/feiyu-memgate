@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="514" viewBox="0 0 1000 514" role="img" lang="en">
+<style>text{font-family:-apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Helvetica Neue", Arial, sans-serif;fill:#52514e;font-size:13px}.t{font-size:17px;font-weight:600;fill:#0b0b0b}.l{font-size:13px;fill:#0b0b0b}.lb{font-size:13px;font-weight:600;fill:#0b0b0b}.s{font-size:11px;fill:#52514e}.grid{stroke:#e1e0d9;stroke-width:1;fill:none}.axis{stroke:#c3c2b7;stroke-width:1;fill:none}.tick{stroke:#0b0b0b;stroke-width:2;fill:none}.lead{stroke-width:1;fill:none}.fa{fill:#2a78d6}.fo{fill:#898781}.tint{fill:#898781;fill-opacity:0.35}</style>
+<rect width="1000" height="514" fill="#fcfcfb"/>
+<text x="24.0" y="32.0" class="t">Two remedies for the use of unrelated memories: before and after</text>
+<circle cx="30.0" cy="51.5" r="5" fill="#fcfcfb" stroke="#2a78d6" stroke-width="2.5"/>
+<text x="44.0" y="56.0" class="s">hollow: before</text>
+<circle cx="148.9" cy="51.5" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<text x="162.9" y="56.0" class="s">filled: after</text>
+<text x="284.0" y="94.0" class="lb">development set</text>
+<line x1="284.0" y1="112.0" x2="284.0" y2="392.0" class="axis"/>
+<text x="284.0" y="410.0" class="s" text-anchor="middle">0%</text>
+<line x1="335.2" y1="112.0" x2="335.2" y2="392.0" class="grid"/>
+<text x="335.2" y="410.0" class="s" text-anchor="middle">25%</text>
+<line x1="386.5" y1="112.0" x2="386.5" y2="392.0" class="grid"/>
+<text x="386.5" y="410.0" class="s" text-anchor="middle">50%</text>
+<line x1="437.8" y1="112.0" x2="437.8" y2="392.0" class="grid"/>
+<text x="437.8" y="410.0" class="s" text-anchor="middle">75%</text>
+<line x1="489.0" y1="112.0" x2="489.0" y2="392.0" class="grid"/>
+<text x="489.0" y="410.0" class="s" text-anchor="middle">100%</text>
+<text x="604.0" y="94.0" class="lb">held-out set</text>
+<line x1="604.0" y1="112.0" x2="604.0" y2="392.0" class="axis"/>
+<text x="604.0" y="410.0" class="s" text-anchor="middle">0%</text>
+<line x1="655.2" y1="112.0" x2="655.2" y2="392.0" class="grid"/>
+<text x="655.2" y="410.0" class="s" text-anchor="middle">25%</text>
+<line x1="706.5" y1="112.0" x2="706.5" y2="392.0" class="grid"/>
+<text x="706.5" y="410.0" class="s" text-anchor="middle">50%</text>
+<line x1="757.8" y1="112.0" x2="757.8" y2="392.0" class="grid"/>
+<text x="757.8" y="410.0" class="s" text-anchor="middle">75%</text>
+<line x1="809.0" y1="112.0" x2="809.0" y2="392.0" class="grid"/>
+<text x="809.0" y="410.0" class="s" text-anchor="middle">100%</text>
+<text x="24.0" y="135.0" class="lb">strict wording of the instruction</text>
+<text x="24.0" y="151.0" class="s">only the instruction changes</text>
+<text x="34.0" y="177.0" class="l">association remarks</text>
+<text x="34.0" y="191.0" class="s">used unrelated memories</text>
+<line x1="310.0" y1="179.0" x2="358.8" y2="179.0" class="lead" stroke-width="2" stroke="#2a78d6"/>
+<circle cx="358.8" cy="179.0" r="5.0" fill="#fcfcfb" stroke="#2a78d6" stroke-width="2.5"/>
+<circle cx="310.0" cy="179.0" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<text x="370.8" y="183.0" class="s" text-anchor="start" style="fill:#52514e">36.5% → 12.7%</text>
+<line x1="617.3" y1="179.0" x2="665.7" y2="179.0" class="lead" stroke-width="2" stroke="#2a78d6"/>
+<circle cx="665.7" cy="179.0" r="5.0" fill="#fcfcfb" stroke="#2a78d6" stroke-width="2.5"/>
+<circle cx="617.3" cy="179.0" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<text x="677.7" y="183.0" class="s" text-anchor="start" style="fill:#52514e">30.1% → 6.5%</text>
+<text x="34.0" y="215.0" class="l">remarks that call for no memory</text>
+<text x="34.0" y="229.0" class="s">used unrelated memories</text>
+<line x1="293.8" y1="217.0" x2="386.5" y2="217.0" class="lead" stroke-width="2" stroke="#2a78d6"/>
+<circle cx="386.5" cy="217.0" r="5.0" fill="#fcfcfb" stroke="#2a78d6" stroke-width="2.5"/>
+<circle cx="293.8" cy="217.0" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<text x="398.5" y="221.0" class="s" text-anchor="start" style="fill:#52514e">50.0% → 4.8%</text>
+<line x1="609.3" y1="217.0" x2="733.6" y2="217.0" class="lead" stroke-width="2" stroke="#2a78d6"/>
+<circle cx="733.6" cy="217.0" r="5.0" fill="#fcfcfb" stroke="#2a78d6" stroke-width="2.5"/>
+<circle cx="609.3" cy="217.0" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<text x="745.6" y="221.0" class="s" text-anchor="start" style="fill:#52514e">63.2% → 2.6%</text>
+<text x="34.0" y="253.0" class="l">association remarks</text>
+<text x="34.0" y="267.0" class="s">used related memories</text>
+<line x1="442.1" y1="255.0" x2="468.3" y2="255.0" class="lead" stroke-width="2" stroke="#2a78d6"/>
+<circle cx="468.3" cy="255.0" r="5.0" fill="#fcfcfb" stroke="#2a78d6" stroke-width="2.5"/>
+<circle cx="442.1" cy="255.0" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<text x="480.3" y="259.0" class="s" text-anchor="start" style="fill:#52514e">89.9% → 77.1%</text>
+<line x1="747.1" y1="255.0" x2="775.4" y2="255.0" class="lead" stroke-width="2" stroke="#2a78d6"/>
+<circle cx="775.4" cy="255.0" r="5.0" fill="#fcfcfb" stroke="#2a78d6" stroke-width="2.5"/>
+<circle cx="747.1" cy="255.0" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<text x="787.4" y="259.0" class="s" text-anchor="start" style="fill:#52514e">83.6% → 69.8%</text>
+<text x="24.0" y="299.0" class="lb">a small model picks first</text>
+<text x="24.0" y="315.0" class="s">it picks from the candidates</text>
+<text x="34.0" y="341.0" class="l">memories delivered per remark</text>
+<text x="34.0" y="355.0" class="s">share that is related</text>
+<line x1="356.4" y1="343.0" x2="447.8" y2="343.0" class="lead" stroke-width="2" stroke="#2a78d6"/>
+<circle cx="356.4" cy="343.0" r="5.0" fill="#fcfcfb" stroke="#2a78d6" stroke-width="2.5"/>
+<circle cx="447.8" cy="343.0" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<text x="459.8" y="347.0" class="s" text-anchor="start" style="fill:#52514e">35.3% → 79.9%</text>
+<line x1="678.2" y1="343.0" x2="763.1" y2="343.0" class="lead" stroke-width="2" stroke="#2a78d6"/>
+<circle cx="678.2" cy="343.0" r="5.0" fill="#fcfcfb" stroke="#2a78d6" stroke-width="2.5"/>
+<circle cx="763.1" cy="343.0" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<text x="775.1" y="347.0" class="s" text-anchor="start" style="fill:#52514e">36.2% → 77.6%</text>
+<rect x="286.0" y="366.0" width="200.6" height="18.0" fill="#fcfcfb"/>
+<text x="290.0" y="380.0" class="l">items per remark 4.29 → 1.66</text>
+<rect x="606.0" y="366.0" width="200.6" height="18.0" fill="#fcfcfb"/>
+<text x="610.0" y="380.0" class="l">items per remark 4.24 → 1.80</text>
+<text x="24.0" y="444.0" class="s">The rows differ in which direction is good: lower is better for the use of unrelated memories, higher is better for the use of related ones and for the related share. A memory</text>
+<text x="24.0" y="462.0" class="s">counts as used when the reply shares a run of words with it; a paraphrase is missed. The picking step is measured on the memories delivered, not on the replies. Both remedies</text>
+<text x="24.0" y="480.0" class="s">were chosen on the development set and checked once on the held-out set.</text>
+<text x="24.0" y="498.0" class="s">docs/design/2026-11-21-noise.md · chat test set, bge-m3, broad profile · 2026-11-21 · the questions were written by language models and reviewed in a separate pass</text>
+</svg>

@@ -57,6 +57,13 @@ wins 是该配置的回复被更喜欢的轮数，losses 是基线的被更喜�
 | cap3 | 284 | 106 | 178 | 63 | 81 | 34 | 0.1563 | 36 | 12 | 18 | 6 | 0.3616 |
 | strict | 284 | 0 | 284 | 113 | 102 | 69 | 0.4953 | 36 | 17 | 13 | 6 | 0.5847 |
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../assets/charts/note-replies.zh.dark.png">
+    <img src="../assets/charts/note-replies.zh.light.png" alt="堆叠条形图：after、recent、cap3、strict 四个设置和基线盲评配对，按轮和按会话统计偏好设置、持平、偏好基线和未评判的数量及 p 值" width="100%">
+  </picture>
+</p>
+
 **u：用了有关或相关的记忆**（分母是眼前有有关或相关记忆的轮；本集上和只算有 `direct` 记忆的轮的数字相同）
 
 | 配置 | 轮 | 配置 % | 基线 % | 差（点） | 升/降 |

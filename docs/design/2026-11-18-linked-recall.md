@@ -100,6 +100,13 @@
 | `hybrid` | 关 | 留出集 | 55.6 | 29.1 | 49.1 | 2.90 | 89.6 | 31.2 |
 | `hybrid` | 开 | 留出集 | 60.4 | 47.2 | 46.6 | 3.72 | 92.7 | 31.2 |
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../assets/charts/note-linked.zh.dark.png">
+    <img src="../assets/charts/note-linked.zh.light.png" alt="哑铃图：打开 linked 步骤前后，两种存储在开发集和留出集上直接相关、连带记忆、相关占比、追问和安静的比例，以及每句交出的条数" width="100%">
+  </picture>
+</p>
+
 能看出来的：
 
 - `linked` 的效果在大的测试集上还在：连着的记忆在四种组合里都多了 9 到 18 个百分点，直接相关的那条多 2 到 9 个百分点，每句闲聊多交半条到一条，安静不变，追问没有变差。

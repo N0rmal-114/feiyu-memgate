@@ -60,6 +60,13 @@
 | `embedding` | 5 | 61.8 | 44.1 | 88.5 | 2.71 | 40.3 | 20.8 |
 | | 8 | 67.4 | 50.3 | 89.6 | 4.02 | 37.7 | 20.8 |
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../assets/charts/note-limit.zh.dark.png">
+    <img src="../assets/charts/note-limit.zh.light.png" alt="折线图：条数上限 5、6、8、10 时，两种存储在开发集（实线）和留出集（虚线）上联想闲聊的直接命中和每条多交的无关记忆" width="100%">
+  </picture>
+</p>
+
 两种后端都是 240 条里多命中 9 条，没有少命中的。开发集上看到的效果在留出集上还在。
 
 ## 怎么读这些数字

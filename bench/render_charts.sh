@@ -5,6 +5,7 @@
 #
 #     python bench/charts.py && bash bench/render_charts.sh            # every chart
 #     bash bench/render_charts.sh ranking.zh.light forgetting.zh.dark  # only these (names without extension)
+#     python bench/external/charts.py && python bench/notes_charts.py  # the ext-* and note-* charts are written by their own scripts
 set -euo pipefail
 
 FONTS="${FONTS_DIR:-C:/Windows/Fonts}"

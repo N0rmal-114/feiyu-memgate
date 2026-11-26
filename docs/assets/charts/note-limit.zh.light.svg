@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="480" viewBox="0 0 1000 480" role="img" lang="zh">
+<style>text{font-family:-apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Helvetica Neue", Arial, sans-serif;fill:#52514e;font-size:13px}.t{font-size:17px;font-weight:600;fill:#0b0b0b}.l{font-size:13px;fill:#0b0b0b}.lb{font-size:13px;font-weight:600;fill:#0b0b0b}.s{font-size:11px;fill:#52514e}.grid{stroke:#e1e0d9;stroke-width:1;fill:none}.axis{stroke:#c3c2b7;stroke-width:1;fill:none}.tick{stroke:#0b0b0b;stroke-width:2;fill:none}.lead{stroke-width:1;fill:none}.fa{fill:#2a78d6}.fo{fill:#898781}.tint{fill:#898781;fill-opacity:0.35}</style>
+<rect width="1000" height="480" fill="#fcfcfb"/>
+<text x="24.0" y="32.0" class="t">默认条数上限：联想闲聊的直接命中（左）和每句交出的无关记忆（右）</text>
+<line x1="24.0" y1="51.5" x2="50.0" y2="51.5" stroke="#2a78d6" stroke-width="2"/>
+<circle cx="37.0" cy="51.5" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<text x="60.0" y="56.0" class="s">hybrid</text>
+<line x1="115.2" y1="51.5" x2="141.2" y2="51.5" stroke="#eb6834" stroke-width="2"/>
+<circle cx="128.2" cy="51.5" r="5" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<text x="151.2" y="56.0" class="s">embedding</text>
+<line x1="227.7" y1="51.5" x2="253.7" y2="51.5" stroke="#52514e" stroke-width="2"/>
+<circle cx="240.7" cy="51.5" r="5" fill="#52514e" stroke="#fcfcfb" stroke-width="2"/>
+<text x="263.7" y="56.0" class="s">开发集：实线、实心点</text>
+<line x1="395.7" y1="51.5" x2="421.7" y2="51.5" stroke="#52514e" stroke-width="2" stroke-dasharray="6 4"/>
+<circle cx="408.7" cy="51.5" r="5" fill="#fcfcfb" stroke="#52514e" stroke-width="2.5"/>
+<text x="431.7" y="56.0" class="s">留出集：虚线、空心点</text>
+<text x="64.0" y="94.0" class="lb">联想闲聊的直接命中（%）</text>
+<line x1="64.0" y1="364.0" x2="404.0" y2="364.0" class="axis"/>
+<text x="56.0" y="368.0" class="s" text-anchor="end">40%</text>
+<line x1="64.0" y1="290.2" x2="404.0" y2="290.2" class="grid"/>
+<text x="56.0" y="294.2" class="s" text-anchor="end">50%</text>
+<line x1="64.0" y1="216.5" x2="404.0" y2="216.5" class="grid"/>
+<text x="56.0" y="220.5" class="s" text-anchor="end">60%</text>
+<line x1="64.0" y1="142.8" x2="404.0" y2="142.8" class="grid"/>
+<text x="56.0" y="146.8" class="s" text-anchor="end">70%</text>
+<line x1="135.6" y1="128.0" x2="135.6" y2="364.0" class="grid"/>
+<text x="135.6" y="382.0" class="s" text-anchor="middle">5</text>
+<line x1="180.3" y1="128.0" x2="180.3" y2="364.0" class="grid"/>
+<text x="180.3" y="382.0" class="s" text-anchor="middle">6</text>
+<line x1="269.8" y1="128.0" x2="269.8" y2="364.0" class="grid"/>
+<text x="269.8" y="382.0" class="s" text-anchor="middle">8</text>
+<line x1="359.3" y1="128.0" x2="359.3" y2="364.0" class="grid"/>
+<text x="359.3" y="382.0" class="s" text-anchor="middle">10</text>
+<text x="234.0" y="402.0" class="s" text-anchor="middle">条数上限 limit</text>
+<line x1="269.8" y1="128.0" x2="269.8" y2="364.0" stroke="#52514e" stroke-width="1" stroke-opacity="0.7" stroke-dasharray="4 3"/>
+<text x="269.8" y="121.0" class="s" text-anchor="middle">默认</text>
+<text x="371.3" y="217.6" class="lb" text-anchor="start" style="fill:#0b0b0b">hybrid</text>
+<text x="371.3" y="171.1" class="lb" text-anchor="start" style="fill:#0b0b0b">embedding</text>
+<polyline points="135.6,248.9 180.3,229.0 269.8,213.6 359.3,213.6" fill="none" stroke="#2a78d6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="135.6,213.6 269.8,167.1" fill="none" stroke="#2a78d6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4"/>
+<polyline points="135.6,269.6 180.3,218.7 269.8,187.7 359.3,167.1" fill="none" stroke="#eb6834" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="135.6,203.2 269.8,161.9" fill="none" stroke="#eb6834" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4"/>
+<circle cx="135.6" cy="213.6" r="5.5" fill="#fcfcfb" stroke="#2a78d6" stroke-width="2.5"/>
+<circle cx="269.8" cy="167.1" r="5.5" fill="#fcfcfb" stroke="#2a78d6" stroke-width="2.5"/>
+<circle cx="135.6" cy="203.2" r="5.5" fill="#fcfcfb" stroke="#eb6834" stroke-width="2.5"/>
+<circle cx="269.8" cy="161.9" r="5.5" fill="#fcfcfb" stroke="#eb6834" stroke-width="2.5"/>
+<circle cx="135.6" cy="248.9" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="180.3" cy="229.0" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="269.8" cy="213.6" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="359.3" cy="213.6" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="135.6" cy="269.6" r="5" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="180.3" cy="218.7" r="5" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="269.8" cy="187.7" r="5" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="359.3" cy="167.1" r="5" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="92.6" cy="248.9" r="4" fill="#2a78d6"/>
+<text x="100.6" y="252.9" class="s" text-anchor="start" style="fill:#52514e;paint-order:stroke;stroke:#fcfcfb;stroke-width:3px;stroke-linejoin:round">55.6</text>
+<circle cx="278.3" cy="228.7" r="4" fill="#2a78d6"/>
+<text x="286.3" y="232.7" class="s" text-anchor="start" style="fill:#52514e;paint-order:stroke;stroke:#fcfcfb;stroke-width:3px;stroke-linejoin:round">60.4</text>
+<circle cx="92.6" cy="213.6" r="3.2" fill="#fcfcfb" stroke="#2a78d6" stroke-width="1.6"/>
+<text x="100.6" y="217.6" class="s" text-anchor="start" style="fill:#52514e;paint-order:stroke;stroke:#fcfcfb;stroke-width:3px;stroke-linejoin:round">60.4</text>
+<circle cx="280.8" cy="147.5" r="3.2" fill="#fcfcfb" stroke="#2a78d6" stroke-width="1.6"/>
+<text x="288.8" y="151.5" class="s" text-anchor="start" style="fill:#52514e;paint-order:stroke;stroke:#fcfcfb;stroke-width:3px;stroke-linejoin:round">66.7</text>
+<circle cx="92.6" cy="269.6" r="4" fill="#eb6834"/>
+<text x="100.6" y="273.6" class="s" text-anchor="start" style="fill:#52514e;paint-order:stroke;stroke:#fcfcfb;stroke-width:3px;stroke-linejoin:round">52.8</text>
+<circle cx="280.8" cy="168.1" r="4" fill="#eb6834"/>
+<text x="288.8" y="172.1" class="s" text-anchor="start" style="fill:#52514e;paint-order:stroke;stroke:#fcfcfb;stroke-width:3px;stroke-linejoin:round">63.9</text>
+<circle cx="123.2" cy="187.2" r="3.2" fill="#fcfcfb" stroke="#eb6834" stroke-width="1.6"/>
+<text x="131.2" y="191.2" class="s" text-anchor="start" style="fill:#52514e;paint-order:stroke;stroke:#fcfcfb;stroke-width:3px;stroke-linejoin:round">61.8</text>
+<circle cx="233.3" cy="146.8" r="3.2" fill="#fcfcfb" stroke="#eb6834" stroke-width="1.6"/>
+<text x="241.3" y="150.8" class="s" text-anchor="start" style="fill:#52514e;paint-order:stroke;stroke:#fcfcfb;stroke-width:3px;stroke-linejoin:round">67.4</text>
+<text x="560.0" y="94.0" class="lb">每句联想闲聊交出的无关记忆（条）</text>
+<line x1="560.0" y1="364.0" x2="900.0" y2="364.0" class="axis"/>
+<text x="552.0" y="368.0" class="s" text-anchor="end">0</text>
+<line x1="560.0" y1="316.8" x2="900.0" y2="316.8" class="grid"/>
+<text x="552.0" y="320.8" class="s" text-anchor="end">1</text>
+<line x1="560.0" y1="269.6" x2="900.0" y2="269.6" class="grid"/>
+<text x="552.0" y="273.6" class="s" text-anchor="end">2</text>
+<line x1="560.0" y1="222.4" x2="900.0" y2="222.4" class="grid"/>
+<text x="552.0" y="226.4" class="s" text-anchor="end">3</text>
+<line x1="560.0" y1="175.2" x2="900.0" y2="175.2" class="grid"/>
+<text x="552.0" y="179.2" class="s" text-anchor="end">4</text>
+<line x1="560.0" y1="128.0" x2="900.0" y2="128.0" class="grid"/>
+<text x="552.0" y="132.0" class="s" text-anchor="end">5</text>
+<line x1="631.6" y1="128.0" x2="631.6" y2="364.0" class="grid"/>
+<text x="631.6" y="382.0" class="s" text-anchor="middle">5</text>
+<line x1="676.3" y1="128.0" x2="676.3" y2="364.0" class="grid"/>
+<text x="676.3" y="382.0" class="s" text-anchor="middle">6</text>
+<line x1="765.8" y1="128.0" x2="765.8" y2="364.0" class="grid"/>
+<text x="765.8" y="382.0" class="s" text-anchor="middle">8</text>
+<line x1="855.3" y1="128.0" x2="855.3" y2="364.0" class="grid"/>
+<text x="855.3" y="382.0" class="s" text-anchor="middle">10</text>
+<text x="730.0" y="402.0" class="s" text-anchor="middle">条数上限 limit</text>
+<line x1="765.8" y1="128.0" x2="765.8" y2="364.0" stroke="#52514e" stroke-width="1" stroke-opacity="0.7" stroke-dasharray="4 3"/>
+<text x="765.8" y="121.0" class="s" text-anchor="middle">默认</text>
+<text x="867.3" y="234.4" class="lb" text-anchor="start" style="fill:#0b0b0b">hybrid</text>
+<text x="867.3" y="156.5" class="lb" text-anchor="start" style="fill:#0b0b0b">embedding</text>
+<polyline points="631.6,264.9 676.3,254.5 765.8,240.3 855.3,230.4" fill="none" stroke="#2a78d6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="631.6,262.5 765.8,232.8" fill="none" stroke="#2a78d6" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4"/>
+<polyline points="631.6,232.8 676.3,215.3 765.8,181.8 855.3,152.5" fill="none" stroke="#eb6834" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<polyline points="631.6,236.1 765.8,174.3" fill="none" stroke="#eb6834" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="6 4"/>
+<circle cx="631.6" cy="262.5" r="5.5" fill="#fcfcfb" stroke="#2a78d6" stroke-width="2.5"/>
+<circle cx="765.8" cy="232.8" r="5.5" fill="#fcfcfb" stroke="#2a78d6" stroke-width="2.5"/>
+<circle cx="631.6" cy="236.1" r="5.5" fill="#fcfcfb" stroke="#eb6834" stroke-width="2.5"/>
+<circle cx="765.8" cy="174.3" r="5.5" fill="#fcfcfb" stroke="#eb6834" stroke-width="2.5"/>
+<circle cx="631.6" cy="264.9" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="676.3" cy="254.5" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="765.8" cy="240.3" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="855.3" cy="230.4" r="5" fill="#2a78d6" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="631.6" cy="232.8" r="5" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="676.3" cy="215.3" r="5" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="765.8" cy="181.8" r="5" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="855.3" cy="152.5" r="5" fill="#eb6834" stroke="#fcfcfb" stroke-width="2"/>
+<circle cx="591.9" cy="264.9" r="4" fill="#2a78d6"/>
+<text x="599.9" y="268.9" class="s" text-anchor="start" style="fill:#52514e;paint-order:stroke;stroke:#fcfcfb;stroke-width:3px;stroke-linejoin:round">2.10</text>
+<circle cx="774.3" cy="255.4" r="4" fill="#2a78d6"/>
+<text x="782.3" y="259.4" class="s" text-anchor="start" style="fill:#52514e;paint-order:stroke;stroke:#fcfcfb;stroke-width:3px;stroke-linejoin:round">2.62</text>
+<circle cx="619.2" cy="283.5" r="3.2" fill="#fcfcfb" stroke="#2a78d6" stroke-width="1.6"/>
+<text x="627.2" y="287.5" class="s" text-anchor="start" style="fill:#52514e;paint-order:stroke;stroke:#fcfcfb;stroke-width:3px;stroke-linejoin:round">2.15</text>
+<circle cx="774.3" cy="217.7" r="3.2" fill="#fcfcfb" stroke="#2a78d6" stroke-width="1.6"/>
+<text x="782.3" y="221.7" class="s" text-anchor="start" style="fill:#52514e;paint-order:stroke;stroke:#fcfcfb;stroke-width:3px;stroke-linejoin:round">2.78</text>
+<circle cx="588.6" cy="232.8" r="4" fill="#eb6834"/>
+<text x="596.6" y="236.8" class="s" text-anchor="start" style="fill:#52514e;paint-order:stroke;stroke:#fcfcfb;stroke-width:3px;stroke-linejoin:round">2.78</text>
+<circle cx="774.3" cy="196.9" r="4" fill="#eb6834"/>
+<text x="782.3" y="200.9" class="s" text-anchor="start" style="fill:#52514e;paint-order:stroke;stroke:#fcfcfb;stroke-width:3px;stroke-linejoin:round">3.86</text>
+<circle cx="619.2" cy="215.1" r="3.2" fill="#fcfcfb" stroke="#eb6834" stroke-width="1.6"/>
+<text x="627.2" y="219.1" class="s" text-anchor="start" style="fill:#52514e;paint-order:stroke;stroke:#fcfcfb;stroke-width:3px;stroke-linejoin:round">2.71</text>
+<circle cx="729.3" cy="159.2" r="3.2" fill="#fcfcfb" stroke="#eb6834" stroke-width="1.6"/>
+<text x="737.3" y="163.2" class="s" text-anchor="start" style="fill:#52514e;paint-order:stroke;stroke:#fcfcfb;stroke-width:3px;stroke-linejoin:round">4.02</text>
+<text x="24.0" y="428.0" class="s">留出集只量了两个上限，所以虚线只连两个点。竖线是选定的默认上限。左图纵轴从 40% 起，不是从 0 起；右图从 0 起。数字前的圆点标明它属于哪条线：实心是开发集，空心是留出集，颜色同</text>
+<text x="24.0" y="446.0" class="s">线；两条线几乎重合时靠它分辨。</text>
+<text x="24.0" y="464.0" class="s">docs/design/2026-11-23-default-recall-limit.md · 聊天测试题，真实网关，bge-m3，broad 档，linked 开 · 2026-11-23 · 题目由语言模型编写，另做过一遍复核</text>
+</svg>

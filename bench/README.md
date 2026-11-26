@@ -19,6 +19,7 @@
 | `tiers.json` | 部署档位图 `tiers` 用的资源数据（模型文件大小、常驻内存、维度、查询延迟、在哪测的），来自开发集运行时的测量，见 `experiments/light_models/` |
 | `experiments/` | 不属于产品的实验（每个有自己的 README）：`newer_first`、`fusion`、`light_models`（更轻的向量模型，`setup.sh` 起第二个 embedder 容器） |
 | `external/` | 同一套检索与交付测量在两个公开数据集（PerLTQA、LoCoMo）上的结果，以及计分定义、汇总和出图脚本，说明见 [external/README.md](external/README.md)；数据集文件、加载和运行它们的代码不入库 |
+| `notes_charts.py` | 设计记录里五张图（`docs/assets/charts/note-*.svg`：`linked`、`limit`、`noise`、`replies`、`budget`）：只读 `results/notes.json`，那里的数字都是从对应文档的表里抄来的（每节写着出处文档和日期，`tests/test_bench_notes_charts.py` 核对每个数字在出处里都印着）；用法 `python bench/notes_charts.py`，再 `bash bench/render_charts.sh note-linked.zh.light …` 出 PNG |
 
 ## 测试集不许看：开发集和测试集分开
 
