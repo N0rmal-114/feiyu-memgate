@@ -12,7 +12,7 @@ from feiyu_memgate import cli, config, registry
 from feiyu_memgate.backends.inmemory import InMemoryBackend
 from feiyu_memgate.client import LocalClient, MemoryClient
 from feiyu_memgate.core.pool import Pool
-from feiyu_memgate.core.recall import KEEP, RecallContext, RecallStage, recall
+from feiyu_memgate.core.recall import DROP, KEEP, RecallContext, RecallStage, recall
 from feiyu_memgate.core.redact import MARK, redact
 from feiyu_memgate.errors import ConfigError
 from feiyu_memgate.forgetting.stage import Freshness
@@ -154,6 +154,53 @@ class OutcomeTests(EngineCase):
         rows = {c["id"]: c for c in out["candidates"]}
         self.assertEqual((rows["near"]["added_by"], rows["near"]["outcome"]), ("linked", "delivered"))
         self.assertEqual(out["stages"], ["linked"])
+
+    def test_a_candidate_a_stage_brings_back_after_an_earlier_drop_says_who_brought_it_back(self):
+        def drop_weak(candidates, ctx):
+            return [c for c in candidates if c.score >= 0.5]
+
+        def bring_back(candidates, ctx):
+            store = candidates[0].store
+            return list(candidates) + [Candidate(score=0.4, source="a", store=store, ref="m2", text="weak")]
+        out, rows = self.explain(hits(("m1", 0.9, "good"), ("m2", 0.2, "weak")),
+                                 [Stage("line", prepare=drop_weak), Stage("back", prepare=bring_back)])
+        self.assertEqual(rows["m2"], {"source": "a", "id": "m2", "found": 0.2, "score": 0.4, "outcome": "delivered",
+                                      "stage": None, "added_by": "back", "text": "weak"})
+        self.assertIsNone(rows["m1"]["added_by"])
+        self.assertEqual(len(out["candidates"]), 2)
+
+    def test_a_candidate_brought_back_and_dropped_again_names_both_stages(self):
+        def drop_weak(candidates, ctx):
+            return [c for c in candidates if c.score >= 0.5]
+
+        def bring_back(candidates, ctx):
+            store = candidates[0].store
+            return list(candidates) + [Candidate(score=0.4, source="a", store=store, ref="m2", text="weak")]
+        never = Stage("never", admit=lambda c, ctx: DROP if c.ref == "m2" else KEEP)
+        _, rows = self.explain(hits(("m1", 0.9, "good"), ("m2", 0.2, "weak")),
+                               [Stage("line", prepare=drop_weak), Stage("back", prepare=bring_back), never])
+        self.assertEqual((rows["m2"]["outcome"], rows["m2"]["stage"], rows["m2"]["added_by"]),
+                         ("dropped", "never", "back"))
+
+    def test_a_candidate_that_stays_through_a_prepare_is_not_marked_as_added(self):
+        def reorder(candidates, ctx):
+            return list(reversed(candidates))
+        _, rows = self.explain(hits(("m1", 0.9, "one"), ("m2", 0.8, "two")), [Stage("turn", prepare=reorder)])
+        self.assertEqual((rows["m1"]["added_by"], rows["m2"]["added_by"]), (None, None))
+
+    def test_the_linked_stage_is_named_on_a_memory_a_score_line_had_dropped(self):
+        """The store returned the memory itself, below the line; `linked` found it again next to the first one."""
+        class Neighbours(FakeStore):
+            def neighbours(self, ref, limit, timeout=None, ctl=None):
+                return [Hit("m2", 0.8, "a memory next to it")] if ref == "m1" else []
+        store = Neighbours(hits(("m1", 0.9, "the first"), ("m2", 0.2, "a memory next to it")))
+        out = recall({"a": store}, [make("min_score", value=0.5), make("linked")], self.ctx(trace=True))
+        rows = {c["id"]: c for c in out["candidates"]}
+        self.assertEqual((rows["m2"]["added_by"], rows["m2"]["outcome"], rows["m2"]["stage"], rows["m2"]["found"]),
+                         ("linked", "delivered", None, 0.2))
+        self.assertNotEqual(rows["m2"]["score"], rows["m2"]["found"])
+        self.assertEqual([r["id"] for r in out["results"]], ["m1", "m2"])
+        self.assertEqual(len(out["candidates"]), 2)
 
 
 class ConsistencyTests(EngineCase):

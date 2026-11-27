@@ -213,18 +213,25 @@ class Trace:
             self._entry(candidate)
 
     def prepared(self, stage, before, after):
-        """`stage`'s prepare() turned `before` into `after`: the missing ones it dropped, the new ones it added."""
+        """`stage`'s prepare() turned `before` into `after`: the missing ones it dropped, the new ones it added.
+
+        One that was not in `before` was added by this stage, also when the trace knows it already: an earlier
+        stage had dropped it and this one brought it back (`linked` finds a memory a score line dropped). Its
+        `found` stays the score it first came in with."""
         name = piece_name(stage)
         kept = {(c.source, c.ref) for c in after}
+        had = {(c.source, c.ref) for c in before}
         for candidate in before:
             if (candidate.source, candidate.ref) not in kept:
                 self._entry(candidate).update(outcome="dropped", stage=name)
         for candidate in after:
             key = (candidate.source, candidate.ref)
-            if key in self.entries:
-                self.entries[key].update(candidate=candidate, outcome=None, stage=None)
-            else:
+            if key not in self.entries:
                 self._entry(candidate, added_by=name)
+                continue
+            self.entries[key].update(candidate=candidate, outcome=None, stage=None)
+            if key not in had:
+                self.entries[key]["added_by"] = name
 
     def decided(self, candidate, outcome, stage=None):
         entry = self._entry(candidate)
