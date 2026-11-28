@@ -4,14 +4,16 @@
 // the settings page in the Plugins page's row slot, and exposes `internals` for tests. Wiring only;
 // no page logic here.
 
-const { NS, ROW_KEY, STATUS_ROUTE, MODELS_ROUTE, CHANGELOG_ROUTE, TRY_ROUTE, TRIAL_MAX_CHARS, ART_ROUTE } = require('./constants.cjs')
+const { NS, ROW_KEY, STATUS_ROUTE, MODELS_ROUTE, CHANGELOG_ROUTE, TRY_ROUTE, CORE_ROUTE, TRIAL_MAX_CHARS, ART_ROUTE } = require('./constants.cjs')
 const { FIELDS, INDEX } = require('./fields.cjs')
 const { dictionaries } = require('./i18n.cjs')
 const { TABS, placedKeys } = require('./layout.cjs')
-const { fetchChangelog, fetchStatus, fetchModels, postModels, tryRecall, sendFeedback } = require('./net.cjs')
+const { fetchChangelog, fetchStatus, fetchModels, postModels, tryRecall, fetchCore, postCore, sendFeedback } = require('./net.cjs')
+const { useCore } = require('./hooks.cjs')
 const { copyText } = require('./clipboard.cjs')
 const { entryDate, releases } = require('./model/changelog.cjs')
 const feedback = require('./model/feedback.cjs')
+const coreModel = require('./model/core.cjs')
 const trial = require('./model/trial.cjs')
 const { fieldView, buildOps, saveDraft, checkText } = require('./model/form.cjs')
 const { pickText, formatSize, memoryText, modelActions, chainLine, sameProblem } = require('./model/models.cjs')
@@ -21,6 +23,7 @@ const { statusRows } = require('./model/status.cjs')
 const { STYLE_ID, installStyles } = require('./theme/styles.cjs')
 const { stepText } = require('./kit/controls.cjs')
 const { emptyFeedback, FeedbackTab, Nag } = require('./view/feedback.cjs')
+const { CorePanel, CoreRow } = require('./view/core.cjs')
 const { FieldRow, fieldId } = require('./view/field-row.cjs')
 const { Hero, artUrl } = require('./view/hero.cjs')
 const { inlineMarkdown, renderMarkdown } = require('./view/markdown.cjs')
@@ -53,17 +56,18 @@ module.exports = {
   // For tests and the preview (scripts/preview-client.mjs): the page's pure parts and its components.
   internals: {
     // tables and names
-    FIELDS, INDEX, TABS, NS, ROW_KEY, STATUS_ROUTE, MODELS_ROUTE, CHANGELOG_ROUTE, TRY_ROUTE, TRIAL_MAX_CHARS, ART_ROUTE, STYLE_ID,
+    FIELDS, INDEX, TABS, NS, ROW_KEY, STATUS_ROUTE, MODELS_ROUTE, CHANGELOG_ROUTE, TRY_ROUTE, CORE_ROUTE, TRIAL_MAX_CHARS, ART_ROUTE, STYLE_ID,
     dictionaries, placedKeys,
-    // calls to the host half
-    fetchStatus, fetchChangelog, fetchModels, postModels, tryRecall, sendFeedback,
+    // calls to the host half, and the hook that keeps the core memory
+    fetchStatus, fetchChangelog, fetchModels, postModels, tryRecall, fetchCore, postCore, sendFeedback, useCore,
     // logic
     fieldView, buildOps, saveDraft, checkText, splitOption, isMet, sectionView, pageView, savable,
     statusRows, summarise, formatCount, entryDate, releases,
     pickText, formatSize, memoryText, modelActions, chainLine, sameProblem, stepText, fieldId, artUrl,
     feedback, trial, emptyFeedback, copyText,
+    core: coreModel,
     // view
     installStyles, inlineMarkdown, renderMarkdown,
-    Hero, FieldRow, SettingsTab, OverviewTab, ChangelogTab, FeedbackTab, Nag, ModelRow, ModelsPanel, TrialPanel, TrialRow, SaveBar, Footer, SettingsBody, SettingsPage,
+    Hero, FieldRow, SettingsTab, OverviewTab, ChangelogTab, FeedbackTab, Nag, ModelRow, ModelsPanel, CorePanel, CoreRow, TrialPanel, TrialRow, SaveBar, Footer, SettingsBody, SettingsPage,
   },
 }

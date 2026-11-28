@@ -1,11 +1,12 @@
 // The routes of the settings page, served by the host's web server: status, the local model list, the
-// trial bench, the changelog and the mascot's drawings. Every route is owner only (admission) and none
+// trial bench, the core memory, the changelog and the mascot's drawings. Every route is owner only (admission) and none
 // is reachable by the model. Their small caches (the changelog's parse, the drawings' bytes) live here.
 // Logs name kinds of failure only, never a query, a memory, a path or a token.
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { releasedEntries } from './changelog.js'
+import { CORE_MARKS, MAX_ID_CHARS, MAX_SOURCE_CHARS } from './client.js'
 import { buildQuery, codePointLength, pyStrip } from './query.js'
 import { describeFailure } from './setup.js'
 import { kindOf, REQUEST_CONTEXT, speakerAccount } from './shared.js'
@@ -21,6 +22,9 @@ export const CHANGELOG_PATH = '/feiyu-memgate/changelog'
 // The trial bench of the settings page: POST { query } explains a recall (the candidates, their scores,
 // the step that left one out) without changing anything. Owner only; reads no conversation state.
 export const TRY_PATH = '/feiyu-memgate/try'
+// The core memory of the settings page (advanced.coreMemory): GET reads what is given to the model at the start
+// of every conversation and why, POST { source, id, mark } is the owner's choice for one memory. Owner only.
+export const CORE_PATH = '/feiyu-memgate/core'
 const CHANGELOG_FILE = new URL('../CHANGELOG.md', import.meta.url)
 // The mascot's drawings on the settings page (the four moods of the summary and the one of the Feedback tab): GET <ART_PATH><name>, one exact route per file of client/art.
 // Owner only like the other routes of the page: nothing here is secret, but the plugin serves nothing
@@ -45,11 +49,12 @@ const CONFIRMED_ACTIONS = new Set(['install', 'builds'])
  * @param {object}   deps.setup          the model setup (src/setup.js)
  * @param {Function} deps.settings       the current settings
  * @param {Function} deps.client         client(limit): a gateway client, or null while memory is unavailable
+ * @param {Function} [deps.clearCoreCache]  forgets the core memory the plugin holds (called after an ok mark)
  * @param {string}   deps.version        the package version
  * @param {URL|string} [deps.changelogFile]  the CHANGELOG.md to read (replaceable in tests)
  * @param {URL|string} [deps.artDir]         the folder of the drawings (replaceable in tests)
  */
-export function createRoutes({ service, log, status, setup, settings, client, version, changelogFile: changelogFileDep, artDir: artDirDep }) {
+export function createRoutes({ service, log, status, setup, settings, client, clearCoreCache = () => {}, version, changelogFile: changelogFileDep, artDir: artDirDep }) {
   const changelogFile = changelogFileDep ?? CHANGELOG_FILE
   const artDir = artDirDep ?? ART_DIR
 
@@ -209,6 +214,75 @@ export function createRoutes({ service, log, status, setup, settings, client, ve
     }
   }
 
+  // The body of a core memory mark: { source, id, mark } with the limits of the client, or null.
+  function coreMark(body) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return null
+    const { source, id, mark } = body
+    if (typeof source !== 'string' || !source || codePointLength(source) > MAX_SOURCE_CHARS) return null
+    if (typeof id !== 'string' || !id || codePointLength(id) > MAX_ID_CHARS) return null
+    if (!CORE_MARKS.includes(mark)) return null
+    return { source, id, mark }
+  }
+
+  // The core memory of the settings page. GET (and HEAD) asks the gateway for the management view of the
+  // owner's core memory (what is given, why, what did not fit, what was taken out) and marks nothing; the page
+  // asks when the tab is shown and after a change, it is not polled. POST is one mark for one memory, and the
+  // plugin forgets the core it holds after an ok one, so that the next conversation asks again. Neither calls the
+  // gateway while the setting or automatic recall is off. Owner only. Logs name the kind of failure, never a text,
+  // an id or the account.
+  function coreRoute() {
+    return {
+      kind: 'exact',
+      auth: 'required',
+      path: CORE_PATH,
+      handler: async (req, res, peer) => {
+        const send = (code, body, extra = {}) => {
+          res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra })
+          res.end(req.method === 'HEAD' ? undefined : JSON.stringify(body))
+        }
+        try {
+          const refused = admission(req, peer)
+          if (refused !== null) return send(refused, { code: refused === 403 ? 'forbidden' : 'unauthorized', message: 'owner access required' })
+          const reading = req.method === 'GET' || req.method === 'HEAD'
+          if (!reading && req.method !== 'POST') return send(405, { code: 'method-not-allowed' }, { allow: 'GET, HEAD, POST' })
+          let entry = null
+          if (!reading) {
+            const read = await readJson(req)
+            if (!('json' in read)) return send(read.status, { code: read.code })
+            entry = coreMark(read.json)
+            if (entry === null) return send(400, { code: 'bad-mark' })
+          }
+          const s = settings()
+          if (s.modules.autoRecall !== true || s.advanced.coreMemory !== true) return send(200, { ok: false, code: 'off' })
+          const c = client(s.advanced.recallLimit)
+          if (!c) return send(200, { ok: false, code: 'unavailable' })
+          const speaker = speakerAccount(s.advanced)
+          if (reading) {
+            const answer = await c.standing({ speaker, detail: true, context: REQUEST_CONTEXT.core })
+            if (answer?.ok !== true) return send(200, { ok: false, code: answer?.code === 'unsupported' ? 'unsupported' : 'failed' })
+            const list = (value) => (Array.isArray(value) ? value : [])
+            const count = (value) => (Number.isInteger(value) && value >= 0 ? value : 0)
+            // The management view makes the gateway choose again: what the plugin still holds may be older than
+            // what the page is about to show, so the next conversation asks afresh.
+            clearCoreCache()
+            return send(200, {
+              ok: true, day: answer.day, core: list(answer.core), leftOut: list(answer.leftOut), removed: list(answer.removed),
+              characters: count(answer.characters), budget: count(answer.budget),
+            })
+          }
+          const result = await c.markCore([entry], { speaker })
+          if (result?.ok !== true) return send(200, { ok: false, code: result?.code === 'unsupported' || result?.code === 'unknown' ? result.code : 'failed' })
+          clearCoreCache()
+          send(200, { ok: true, changed: Number.isInteger(result.changed) ? result.changed : 0 })
+        } catch (error) {
+          log.warn(`feiyu-memgate: core memory failed (${kindOf(error)})`)
+          if (!res.headersSent) send(200, { ok: false, code: 'failed' })
+          else res.end()
+        }
+      },
+    }
+  }
+
   // ---------------------------------------------------------------- changelog
 
   let changelogCache = null // { key: 'mtime:size', entries }
@@ -316,5 +390,5 @@ export function createRoutes({ service, log, status, setup, settings, client, ve
     }
   }
 
-  return { statusRoute, modelsRoute, tryRoute, changelogRoute, changelog, artRoute }
+  return { statusRoute, modelsRoute, tryRoute, coreRoute, changelogRoute, changelog, artRoute }
 }

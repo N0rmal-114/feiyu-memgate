@@ -1211,6 +1211,57 @@
   overflow-wrap: anywhere;
 }
 
+/* Core memory: a summary line, then a bordered list of memories, each with its one button, and the two
+   shorter lists (did not fit, taken out) under a small heading. Rows are laid out like the model list's. */
+.fmg-core {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fmg-core__part {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fmg-core__heading {
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.fmg-core__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px 16px;
+  padding: 12px 16px;
+}
+
+.fmg-core__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.fmg-core__text {
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.fmg-core__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--fmg-ink-2);
+  font-size: 12px;
+}
+
 /* ------------------------------------------------------------------ narrow columns and calm motion */
 
 @container (max-width: 520px) {
@@ -1270,6 +1321,11 @@
   }
 
   .fmg-trial__row {
+    padding: 12px;
+  }
+
+  .fmg-core__row {
+    grid-template-columns: minmax(0, 1fr);
     padding: 12px;
   }
 }

@@ -48,7 +48,7 @@ Ids are paths relative to `client/src`.
 | `fields.cjs` | **generated** by `npm run sync-client` from `src/config.js`: `FIELDS` and `INDEX` |
 | `layout.cjs` | where each setting sits: `TABS` → sections → setting keys, and `placedKeys()` |
 | `i18n.cjs` | the `UI` dictionary (en, zh) and `dictionaries()`, which adds the texts of the field table |
-| `net.cjs` | `fetchStatus`, `fetchChangelog`, `fetchModels`, `postModels`, `tryRecall`, over one `getJson` / `postJson` pair; and `sendFeedback`, the one call that leaves the host |
+| `net.cjs` | `fetchStatus`, `fetchChangelog`, `fetchModels`, `postModels`, `tryRecall`, `fetchCore`, `postCore`, over one `getJson` / `postJson` pair; and `sendFeedback`, the one call that leaves the host |
 | `clipboard.cjs` | `copyText`: the one place that touches the clipboard, and says whether the text arrived |
 
 **Logic, `model/`** (pure: no React, no DOM)
@@ -62,13 +62,14 @@ Ids are paths relative to `client/src`.
 | `model/models.cjs` | the local model list as data: `pickText`, `formatSize`, `memoryText`, `modelActions`, `chainLine`, `sameProblem` |
 | `model/changelog.cjs` | the changelog answer as a list of releases: `entryDate`, `releases` |
 | `model/feedback.cjs` | a feedback report and the address that hands it to GitHub: `KINDS`, `environment`, `safe`, `titleOf`, `bodyOf`, `compose`, `reportText`, with the limits `MAX_TEXT` and `MAX_URL`; and for the receiver `payload`, `usableEndpoint`. Also loaded by the host half (see below) |
-| `model/trial.cjs` | the answer of the try route as what the panel shows: `rows`, `summary`, `score`, `usable`, `errorKey` |
+| `model/trial.cjs` | the answer of the try route as what the panel shows: `rows` (each keeps its `id` and `source`), `summary`, `score`, `usable`, `errorKey` |
+| `model/core.cjs` | the answer of the core route as what the panel shows: `rows` (the core, what did not fit and what was taken out, each row with the mark its button sends), `summary`, `isEmpty`, `holds`, `canAdd`, `keyOf`, `errorKey`, `rowErrorKey`, `howKey` |
 
 **Hooks**
 
 | module | holds |
 |---|---|
-| `hooks.cjs` | `useStatus` (polled), `useChangelog` (read once), `useModels` (polled, and the clicks of the model list), `useCopy` (the clipboard, and what became of the last copy), `useTrial` (one trial recall at a time, and what became of the last), `useSend` (a report posted to the receiver, and what became of it); they own the timers and the "still mounted" flag |
+| `hooks.cjs` | `useStatus` (polled), `useChangelog` (read once), `useModels` (polled, and the clicks of the model list), `useCopy` (the clipboard, and what became of the last copy), `useTrial` (one trial recall at a time, and what became of the last), `useSend` (a report posted to the receiver, and what became of it), `useCore` (the core memory and the owner's marks: read when the Retrieval tab is shown and after each change, one mark per memory at a time; the page keeps it so that the core panel and the recall trial share it); they own the timers and the "still mounted" flag |
 
 **Theme, `theme/`**
 
@@ -96,7 +97,8 @@ Ids are paths relative to `client/src`.
 | `view/tabs.cjs` | `OverviewTab` and `ChangelogTab`, two of the tabs without settings |
 | `view/feedback.cjs` | `FeedbackTab`, the third, and `Nag` (the fifth drawing, `mascot-nag.webp`, with its speech bubble, beside the title; none if it cannot be loaded): what it is about, the text, the environment lines, Send, the link out to GitHub and the copy button; `emptyFeedback` |
 | `view/models.cjs` | `ModelsPanel` and `ModelRow`: the local embedding models and their one button |
-| `view/trial.cjs` | `TrialPanel` and `TrialRow`: the recall trial of the Retrieval tab, one line to type a sentence and the memories the gateway looked at, each with its score and, if left out, the step that removed it |
+| `view/core.cjs` | `CorePanel` and `CoreRow`: core memory on the Retrieval tab, under its switch: the summary line, the memories given at the start of every conversation, those that did not fit and those the owner took out, each with its one button; or the one line that says why there is nothing to list (off, not ready, not supported, failed) |
+| `view/trial.cjs` | `TrialPanel` and `TrialRow`: the recall trial of the Retrieval tab, one line to type a sentence and the memories the gateway looked at, each with its score and, if left out, the step that removed it, and, while the core memory has an answer, the button that adds it to core memory (or a tag when it is in there) |
 | `view/markdown.cjs` | the changelog Markdown subset, text in and React elements out: `inlineMarkdown`, `joinLines`, `renderMarkdown` |
 
 ## The page
@@ -237,6 +239,13 @@ kind of row: delivered, linked, left out at each step, a moved score, a cut text
 nothing, the gateway is too old, no recall is made for the sentence, or the lookup fails. The sentence typed
 is not read; the memories are invented.
 
+The Core memory choice (`core=` in the address) decides what the core route answers: `some` (three picked by the
+type "identity", two the owner added, one taken out with its text and one taken out that no longer exists), `leftout`
+(the same, with two the owner added that do not fit), `empty`, `off`, `unsupported`, or `failed`. In the modes that list
+memories the buttons work while the server runs: the preview server keeps the marks you press, per mode, and the
+list moves accordingly; a memory the preview does not know answers "no longer there". The marks are lost when the
+server stops.
+
 What is real: the page script, its stylesheet, the drawings of `client/art`, the changelog (read from
 `CHANGELOG.md` like the host half does). What is made up: the status and the model list
 (`scripts/preview/scenarios.mjs`), the settings form (kept in the page), and the host's style variables
@@ -265,3 +274,4 @@ Run them in `plugins/dsh-feiyu-memgate`.
 | `tests/client-page.test.js` | the assembled file: what it asks of the host, `apply`, and the page drawn with a small stand-in for React (`tests/helpers/client-harness.js`); fails when either generated file is stale |
 | `tests/client-preview.test.js` | the preview's made-up answers against the page |
 | `tests/trial.test.js` | the recall trial: the model, the call, the panel, its place in the page and the preview's answers for it |
+| `tests/core.test.js` | core memory: the model, the two calls, the hook (run with a React that keeps state), the panel, the trial's "add" button, its place in the page and the preview's answers and marks |

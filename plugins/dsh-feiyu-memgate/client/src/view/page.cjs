@@ -8,6 +8,8 @@
 //   open    which folding groups of the Advanced tab are open
 //   report  the feedback a person is writing (view/feedback.cjs), kept while they look at other tabs
 //   trial   the sentence being tried and the last answer (view/trial.cjs), kept the same way
+//   core    the core memory and the owner's marks (hooks.cjs useCore), read while the Retrieval tab is shown;
+//           the panel of core memory and the recall trial both use it
 //
 // The page keeps its shape whatever the settings form is doing. While the form is loading,
 // unavailable (the host serves no settings for this row) or read-only, the summary, the model list,
@@ -17,7 +19,7 @@
 const { h, useEffect, useState } = require('../react.cjs')
 const { ID_PREFIX, LINKS, SAVED_NOTE_MS } = require('../constants.cjs')
 const { TABS } = require('../layout.cjs')
-const { useChangelog, useStatus } = require('../hooks.cjs')
+const { useChangelog, useCore, useStatus } = require('../hooks.cjs')
 const { buildOps, saveDraft } = require('../model/form.cjs')
 const { summarise } = require('../model/overview.cjs')
 const { pageView, savable } = require('../model/page.cjs')
@@ -25,6 +27,7 @@ const { Button } = require('../kit/controls.cjs')
 const { Icon } = require('../kit/icons.cjs')
 const { Notice, Tabs, TabPanel, tabId } = require('../kit/layout.cjs')
 const { emptyFeedback, FeedbackTab } = require('./feedback.cjs')
+const { CorePanel } = require('./core.cjs')
 const { Hero } = require('./hero.cjs')
 const { ModelsPanel } = require('./models.cjs')
 const { SettingsTab } = require('./settings-tab.cjs')
@@ -87,6 +90,8 @@ function SettingsBody(props) {
   const [trial, setTrial] = useState(() => ({ text: '', result: null }))
   const status = useStatus(fetchImpl)
   const changelog = useChangelog(fetchImpl)
+  // The core memory is read when the Retrieval tab is shown; the panel of core memory and the recall trial share it.
+  const core = useCore(fetchImpl, tab === 'retrieval')
 
   // The "Saved" confirmation goes away by itself.
   useEffect(() => {
@@ -126,6 +131,7 @@ function SettingsBody(props) {
       setDraft({})
       setPhase('saved')
       status.refreshSoon() // the gateway restarts after most changes
+      core.refreshSoon() // and the core memory may have been switched on or off
     }, () => setPhase('failed'))
   }
 
@@ -148,8 +154,9 @@ function SettingsBody(props) {
 
   // The model list and the recall trial do not depend on the settings form: they are built once and placed by the layout.
   const panels = { models: h(ModelsPanel, { t, lang, fetch: fetchImpl, onChange: status.refreshSoon }),
+    core: h(CorePanel, { t, core }),
     trial: h(TrialPanel, {
-      t, fetch: fetchImpl, text: trial.text, result: trial.result,
+      t, fetch: fetchImpl, text: trial.text, result: trial.result, core,
       onText: (text) => setTrial((previous) => Object.assign({}, previous, { text })),
       onResult: (result) => setTrial((previous) => Object.assign({}, previous, { result })),
     }) }

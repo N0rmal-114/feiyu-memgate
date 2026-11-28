@@ -35,6 +35,7 @@ test('constants: the routes, names and addresses the page and the host half agre
     MODELS_POLL_MS: 10000,
     MODELS_BUSY_POLL_MS: 1500,
     TRY_ROUTE: 'feiyu-memgate/try',
+    CORE_ROUTE: 'feiyu-memgate/core',
     TRIAL_MAX_CHARS: 500,
     ART_ROUTE: 'feiyu-memgate/art/',
     SAVED_NOTE_MS: 2600,
@@ -47,7 +48,7 @@ test('constants: the routes, names and addresses the page and the host half agre
   // The one address outside the host the page may call: none, or an https address of the receiver.
   assert.ok(c.FEEDBACK_ENDPOINT === '' || /^https:\/\/[a-z0-9.-]+(\/[\w./-]*)?$/.test(c.FEEDBACK_ENDPOINT), c.FEEDBACK_ENDPOINT)
   for (const href of Object.values(LINKS)) assert.equal(new URL(href).protocol, 'https:')
-  for (const route of [c.STATUS_ROUTE, c.CHANGELOG_ROUTE, c.MODELS_ROUTE, c.ART_ROUTE]) assert.ok(!route.startsWith('/'), `${route} is document-relative`)
+  for (const route of [c.STATUS_ROUTE, c.CHANGELOG_ROUTE, c.MODELS_ROUTE, c.CORE_ROUTE, c.ART_ROUTE]) assert.ok(!route.startsWith('/'), `${route} is document-relative`)
 })
 
 test('fields: the generated table is the one in src/config.js and INDEX names every field once', () => {
@@ -502,9 +503,9 @@ test('layout: every label, help and note has English and Chinese text', () => {
 
 test('layout: a panel is a name the page provides, and a section with one may hold no settings', () => {
   const { TABS } = load('layout.cjs')
-  const PROVIDED = ['models', 'trial']
+  const PROVIDED = ['models', 'core', 'trial']
   const withPanel = TABS.flatMap((tab) => tab.sections).filter((section) => section.panel)
-  assert.deepEqual(withPanel.map((section) => section.panel), ['models', 'trial'])
+  assert.deepEqual(withPanel.map((section) => section.panel), ['models', 'core', 'trial'])
   for (const section of withPanel) assert.ok(PROVIDED.includes(section.panel), section.id)
   assert.ok(read('view/page.cjs').includes('const panels = { models:'), 'view/page.cjs builds the panel the layout names')
   for (const section of TABS.flatMap((tab) => tab.sections).filter((s) => !s.panel)) assert.ok(section.fields.length > 0, `section ${section.id} is empty`)
@@ -516,7 +517,7 @@ test('layout: core memory has its own section on the Retrieval tab, after the mo
   assert.deepEqual(retrieval.sections.map((section) => section.id), ['tier', 'models', 'core', 'trial'])
   const core = retrieval.sections.find((section) => section.id === 'core')
   assert.deepEqual(core.fields, ['advanced.coreMemory'])
-  assert.equal(core.panel, undefined, 'the panel of this section is added later, with the host routes it reads')
+  assert.equal(core.panel, 'core', 'the panel under the switch lists what the model is given')
   assert.deepEqual(core.label, { en: 'Core memory', zh: '核心记忆' })
 })
 

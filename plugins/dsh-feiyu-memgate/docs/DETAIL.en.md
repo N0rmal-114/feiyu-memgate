@@ -123,10 +123,19 @@ The last section of the Retrieval tab, **Try a recall**, shows what a sentence w
 
 - The sentence goes to the gateway's `POST /v1/explain`, a request like a recall, with `via` set to `trial` in the label. The gateway must support `explain` and have it turned on for this client: the plugin turns it on for the bundled gateway; for an external gateway add `explain = true` to this client in its configuration, or the page says it is not supported.
 - A trial changes no memory and does not count as a use. It does not touch the conversation's state: the memories already given, the pools, the relevance check and the counters of the status stay as they are.
+- Putting a memory into core memory is a separate step: press **Add to core memory** on its row. A row that is already there (or that you added but that does not fit) carries the tag **Already in core memory** instead. The button only appears while the core memory section has read an answer from the gateway.
 - The sentence is first handled the way automatic recall handles it. One that is too short or only an acknowledgement is not recalled for in a conversation, and the page says so.
 - Memory texts are shown only in the owner's settings page and are not logged.
 - Under each result the page also lists what the memory carries: the speaker, the origin, the kind, the date of the event and the channel (the ones it has); the audience is not shown.
 - The page shows the gateway's result, not what the plugin does after the gateway answers: in a conversation the plugin also skips memories already given in the history (`advanced.skipRepeats`), caps the new memories per turn with `advanced.maxNewPerTurn`, and, with the relevance check (experimental) on, has a model filter the rest. So what a conversation actually gets can be less than what is shown as delivered here.
+
+## Core memory in the settings page
+
+The **Core memory** section of the Retrieval tab: the switch (`advanced.coreMemory`) and, under it, the list. The list shows what is saved, not what is staged in the form.
+
+- Two owner-only routes. `GET /feiyu-memgate/core` (`HEAD` too) asks the gateway for the management view (`POST /v1/standing` with `detail: true`, which needs `standing_edit` on the client; `via` in the label is `core`) and answers `{ ok: true, day, core, leftOut, removed, characters, budget }`, or `{ ok: false, code }` where `code` is `off` (the setting or automatic recall is off: the gateway is not asked), `unavailable` (memory is not ready), `unsupported` or `failed`. It changes nothing and the page does not poll it: it reads when the tab is shown, after each change, and a moment after a save. `POST /feiyu-memgate/core` with `{ source, id, mark }`, `mark` one of `add`, `remove` or `none`, sends one choice to the gateway's `POST /v1/standing/core`; after an ok one the plugin forgets the core memory it holds, so the next conversation asks again. It answers `{ ok: true, changed }` or `{ ok: false, code }`, with one more code, `unknown` (that memory is no longer there).
+- The list has the memories given at the start of every conversation (each with its date and whether you added it or it was picked automatically), **Added, but no room** (the total has a character limit; these come back when there is room) and **Taken out by you** (one whose text is gone reads "This memory is no longer there"). **Take out** sends `none` for one you added and `remove` for one picked automatically; **Put back** sends `none`. While a request for a row is on its way, that row's button is off; a failed change writes one line under the row and leaves the list as it was.
+- The logs name the kind of failure only: no memory text, id or account.
 
 ## Limits
 

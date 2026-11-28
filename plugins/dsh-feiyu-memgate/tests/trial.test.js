@@ -61,7 +61,7 @@ test('rows(): every candidate in the order given, with its text, date, score, ta
   const list = plain(trial.rows(ANSWER))
   assert.equal(list.length, ANSWER.candidates.length)
   assert.deepEqual(list.map((row) => row.key), ANSWER.candidates.map((c, index) => 'memories:' + c.id + ':' + index))
-  assert.deepEqual(list[0], { key: 'memories:a:0', text: 'Drinks oolong', cut: false, date: '2026-11-01', found: 0.612, score: 0.58, moved: true, delivered: true, linked: false, reason: null, facts: [] })
+  assert.deepEqual(list[0], { key: 'memories:a:0', id: 'a', source: 'memories', text: 'Drinks oolong', cut: false, date: '2026-11-01', found: 0.612, score: 0.58, moved: true, delivered: true, linked: false, reason: null, facts: [] })
   assert.equal(list[1].linked, true)
   assert.equal(list[1].moved, false)
   assert.deepEqual([list[2].text, list[2].cut, list[2].date], ['x', true, null])
@@ -429,7 +429,7 @@ test('the page wires the panel to its own state and to the page fetch, and the l
   assert.ok(page.includes('fetch: fetchImpl, text: trial.text, result: trial.result'))
   const { TABS } = shared.internals
   const retrieval = TABS.find((tab) => tab.id === 'retrieval')
-  assert.deepEqual(plain(retrieval.sections.map((section) => section.panel || null)), [null, 'models', null, 'trial'])
+  assert.deepEqual(plain(retrieval.sections.map((section) => section.panel || null)), [null, 'models', 'core', 'trial'])
   assert.deepEqual(plain(retrieval.sections.at(-1).label), { en: 'Try a recall', zh: '试一下召回' })
   assert.deepEqual(plain(retrieval.sections.at(-1).fields), [])
 })

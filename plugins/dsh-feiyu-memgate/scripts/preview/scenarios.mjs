@@ -126,3 +126,91 @@ export function trialFor(mode) {
     },
   }
 }
+
+/** The core memory modes of the preview (address option core=): off, empty, some, leftout, unsupported, failed. */
+export const CORE_MODES = ['off', 'empty', 'some', 'leftout', 'unsupported', 'failed']
+
+const memory = (id, text, extra = {}) => ({ source: 'memories', id, text, ...extra })
+// Three that the gateway picks by itself (the type "identity"), two that the owner added (one of them is also
+// a row of the trial's `found` answer, so that the "already in core memory" tag can be seen), one taken out
+// with its text, one taken out that no longer exists, and two that the owner added but that do not fit.
+const PICKED = [
+  memory('c-01', '名字叫小满，住在杭州。', { date: '2026-10-01' }),
+  memory('c-02', '对花生过敏，吃东西要避开。', { date: '2026-09-14' }),
+  memory('c-03', '平时用中文聊天，喜欢简短的回答。'),
+]
+const ADDED = [
+  memory('m-45', '家里的黑猫叫煤球，喜欢睡在窗台上。', { date: '2026-09-12' }),
+  memory('c-05', '每周六上午去游泳。', { date: '2026-10-08' }),
+]
+const TAKEN = [memory('c-06', '以前住在宁波，已经搬走了。', { date: '2026-05-02' }), { source: 'memories', id: 'c-07' }]
+const NO_ROOM = [
+  memory('c-08', '每年十月会去一次黄山，住在山脚的小旅馆里。', { date: '2026-08-20' }),
+  memory('c-09', '喜欢在周末下午去茶馆坐一会儿，带上正在读的书。'),
+]
+// The memories of the trial's `found` answer that have a text: the owner can add them from the trial.
+const FROM_TRIAL = trialFor('found').body.candidates.filter((c) => typeof c.text === 'string' && c.text !== '').map((c) => memory(c.id, c.text, c.date ? { date: c.date } : {}))
+const KNOWN_MEMORIES = new Set([...PICKED, ...ADDED, ...TAKEN, ...NO_ROOM, ...FROM_TRIAL].map((entry) => entry.id))
+const length = (text) => Array.from(text).length
+
+/**
+ * What the core route answers in a mode, as { status, body }. `marks` is what the owner has chosen so far
+ * ({ [id]: 'add' | 'remove' | 'none' }, kept by the preview server): it moves memories between the lists the way
+ * the gateway does, so that pressing a button shows its result. The memories are invented.
+ */
+export function coreFor(mode, marks = {}) {
+  if (mode === 'off' || mode === 'unsupported' || mode === 'failed') return { status: 200, body: { ok: false, code: mode } }
+  const day = '2026-11-28'
+  if (mode === 'empty') return { status: 200, body: { ok: true, day, core: [], leftOut: [], removed: [], characters: 0, budget: 800 } }
+  const picked = []
+  const added = []
+  const removed = []
+  const leftOut = []
+  const gone = (entry) => ({ source: entry.source, id: entry.id, ...(entry.text === undefined ? {} : { text: entry.text }), ...(entry.date ? { date: entry.date } : {}) })
+  for (const entry of PICKED) {
+    const mark = marks[entry.id]
+    if (mark === 'remove') removed.push(gone(entry))
+    else if (mark === 'add') added.push({ ...entry, how: 'added' })
+    else picked.push({ ...entry, how: 'rule' })
+  }
+  for (const entry of ADDED) {
+    const mark = marks[entry.id]
+    if (mark === 'remove') removed.push(gone(entry))
+    else if (mark !== 'none') added.push({ ...entry, how: 'added' })
+  }
+  for (const entry of TAKEN) {
+    const mark = marks[entry.id]
+    if (entry.text === undefined) {
+      if (mark !== 'none') removed.push(gone(entry))
+    } else if (mark === 'none') picked.push({ ...entry, how: 'rule' })
+    else if (mark === 'add') added.push({ ...entry, how: 'added' })
+    else removed.push(gone(entry))
+  }
+  if (mode === 'leftout') {
+    for (const entry of NO_ROOM) {
+      const mark = marks[entry.id]
+      if (mark === 'remove') removed.push(gone(entry))
+      else if (mark !== 'none') leftOut.push(gone(entry))
+    }
+  }
+  for (const entry of FROM_TRIAL) {
+    if (PICKED.concat(ADDED, TAKEN).some((known) => known.id === entry.id)) continue
+    const mark = marks[entry.id]
+    if (mark === 'add') added.push({ ...entry, how: 'added' })
+    else if (mark === 'remove') removed.push(gone(entry))
+  }
+  const core = [...added, ...picked] // the gateway gives what the owner added first, then what the rule picked
+  const characters = core.reduce((sum, entry) => sum + length(entry.text), 0)
+  // In the mode that shows what did not fit, the budget is just above what the first lists use.
+  const baseCharacters = [...PICKED, ...ADDED].reduce((sum, entry) => sum + length(entry.text), 0)
+  const budget = mode === 'leftout' ? Math.max(baseCharacters + 10, characters) : 800
+  return { status: 200, body: { ok: true, day, core, leftOut, removed, characters, budget } }
+}
+
+/** One mark posted to the preview's core route: remembered in `marks` when the memory is one of the made-up ones. */
+export function applyCoreMark(marks, entry) {
+  if (!entry || typeof entry !== 'object' || typeof entry.id !== 'string' || !['add', 'remove', 'none'].includes(entry.mark)) return { status: 400, body: { code: 'bad-mark' } }
+  if (!KNOWN_MEMORIES.has(entry.id)) return { status: 200, body: { ok: false, code: 'unknown' } }
+  marks[entry.id] = entry.mark
+  return { status: 200, body: { ok: true, changed: 1 } }
+}

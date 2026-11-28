@@ -145,9 +145,9 @@ function cleanMessages(messages) {
 }
 
 const MAX_CORE_ITEMS = 100 // the most items of one list of a core memory answer the plugin keeps
-const MAX_SOURCE_CHARS = 128 // gateway limit of a source name in /v1/used and /v1/standing/core
-const MAX_ID_CHARS = 512 // gateway limit of a memory id there
-const CORE_MARKS = ['add', 'remove', 'none']
+export const MAX_SOURCE_CHARS = 128 // gateway limit of a source name in /v1/used and /v1/standing/core
+export const MAX_ID_CHARS = 512 // gateway limit of a memory id there
+export const CORE_MARKS = Object.freeze(['add', 'remove', 'none'])
 const HOW = /^[a-z_]{1,24}$/ // how an item came into the core ('added', 'rule'): a short plain word or nothing
 
 const OUTCOMES = new Set(['delivered', 'dropped', 'deferred', 'over_limit', 'not_reached'])

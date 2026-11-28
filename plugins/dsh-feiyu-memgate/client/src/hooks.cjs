@@ -2,14 +2,14 @@
 
 // The React hooks that talk to the host half: useStatus (polled), useChangelog (read once) and
 // useModels (polled, plus the clicks of the model list); useCopy, which talks to the clipboard;
-// useSend, which posts a feedback report to the project's receiver; and useTrial, which asks for one
-// recall to be explained.
+// useSend, which posts a feedback report to the project's receiver; useTrial, which asks for one
+// recall to be explained; and useCore, which keeps the core memory and the owner's marks.
 // They own the timers and the "still mounted" flag; they know nothing about how the data is drawn.
 
 const { useEffect, useRef, useState } = require('./react.cjs')
 const { STATUS_POLL_MS, MODELS_POLL_MS, MODELS_BUSY_POLL_MS, SAVED_NOTE_MS } = require('./constants.cjs')
 const { copyText } = require('./clipboard.cjs')
-const { fetchStatus, fetchChangelog, fetchModels, postModels, sendFeedback } = require('./net.cjs')
+const { fetchStatus, fetchChangelog, fetchModels, postModels, fetchCore, postCore, sendFeedback } = require('./net.cjs')
 
 /** The changelog, read once when the page mounts: { loading, data }; data stays null when the read failed. */
 function useChangelog(fetchImpl) {
@@ -217,4 +217,85 @@ function useTrial(run, saved, remember) {
   return { state: result.state, answer: result.answer, code: result.code, start }
 }
 
-module.exports = { useChangelog, useStatus, useModels, useCopy, useSend, useTrial }
+/**
+ * The core memory and the owner's marks: { phase, answer, code, busy, errors, reload, refreshSoon, mark }.
+ *   phase    'idle' (nothing asked yet) | 'loading' | 'done' | 'failed'
+ *   answer   the core route's answer while `phase` is 'done'; kept on screen while it is read again
+ *   code     why the last read failed ('off', 'unavailable', 'unsupported', 'failed'), or null
+ *   busy     { [key]: true } for each memory whose mark is on its way
+ *   errors   { [key]: 'unknown' | 'failed' } for each memory whose last mark did not go through
+ *   reload   read again; an older answer never replaces a newer one
+ *   refreshSoon  read once a moment later (the gateway restarts after a save)
+ *   mark     (key, { source, id, mark }) send one mark; after an ok one the list is read again. A second call
+ *            for a key that is busy does nothing and answers false. The list stays as it was when it fails.
+ * The page asks for the first read when `active` becomes true (the Retrieval tab is shown), and again each
+ * time it does. The page keeps this state so that the panel and the recall trial share it.
+ */
+function useCore(fetchImpl, active) {
+  const [state, setState] = useState(() => ({ phase: 'idle', answer: null, code: null, busy: {}, errors: {} }))
+  const alive = useRef(true)
+  const ticket = useRef(0)
+  const inflight = useRef({})
+  const load = useRef(null)
+  const without = (map, key) => {
+    const rest = Object.assign({}, map)
+    delete rest[key]
+    return rest
+  }
+  load.current = () => {
+    const mine = ticket.current + 1
+    ticket.current = mine
+    setState((previous) => (previous.answer ? previous : Object.assign({}, previous, { phase: 'loading', code: null })))
+    return fetchCore(fetchImpl).then(
+      (answer) => (answer && answer.ok === true
+        ? { phase: 'done', answer, code: null }
+        : { phase: 'failed', answer: null, code: answer && typeof answer.code === 'string' ? answer.code : 'failed' }),
+      () => ({ phase: 'failed', answer: null, code: 'failed' }),
+    ).then((next) => {
+      if (alive.current && ticket.current === mine) setState((previous) => Object.assign({}, previous, next))
+    })
+  }
+  useEffect(() => {
+    alive.current = true
+    return () => { alive.current = false }
+  }, [])
+  useEffect(() => {
+    if (active) load.current()
+  }, [active])
+  const mark = (key, body) => {
+    if (inflight.current[key]) return Promise.resolve(false)
+    inflight.current[key] = true
+    setState((previous) => Object.assign({}, previous, { busy: Object.assign({}, previous.busy, { [key]: true }), errors: without(previous.errors, key) }))
+    const finish = (code) => {
+      delete inflight.current[key]
+      if (!alive.current) return
+      setState((previous) => Object.assign({}, previous, {
+        busy: without(previous.busy, key),
+        errors: code ? Object.assign({}, previous.errors, { [key]: code }) : previous.errors,
+      }))
+    }
+    return postCore(fetchImpl, body).then(
+      (answer) => {
+        if (answer && answer.ok === true) return load.current().then(() => { finish(null); return true })
+        finish(answer && typeof answer.code === 'string' ? answer.code : 'failed')
+        return false
+      },
+      () => {
+        finish('failed')
+        return false
+      },
+    )
+  }
+  return {
+    phase: state.phase,
+    answer: state.answer,
+    code: state.code,
+    busy: state.busy,
+    errors: state.errors,
+    reload: () => load.current(),
+    refreshSoon: () => setTimeout(() => { if (alive.current) load.current() }, 1500),
+    mark,
+  }
+}
+
+module.exports = { useChangelog, useStatus, useModels, useCopy, useSend, useTrial, useCore }

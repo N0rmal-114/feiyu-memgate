@@ -15,6 +15,10 @@ const MODELS_POLL_MS = 10000
 const MODELS_BUSY_POLL_MS = 1500
 // The trial recall (Retrieval tab): POST { query }, the host half asks the gateway to explain a recall (src/plugin.js).
 const TRY_ROUTE = 'feiyu-memgate/try'
+// Core memory (Retrieval tab): GET reads what the model is given at the start of every conversation, POST
+// { source, id, mark } is the owner's choice for one memory (src/routes.js). Asked when the tab is shown and
+// after a change, not polled.
+const CORE_ROUTE = 'feiyu-memgate/core'
 // How long a sentence to try may be (the gateway's limit for a query).
 const TRIAL_MAX_CHARS = 500
 // The mascot's drawings: GET <ART_ROUTE><mood>.webp (src/plugin.js serves the files of client/art).
@@ -38,6 +42,6 @@ const LINKS = {
 }
 
 module.exports = {
-  NS, ROW_KEY, STATUS_ROUTE, STATUS_POLL_MS, CHANGELOG_ROUTE, MODELS_ROUTE, MODELS_POLL_MS, MODELS_BUSY_POLL_MS, TRY_ROUTE, TRIAL_MAX_CHARS,
+  NS, ROW_KEY, STATUS_ROUTE, STATUS_POLL_MS, CHANGELOG_ROUTE, MODELS_ROUTE, MODELS_POLL_MS, MODELS_BUSY_POLL_MS, TRY_ROUTE, CORE_ROUTE, TRIAL_MAX_CHARS,
   ART_ROUTE, SAVED_NOTE_MS, FEEDBACK_ENDPOINT, FEEDBACK_TIMEOUT_MS, ID_PREFIX, LINKS,
 }

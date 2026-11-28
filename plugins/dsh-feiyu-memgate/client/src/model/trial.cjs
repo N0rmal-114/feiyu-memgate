@@ -89,6 +89,9 @@ function rows(answer) {
   const limit = answer && Number.isFinite(answer.limit) ? answer.limit : 0
   return list.map((c, index) => ({
     key: String(c.source) + ':' + String(c.id) + ':' + index,
+    // Kept so that a row can be added to the core memory (model/core.cjs canAdd).
+    id: typeof c.id === 'string' ? c.id : '',
+    source: typeof c.source === 'string' ? c.source : '',
     text: typeof c.text === 'string' ? c.text : null,
     cut: c.cut === true,
     date: typeof c.date === 'string' ? c.date : null,

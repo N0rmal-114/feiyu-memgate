@@ -2,13 +2,13 @@
 
 // The page's calls, over a `fetch` passed in by the caller (so tests can fake it).
 //
-// Four go to the host half: the routes are document-relative and owner-only (src/plugin.js). A failed
+// All but the last go to the host half: the routes are document-relative and owner-only (src/plugin.js). A failed
 // answer becomes an Error whose `.code` is 'HTTP <status>'; a network failure rejects as it comes.
 //
 // One goes outside the host: sendFeedback posts a report to the project's feedback receiver, and only
 // when a person pressed Send. It carries no cookie, no credential and no referrer. No React, no DOM.
 
-const { STATUS_ROUTE, CHANGELOG_ROUTE, MODELS_ROUTE, TRY_ROUTE, FEEDBACK_TIMEOUT_MS } = require('./constants.cjs')
+const { STATUS_ROUTE, CHANGELOG_ROUTE, MODELS_ROUTE, TRY_ROUTE, CORE_ROUTE, FEEDBACK_TIMEOUT_MS } = require('./constants.cjs')
 
 /** GET a route and read its JSON; `name` labels the Error of a failed answer. */
 async function getJson(fetchImpl, route, name) {
@@ -59,6 +59,16 @@ function tryRecall(query, fetchImpl) {
   return postJson(fetchImpl, TRY_ROUTE, 'try', { query })
 }
 
+/** The core memory as the host half sees it: { ok: true, day, core, leftOut, removed, characters, budget } or { ok: false, code }. */
+function fetchCore(fetchImpl) {
+  return getJson(fetchImpl, CORE_ROUTE, 'core')
+}
+
+/** One choice of the owner for one memory ({ source, id, mark }): { ok: true, changed } or { ok: false, code }. */
+function postCore(fetchImpl, body) {
+  return postJson(fetchImpl, CORE_ROUTE, 'core', body)
+}
+
 // Why a report was not sent, as an Error the page can tell from any other.
 function notSent(code) {
   const error = new Error('feedback')
@@ -98,4 +108,4 @@ async function sendFeedback(fetchImpl, endpoint, report) {
   }
 }
 
-module.exports = { getJson, postJson, fetchStatus, fetchChangelog, fetchModels, postModels, tryRecall, sendFeedback }
+module.exports = { getJson, postJson, fetchStatus, fetchChangelog, fetchModels, postModels, tryRecall, fetchCore, postCore, sendFeedback }

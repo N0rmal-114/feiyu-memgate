@@ -14,7 +14,9 @@
 // variables (scripts/preview/host-tokens.css, copied values). So the preview shows layout, texts,
 // states and both themes; it does not show the page inside the real Plugins page. The feedback
 // receiver is made up as well (POST /preview-feedback answers without reading what was posted), and so is
-// the answer of the recall trial (POST /feiyu-memgate/try; the address option trial= picks it).
+// the answer of the recall trial (POST /feiyu-memgate/try; the address option trial= picks it) and the core
+// memory (GET and POST /feiyu-memgate/core; core= picks the mode, and the server remembers the marks you
+// press while it runs, so that a button shows its result).
 //
 // The server listens on 127.0.0.1 only and serves nothing but the files named here.
 import fs from 'node:fs'
@@ -23,7 +25,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { bundle, collect } from './build-client.mjs'
 import { releasedEntries } from '../src/changelog.js'
-import { SCENARIOS, USER_SETTINGS, modelsFor, trialFor } from './preview/scenarios.mjs'
+import { SCENARIOS, USER_SETTINGS, applyCoreMark, coreFor, modelsFor, trialFor } from './preview/scenarios.mjs'
 
 const here = (relative) => fileURLToPath(new URL(relative, import.meta.url))
 const argument = (name, fallback) => {
@@ -76,6 +78,10 @@ function changelog() {
   }
 }
 
+// The owner's marks of the made-up core memory, per mode: { [mode]: { [id]: 'add' | 'remove' | 'none' } }.
+const coreMarks = {}
+const MAX_BODY = 8 * 1024
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1')
   const send = (code, type, body) => {
@@ -114,6 +120,24 @@ const server = http.createServer((req, res) => {
       req.resume()
       const answer = trialFor(url.searchParams.get('trial') || 'found')
       return void setTimeout(() => json(answer.status, answer.body), 600)
+    }
+    // The core memory: GET is the mode's made-up answer with the marks pressed so far, POST records one mark.
+    if (url.pathname === '/feiyu-memgate/core') {
+      const mode = url.searchParams.get('core') || 'some'
+      const marks = (coreMarks[mode] = coreMarks[mode] || {})
+      if (req.method === 'GET') return void setTimeout(() => { const answer = coreFor(mode, marks); json(answer.status, answer.body) }, 300)
+      if (req.method !== 'POST') return json(405, { code: 'method-not-allowed' })
+      const chunks = []
+      let size = 0
+      req.on('data', (chunk) => { size += chunk.length; if (size <= MAX_BODY) chunks.push(chunk) })
+      return void req.on('end', () => {
+        let body = null
+        try { body = size <= MAX_BODY ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : null } catch { body = null }
+        // Only the modes that list memories take a mark; the others answer as their reading does.
+        const reading = coreFor(mode, marks)
+        const answer = reading.body.ok === true ? applyCoreMark(marks, body) : reading
+        setTimeout(() => json(answer.status, answer.body), 300)
+      })
     }
     // A stand-in for the feedback receiver: it reads nothing of what is posted and files nothing.
     if (url.pathname === '/preview-feedback') {

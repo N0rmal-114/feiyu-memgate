@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createGatewayManager } from '../src/gateway.js'
-import { ART_FILES, ART_PATH, CHANGELOG_PATH, MODELS_PATH, ROW_ID, STATUS_PATH, TRY_PATH, applyPlugin } from '../src/plugin.js'
+import { ART_FILES, ART_PATH, CHANGELOG_PATH, CORE_PATH, MODELS_PATH, ROW_ID, STATUS_PATH, TRY_PATH, applyPlugin } from '../src/plugin.js'
 import { migrationStateFile } from '../src/migrate.js'
 import { EMBED_SERVICE, EMBEDDINGS_KEY_ENV, keywordIndexFile } from '../src/tiers.js'
 import { OWNER, callRoute, createFakeHost, fakeClients, fakeConnection, fakeManagers, preStepPayload, tick, volatile } from './helpers/fake-host.js'
@@ -334,7 +334,7 @@ test('the page routes come and go with the web server', async () => {
   const { host } = setup()
   assert.equal(host.routes.size, 0)
   host.useWebServer()
-  const all = [CHANGELOG_PATH, MODELS_PATH, STATUS_PATH, TRY_PATH, ...ART_FILES.map((name) => ART_PATH + name)]
+  const all = [CHANGELOG_PATH, CORE_PATH, MODELS_PATH, STATUS_PATH, TRY_PATH, ...ART_FILES.map((name) => ART_PATH + name)]
   assert.deepEqual([...host.routes.keys()].sort(), all.sort())
   host.unprovide('webServer')
   host.useWebServer()
@@ -457,6 +457,186 @@ test('the trial route: a turn after a trial behaves as if the trial had not happ
   assert.deepEqual({ ...turns[1], explain: 0 }, { ...turns[0], explain: 0 })
   assert.equal(turns[1].recalls.length, 1)
   assert.ok(turns[1].block.some((t) => t?.includes('Drinks oolong every morning')), 'the memory is still given: a trial did not mark it as already given')
+})
+
+// ------------------------------------------------------------------ the core memory routes
+
+const CORE_ITEM = { id: 'm-1', source: 'memories', text: 'Drinks oolong in the morning', date: '2026-11-01', how: 'rule' }
+const CORE_ADDED = { id: 'm-2', source: 'memories', text: 'Has a black cat called Coal', how: 'added' }
+const CORE_DETAIL = {
+  ok: true,
+  day: '2026-11-28',
+  core: [CORE_ITEM, CORE_ADDED],
+  leftOut: [{ id: 'm-3', source: 'memories', text: 'Moved to Hangzhou last month', date: '2026-10-20' }],
+  removed: [{ id: 'm-4', source: 'memories', text: 'Likes green tea after lunch' }, { id: 'm-5', source: 'memories' }],
+  characters: 49,
+  budget: 800,
+}
+
+function coreSetup({ handlers, values } = {}) {
+  const clients = fakeClients(handlers)
+  const made = setup({
+    services: ['webServer'],
+    values: { gateway: { mode: 'external' }, external: EXTERNAL, modules: { autoRecall: true }, advanced: { language: 'en', coreMemory: true }, ...values },
+    deps: { createClient: clients.createClient },
+  })
+  return { ...made, clients, route: made.host.routes.get(CORE_PATH) }
+}
+const getCore = (route, extra = {}) => callRoute(route, { peer: OWNER, ...extra })
+const markCore = (route, body, extra = {}) => callRoute(route, { method: 'POST', peer: OWNER, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), ...extra })
+const plainStands = (clients) => clients.calls.standing.filter((call) => call.opts.detail !== true).length
+
+test('the core route: owner only, GET and HEAD read, POST marks, nothing else, never cached', async () => {
+  const { route, clients } = coreSetup({ handlers: { standing: async () => CORE_DETAIL } })
+  assert.equal(route.kind, 'exact')
+  assert.equal(route.auth, 'required')
+  assert.equal(route.path, '/feiyu-memgate/core')
+  const guest = await getCore(route, { peer: { principal: { kind: 'guest' } } })
+  assert.equal(guest.status, 403)
+  assert.deepEqual(JSON.parse(guest.body), { code: 'forbidden', message: 'owner access required' })
+  assert.equal((await getCore(route, { peer: undefined })).status, 503)
+  assert.equal((await markCore(route, { source: 'memories', id: 'm-1', mark: 'none' }, { peer: { principal: { kind: 'guest' } } })).status, 403)
+  for (const method of ['PUT', 'DELETE', 'PATCH']) {
+    const refused = await callRoute(route, { method, peer: OWNER })
+    assert.equal(refused.status, 405, method)
+    assert.equal(refused.headers.allow, 'GET, HEAD, POST')
+  }
+  assert.equal(clients.calls.standing.length + clients.calls.markCore.length, 0, 'no refusal reached the gateway')
+  const head = await callRoute(route, { method: 'HEAD', peer: OWNER })
+  assert.equal(head.status, 200)
+  assert.equal(head.body, '')
+  const ok = await getCore(route)
+  assert.equal(ok.headers['cache-control'], 'no-store')
+  assert.equal(ok.headers['content-type'], 'application/json; charset=utf-8')
+})
+
+test('the core route: GET asks the gateway for the management view and passes the answer on, without marking anything', async () => {
+  const { route, clients, host } = coreSetup({ handlers: { standing: async () => CORE_DETAIL } })
+  const answer = await getCore(route)
+  assert.equal(answer.status, 200)
+  assert.deepEqual(JSON.parse(answer.body), CORE_DETAIL)
+  assert.equal(clients.calls.standing.length, 1)
+  assert.deepEqual(clients.calls.standing[0].opts, { speaker: 'dsh:local', detail: true, context: { channel: 'dsh', via: 'core' } })
+  assert.equal(clients.calls.markCore.length, 0, 'reading marks nothing')
+  assert.equal(host.logs.length, 0, 'nothing about the memories is logged')
+})
+
+test('the core route: missing lists read as empty and missing numbers as 0', async () => {
+  const { route } = coreSetup({ handlers: { standing: async () => ({ ok: true, day: '2026-11-28', core: [] }) } })
+  assert.deepEqual(JSON.parse((await getCore(route)).body), { ok: true, day: '2026-11-28', core: [], leftOut: [], removed: [], characters: 0, budget: 0 })
+})
+
+test('the core route: off while the setting or automatic recall is off, and the gateway is not called', async () => {
+  for (const values of [{ advanced: { language: 'en', coreMemory: false } }, { modules: { autoRecall: false } }, { modules: { autoRecall: false }, advanced: { language: 'en', coreMemory: false } }]) {
+    const { route, clients } = coreSetup({ values })
+    assert.deepEqual(JSON.parse((await getCore(route)).body), { ok: false, code: 'off' }, JSON.stringify(values))
+    assert.deepEqual(JSON.parse((await markCore(route, { source: 'memories', id: 'm-1', mark: 'add' })).body), { ok: false, code: 'off' })
+    assert.equal(clients.calls.standing.length + clients.calls.markCore.length, 0)
+  }
+})
+
+test('the core route: no gateway is unavailable; unsupported and failed pass through; an exception is failed and logs only its kind', async () => {
+  const none = coreSetup({ values: { external: { url: '', token: '' } } })
+  assert.deepEqual(JSON.parse((await getCore(none.route)).body), { ok: false, code: 'unavailable' })
+  assert.deepEqual(JSON.parse((await markCore(none.route, { source: 'memories', id: 'm-1', mark: 'add' })).body), { ok: false, code: 'unavailable' })
+  for (const code of ['unsupported', 'failed']) {
+    const one = coreSetup({ handlers: { standing: async () => ({ ok: false, code }) } })
+    assert.deepEqual(JSON.parse((await getCore(one.route)).body), { ok: false, code })
+  }
+  const odd = coreSetup({ handlers: { standing: async () => ({ ok: false, code: 'something-new' }) } })
+  assert.deepEqual(JSON.parse((await getCore(odd.route)).body), { ok: false, code: 'failed' })
+  const secret = 'Has a secret black cat'
+  const broken = coreSetup({ handlers: { standing: async () => { throw new TypeError(`broke on ${secret}`) }, markCore: async () => { throw new TypeError(`broke on ${secret}`) } } })
+  for (const response of [await getCore(broken.route), await markCore(broken.route, { source: 'memories', id: 'm-1', mark: 'add' })]) {
+    assert.equal(response.status, 200)
+    assert.deepEqual(JSON.parse(response.body), { ok: false, code: 'failed' })
+  }
+  const warned = broken.host.logs.filter((l) => l.level === 'warn').map((l) => l.text)
+  assert.equal(warned.length, 2)
+  for (const text of warned) assert.ok(/core/.test(text) && !text.includes('secret'), text)
+})
+
+test('the core route: POST sends one mark with the account and answers how many changed', async () => {
+  const { route, clients, host } = coreSetup({ handlers: { markCore: async () => ({ ok: true, changed: 1 }) } })
+  for (const mark of ['add', 'remove', 'none']) {
+    const answer = await markCore(route, { source: 'memories', id: 'm-1', mark })
+    assert.equal(answer.status, 200)
+    assert.equal(answer.headers['cache-control'], 'no-store')
+    assert.deepEqual(JSON.parse(answer.body), { ok: true, changed: 1 })
+  }
+  assert.deepEqual(clients.calls.markCore.map((call) => call.entries), ['add', 'remove', 'none'].map((mark) => [{ source: 'memories', id: 'm-1', mark }]))
+  assert.deepEqual(clients.calls.markCore[0].opts, { speaker: 'dsh:local' })
+  assert.equal(clients.calls.standing.length, 0, 'a mark does not read the list')
+  assert.equal(host.logs.length, 0)
+})
+
+test('the core route: POST passes unsupported, unknown and failed on', async () => {
+  for (const code of ['unsupported', 'unknown', 'failed']) {
+    const { route } = coreSetup({ handlers: { markCore: async () => ({ ok: false, code }) } })
+    assert.deepEqual(JSON.parse((await markCore(route, { source: 'memories', id: 'm-1', mark: 'add' })).body), { ok: false, code })
+  }
+  const odd = coreSetup({ handlers: { markCore: async () => ({ ok: false, code: 'something-new' }) } })
+  assert.deepEqual(JSON.parse((await markCore(odd.route, { source: 'memories', id: 'm-1', mark: 'add' })).body), { ok: false, code: 'failed' })
+})
+
+test('the core route: POST refuses a body that is not { source, id, mark } with the limits of the client, 8 KiB and JSON only', async () => {
+  const { route, clients } = coreSetup()
+  const bodies = [
+    {}, [], 'add', null, 7,
+    { source: 'memories', id: 'm-1' },
+    { source: 'memories', id: 'm-1', mark: 'delete' },
+    { source: 'memories', id: 'm-1', mark: 7 },
+    { source: 'memories', id: 'm-1', mark: 'ADD' },
+    { source: '', id: 'm-1', mark: 'add' },
+    { source: 'memories', id: '', mark: 'add' },
+    { source: 5, id: 'm-1', mark: 'add' },
+    { source: 'memories', id: ['m-1'], mark: 'add' },
+    { source: 's'.repeat(129), id: 'm-1', mark: 'add' },
+    { source: 'memories', id: 'i'.repeat(513), mark: 'add' },
+  ]
+  for (const body of bodies) {
+    const response = await markCore(route, body)
+    assert.equal(response.status, 400, JSON.stringify(body))
+    assert.deepEqual(JSON.parse(response.body), { code: 'bad-mark' })
+  }
+  assert.equal(clients.calls.markCore.length, 0)
+  assert.equal((await markCore(route, { source: 's'.repeat(128), id: 'i'.repeat(512), mark: 'add' })).status, 200, 'the limits themselves are fine')
+  assert.equal((await markCore(route, { source: '茶'.repeat(128), id: '茶'.repeat(512), mark: 'add' })).status, 200, 'code points, not UTF-16 units')
+  const wrongType = await callRoute(route, { method: 'POST', peer: OWNER, headers: { 'content-type': 'text/plain' }, body: '{}' })
+  assert.deepEqual([wrongType.status, JSON.parse(wrongType.body).code], [415, 'unsupported-media-type'])
+  const big = await callRoute(route, { method: 'POST', peer: OWNER, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ source: 'memories', id: 'a'.repeat(9000), mark: 'add' }) })
+  assert.deepEqual([big.status, JSON.parse(big.body).code], [413, 'too-large'])
+  const broken = await callRoute(route, { method: 'POST', peer: OWNER, headers: { 'content-type': 'application/json' }, body: '{nope' })
+  assert.deepEqual([broken.status, JSON.parse(broken.body).code], [400, 'bad-json'])
+  assert.equal(clients.calls.markCore.length, 2, 'only the two good bodies reached the gateway')
+})
+
+test('the core route: the plugin forgets the core it holds after an ok mark or an ok read, and keeps it after a failed mark', async () => {
+  let ok = true
+  const { host, route, clients } = coreSetup({ handlers: { markCore: async () => (ok ? { ok: true, changed: 1 } : { ok: false, code: 'unknown' }) } })
+  const turn = () => host.preStep(preStepPayload())
+  await turn()
+  await turn()
+  assert.equal(plainStands(clients), 1, 'two conversations, one request: the cache holds the core')
+  ok = false
+  await markCore(route, { source: 'memories', id: 'm-1', mark: 'add' })
+  await turn()
+  assert.equal(plainStands(clients), 1, 'a refused mark changed nothing, so the cache stays')
+  ok = true
+  await markCore(route, { source: 'memories', id: 'm-1', mark: 'add' })
+  await turn()
+  assert.equal(plainStands(clients), 2, 'after an ok mark the next turn asks again')
+  await getCore(route)
+  await turn()
+  assert.equal(plainStands(clients), 3, 'the management view makes the gateway choose again, so the next turn asks afresh')
+})
+
+test('the core route: the status route stays free of memory text, whatever the core route has read', async () => {
+  const { host, route, plugin } = coreSetup({ handlers: { standing: async () => CORE_DETAIL } })
+  await plugin.settled()
+  await getCore(route)
+  const status = await callRoute(host.routes.get(STATUS_PATH), { peer: OWNER })
+  for (const text of [CORE_ITEM.text, CORE_ADDED.text, CORE_DETAIL.leftOut[0].text, CORE_ITEM.id, 'dsh:local']) assert.ok(!status.body.includes(text), text)
 })
 
 test('a broken probe or count degrades to unknown values', async () => {
@@ -819,7 +999,7 @@ test('the identity key of the managed gateway is in no route answer, no status a
   const seen = []
   seen.push(JSON.stringify(await plugin.status()))
   seen.push(JSON.stringify(plugin.migration()))
-  for (const path of [STATUS_PATH, TRY_PATH, MODELS_PATH, CHANGELOG_PATH]) {
+  for (const path of [STATUS_PATH, TRY_PATH, MODELS_PATH, CHANGELOG_PATH, CORE_PATH]) {
     const route = host.routes.get(path)
     for (const method of ['GET', 'POST']) {
       const answer = await callRoute(route, { method, peer: OWNER, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: 'What tea do I like in the morning?' }) })

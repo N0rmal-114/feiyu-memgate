@@ -72,13 +72,14 @@ const TABS = [
         fields: [],
       },
       {
-        // A panel for choosing the core memories is added to this section later; for now it holds the switch.
+        // The switch, then the panel that lists what the model is given and lets the owner choose (view/core.cjs).
         id: 'core',
         label: { en: 'Core memory', zh: '核心记忆' },
         help: {
           en: 'A few memories about you that the model gets at the start of every conversation.',
           zh: '每次对话一开始就交给模型的几条关于你的记忆。',
         },
+        panel: 'core',
         fields: ['advanced.coreMemory'],
       },
       {
