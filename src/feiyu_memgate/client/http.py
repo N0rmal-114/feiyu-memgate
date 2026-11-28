@@ -402,15 +402,24 @@ class MemoryClient:
         data, outcome = self._post("/v1/used", {"used": clean}, time.monotonic() + timeout, "used", tenant_id)
         return outcome == OK and data.get("status") == "ok"
 
-    def standing(self, speaker, context=None, tenant_id=None, timeout=STANDING_TIMEOUT):
+    def standing(self, speaker, context=None, tenant_id=None, timeout=STANDING_TIMEOUT, detail=False):
         """The core memories to put in front of the chat model for `speaker` (an account, "<platform>:<id>",
         at most 64 characters): {"day": "YYYY-MM-DD", "core": [{"id", "source", "text", "date"?}, ...]} plus
         "stale": True when the gateway could not make today's selection and gave an older one. Only the owner in
         person gets anything: for anyone else "core" is []. An empty dict on any failure (a client the gateway
         does not allow it for included), so a bot goes on without core memory; a speaker or context that
-        cannot be sent (`context` is an optional flat dict, as for recall) is not sent. Never raises."""
+        cannot be sent (`context` is an optional flat dict, as for recall) is not sent. Never raises.
+
+        `detail=True` asks for the management view (needs the client's `standing_edit`; only the owner in person
+        gets it, anyone else gets a failure): the answer also holds "left_out" and "removed" (lists of dicts),
+        "characters" and "budget" (integers) where the gateway sent them, and each item of "core" has "how". The
+        gateway chooses again and saves that as the selection of the day. `detail` must be a bool, else nothing is
+        sent."""
         if not isinstance(speaker, str) or not 0 < len(speaker) <= MAX_SPEAKER_CHARS:
             self.log.warning("memory standing not sent: bad speaker")
+            return {}
+        if not isinstance(detail, bool):
+            self.log.warning("memory standing not sent: bad detail")
             return {}
         if context is not None and not isinstance(context, dict):
             self.log.warning("memory standing not sent: bad context")
@@ -418,6 +427,8 @@ class MemoryClient:
         payload: dict[str, object] = {"speaker": speaker}
         if context is not None:
             payload["context"] = context
+        if detail:
+            payload["detail"] = True
         data, outcome = self._post("/v1/standing", payload, time.monotonic() + timeout, "standing", tenant_id)
         day, core = (data.get(key) if outcome == OK and data else None for key in ("day", "core"))
         if not isinstance(day, str) or not isinstance(core, list):
@@ -425,6 +436,14 @@ class MemoryClient:
         out: dict[str, object] = {"day": day, "core": [item for item in core if isinstance(item, dict)]}
         if data.get("stale") is True:
             out["stale"] = True
+        if detail:
+            for key in ("left_out", "removed"):
+                if isinstance(data.get(key), list):
+                    out[key] = [item for item in data[key] if isinstance(item, dict)]
+            for key in ("characters", "budget"):
+                number = data.get(key)
+                if isinstance(number, int) and not isinstance(number, bool):
+                    out[key] = number
         return out
 
     def mark_core(self, speaker, entries, tenant_id=None, timeout=STANDING_TIMEOUT):

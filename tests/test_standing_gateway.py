@@ -809,6 +809,239 @@ class MarkTests(Case):
         self.assertEqual(self.mark(gw, [self.ADD_E1]).status, 200)
 
 
+# ---------------------------------------------------------------- the management view (`detail`)
+
+# ref -> (text, date, fields); a and b are 30 characters each, i1 is 39
+DETAIL_RECORDS = {
+    "a": ("ALPHA".ljust(30, "."), "2026-01-01", {"kind": "event"}),
+    "b": ("BRAVO".ljust(30, "."), "2026-01-02", {"kind": "event"}),
+    "i1": RECORDS["i1"],
+}
+ITEM_A = {"id": "a", "source": "private", "text": DETAIL_RECORDS["a"][0], "date": "2026-01-01"}
+ITEM_B = {"id": "b", "source": "private", "text": DETAIL_RECORDS["b"][0], "date": "2026-01-02"}
+
+
+class DetailTests(Case):
+    ADD = [{"source": "private", "id": "a", "mark": "add"}, {"source": "private", "id": "b", "mark": "add"}]
+
+    def detail(self, gw, speaker=OWNER, **body):
+        return self.core(gw, speaker, detail=True, **body)
+
+    def small(self, records=DETAIL_RECORDS, budget=40, **options):
+        """A gateway whose budget takes `a` but not `a` and `b`."""
+        store = options.pop("store", None) or self.sqlite(records=records)
+        gw = self.gateway({"private": store}, standing=self.service(budget=budget), **options)
+        return gw, store
+
+    def test_absent_and_false_give_the_same_body_as_before(self):
+        gw = self.gateway()
+        plain = self.core(gw)
+        self.assertEqual((plain.status, plain.body, plain.note), (200, {"day": DAY, "core": [ITEM_I1]}, "core=1"))
+        for body in ({"detail": False}, {"detail": False, "context": {"chat": "c1"}}):
+            with self.subTest(body=body):
+                reply = self.core(gw, **body)
+                self.assertEqual((reply.status, reply.body, reply.note), (plain.status, plain.body, plain.note))
+                self.assertEqual(list(reply.body), ["day", "core"])
+
+    def test_anything_but_a_boolean_is_400_bad_detail(self):
+        gw = self.gateway()
+        for value in (1, 0, "true", "", None, [], {}, 1.0, ["x"]):
+            with self.subTest(value=value):
+                reply = self.core(gw, detail=value)
+                self.assertEqual((reply.status, reply.body), (400, {"error": "bad detail", "code": "bad_detail"}))
+
+    def test_the_answer_lists_core_left_out_and_removed(self):
+        gw, _ = self.small()
+        self.mark(gw, self.ADD + [{"source": "private", "id": "i1", "mark": "remove"}])
+        reply = self.detail(gw)
+        self.assertEqual((reply.status, reply.body), (200, {
+            "day": DAY,
+            "core": [dict(ITEM_A, how="added")],
+            "left_out": [ITEM_B],
+            "removed": [{"id": "i1", "source": "private", "text": RECORDS["i1"][0], "date": "2025-05-05"}],
+            "characters": 30, "budget": 40}))
+
+    def test_a_memory_the_rule_picked_is_how_rule_and_an_added_one_how_added(self):
+        gw = self.gateway()
+        self.mark(gw, [{"source": "private", "id": "e1", "mark": "add"}])
+        core = self.detail(gw).body["core"]
+        self.assertEqual(core, [dict(ITEM_E1, how="added"), dict(ITEM_I1, how="rule")])
+
+    def test_characters_is_the_length_of_the_stored_texts_of_core(self):
+        gw = self.gateway()
+        self.mark(gw, [{"source": "private", "id": "e1", "mark": "add"}])
+        self.assertEqual(self.detail(gw).body["characters"], len(RECORDS["e1"][0]) + len(RECORDS["i1"][0]))
+        masked = self.gateway(redactors={"private": lambda text: "x"})  # the redacted text is shorter
+        self.assertEqual(self.detail(masked).body["characters"], len(RECORDS["i1"][0]))
+
+    def test_budget_is_the_budget_of_the_service(self):
+        gw = self.gateway(standing=self.service(budget=123))
+        self.assertEqual(self.detail(gw).body["budget"], 123)
+
+    def test_nothing_marked_gives_empty_lists(self):
+        gw = self.gateway({"private": self.sqlite(records={"e1": RECORDS["e1"]})})
+        self.assertEqual(self.detail(gw).body, {"day": DAY, "core": [], "left_out": [], "removed": [],
+                                                "characters": 0, "budget": 800})
+
+    def test_an_item_without_a_date_has_no_date_key(self):
+        store = Fake(rows({"i1": ("IDENT no date", None, {"kind": "identity"})}))
+        body = self.detail(self.gateway({"private": store})).body
+        self.assertEqual(body["core"], [{"id": "i1", "source": "private", "text": "IDENT no date", "how": "rule"}])
+
+    def test_a_removed_memory_that_is_gone_has_no_text_and_no_date(self):
+        store = self.sqlite()
+        gw = self.gateway({"private": store})
+        self.mark(gw, [{"source": "private", "id": "e1", "mark": "remove"}])
+        self.assertTrue(store.delete("e1"))
+        reply = self.detail(gw)
+        self.assertEqual(reply.status, 200)
+        self.assertEqual(reply.body["removed"], [{"id": "e1", "source": "private"}])
+        self.assertEqual(self.ids(reply), ["i1"])
+
+    def test_a_mark_on_a_store_that_no_longer_takes_part_is_not_listed(self):
+        gw = self.gateway()
+        gw.standing.mark([("elsewhere", "x", "remove")])
+        self.assertEqual(self.detail(gw).body["removed"], [])
+
+    def test_the_selection_saved_by_detail_is_what_the_next_plain_call_returns(self):
+        store = Fake(rows())
+        gw = self.gateway({"private": store})
+        self.mark(gw, [{"source": "private", "id": "e1", "mark": "add"}])
+        shown = self.detail(gw)
+        self.assertEqual(store.reads, 1)
+        plain = self.core(gw)
+        self.assertEqual(store.reads, 1)  # no new listing: the saved selection was used
+        self.assertEqual(plain.body["core"], [{k: v for k, v in item.items() if k != "how"}
+                                              for item in shown.body["core"]])
+        self.assertEqual(plain.body["day"], shown.body["day"])
+
+    def test_detail_chooses_again_even_when_a_selection_of_the_day_is_cached(self):
+        store = self.sqlite()
+        gw = self.gateway({"private": store})
+        self.assertEqual(self.ids(self.core(gw)), ["i1"])
+        store.put("IDENT-NEW the owner has a cat", ref="i3", date="2025-07-07", fields={"kind": "identity"})
+        self.assertEqual(self.ids(self.detail(gw)), ["i1", "i3"])
+        self.assertEqual(self.ids(self.core(gw)), ["i1", "i3"])
+
+    def test_an_unreadable_store_is_503_and_there_is_no_stale_answer(self):
+        store = self.sqlite(cls=Flaky)
+        gw = self.gateway({"private": store})
+        self.assertEqual(self.ids(self.core(gw)), ["i1"])
+        store.broken = True
+        self.wall.now += 86400
+        self.assertEqual(self.core(gw).body.get("stale"), True)  # the plain answer would be the old one
+        reply = self.detail(gw)
+        self.assertEqual((reply.status, reply.body), (503, {"error": "unavailable", "code": "unavailable"}))
+
+    def test_a_store_that_never_listed_is_503_too(self):
+        reply = self.detail(self.gateway({"private": Fake(rows(), broken=True)}))
+        self.assertEqual((reply.status, reply.body["code"]), (503, "unavailable"))
+
+    def test_detail_without_standing_edit_is_403_in_the_handler_and_admit_still_passes(self):
+        clients = {"owner": owner_policy(standing_edit=False)}
+        gw = self.gateway(clients=clients)
+        self.assertIsNone(gw.admit("owner", "standing"))
+        for speaker in (OWNER, BOB):
+            reply = self.detail(gw, speaker)
+            self.assertEqual((reply.status, reply.body), (403, {"error": "forbidden", "code": "forbidden"}))
+        self.assertEqual(self.core(gw).status, 200)  # the plain answer still works for this client
+
+    def test_detail_without_standing_edit_does_not_touch_the_stores_or_the_selection(self):
+        store = Fake(rows())
+        gw = self.gateway({"private": store}, clients={"owner": owner_policy(standing_edit=False)})
+        self.detail(gw)
+        self.assertEqual(store.reads, 0)
+        self.assertIsNone(gw.standing.state.selection("private"))
+
+    def test_a_speaker_who_is_not_the_owner_is_403_not_an_empty_answer(self):
+        store = Fake(rows())
+        gw = self.gateway({"private": store})
+        for speaker in (BOB, STRANGER, None):
+            with self.subTest(speaker=speaker):
+                reply = self.detail(gw, speaker)
+                self.assertEqual((reply.status, reply.body), (403, {"error": "forbidden", "code": "forbidden"}))
+        self.assertEqual(store.reads, 0)
+        self.assertIsNone(gw.standing.state.selection("private"))
+
+    def test_the_owners_other_account_may_ask(self):
+        gw = self.gateway()
+        self.assertEqual(self.detail(gw, OWNER_ALSO).status, 200)
+
+    def test_a_bad_speaker_and_a_bad_context_are_refused_as_before(self):
+        gw = self.gateway()
+        self.assertEqual(self.detail(gw, "x" * 65).status, 400)
+        self.assertEqual(self.detail(gw, context="x").body["code"], "bad_context")
+
+    def test_a_gateway_without_a_standing_service_is_403(self):
+        gw = self.gateway(standing=None, identity=None, clients={"owner": ClientPolicy("owner", recall=("private",))})
+        self.assertEqual(self.detail(gw).status, 403)
+
+    def test_every_text_is_redacted_in_all_three_lists(self):
+        gw, _ = self.small(redactors={"private": lambda text: "[" + text[:5] + "]"})
+        self.mark(gw, self.ADD + [{"source": "private", "id": "i1", "mark": "remove"}])
+        body = self.detail(gw).body
+        self.assertEqual([item["text"] for item in body["core"]], ["[ALPHA]"])
+        self.assertEqual([item["text"] for item in body["left_out"]], ["[BRAVO]"])
+        self.assertEqual([item["text"] for item in body["removed"]], ["[IDENT]"])
+        self.assertNotIn("Hangzhou", json.dumps(body))
+
+    def test_an_item_the_redactor_fails_on_or_empties_is_left_out_of_core_and_left_out(self):
+        def redactor(text):
+            if text.startswith("ALPHA"):
+                raise RuntimeError(text)
+            return "  " if text.startswith("BRAVO") else text
+
+        gw, _ = self.small(redactors={"private": redactor})
+        self.mark(gw, self.ADD)
+        body = self.detail(gw).body
+        self.assertEqual((body["core"], body["left_out"]), ([], []))
+
+    def test_an_item_the_record_audience_hides_is_left_out_of_core_and_left_out(self):
+        gw, _ = self.small()
+        self.mark(gw, self.ADD)
+        with mock.patch("feiyu_memgate.core.stages.record_visible", return_value=False) as shared:
+            body = self.detail(gw).body
+        self.assertEqual((body["core"], body["left_out"]), ([], []))
+        self.assertEqual(shared.call_args.args[1], gw.clients["owner"].reach)
+
+    def test_an_item_that_cannot_be_read_is_left_out(self):
+        store = self.sqlite(records=DETAIL_RECORDS)
+        gw, _ = self.small(store=store)
+        self.mark(gw, self.ADD)
+        real = store.record
+
+        def record(ref):
+            if ref in ("a", "b"):
+                raise RuntimeError("boom")
+            return real(ref)
+
+        with mock.patch.object(store, "record", side_effect=record):
+            body = self.detail(gw).body
+        self.assertEqual((body["core"], body["left_out"]), ([], []))
+
+    def test_the_log_note_has_counts_only(self):
+        gw, _ = self.small()
+        self.mark(gw, self.ADD)
+        reply = self.detail(gw)
+        self.assertEqual(reply.note, "core=1 left_out=1 removed=0")
+        self.assertNoText(reply.note)
+
+    def test_the_state_file_still_holds_refs_and_never_memory_text(self):
+        gw, _ = self.small()
+        self.mark(gw, self.ADD)
+        self.detail(gw)
+        dump = " ".join(str(row) for table_name in ("marks", "selection", "info")
+                        for row in gw.standing.state._db.execute("SELECT * FROM %s" % table_name))
+        self.assertNotIn(DETAIL_RECORDS["a"][0], dump)
+        self.assertNotIn("Hangzhou", dump)
+
+    def test_a_tenant_bound_request_follows_the_same_rules(self):
+        gw = self.gateway(clients={"owner": owner_policy(recall=("private", "@tenant"), tenants="groups")},
+                          tenants={"groups": Tenants(self.sqlite("tenant", {}))})
+        self.assertEqual(self.detail(gw, tenant_id="g1").status, 200)
+        self.assertEqual(self.detail(gw).status, 400)  # a tenant client needs its tenant id, as for the plain call
+
+
 # ---------------------------------------------------------------- over HTTP
 
 class HttpTests(Case, Http):
@@ -832,6 +1065,42 @@ class HttpTests(Case, Http):
         self.serve(gw)
         status, text = self.send("POST", "/v1/standing", {"speaker": OWNER})
         self.assertIn("住在杭州", text)
+
+    def test_the_plain_answer_is_the_same_bytes_with_detail_absent_or_false(self):
+        expected = json.dumps({"day": DAY, "core": [ITEM_I1]}, ensure_ascii=False)
+        self.assertEqual(self.send("POST", "/v1/standing", {"speaker": OWNER})[1], expected)
+        self.assertEqual(self.send("POST", "/v1/standing", {"speaker": OWNER, "detail": False})[1], expected)
+
+    def test_detail_over_http(self):
+        status, body = self.post("/v1/standing", {"speaker": OWNER, "detail": True})
+        self.assertEqual((status, body), (200, {"day": DAY, "core": [dict(ITEM_I1, how="rule")], "left_out": [],
+                                                "removed": [], "characters": len(RECORDS["i1"][0]),
+                                                "budget": 800}))
+        self.assertEqual(self.post("/v1/standing", {"speaker": OWNER, "detail": "yes"})[1]["code"], "bad_detail")
+        self.assertEqual(self.post("/v1/standing", {"speaker": BOB, "detail": True})[0], 403)
+        self.assertEqual(self.post("/v1/standing", {"detail": True})[0], 403)
+        self.assertEqual(self.post("/v1/standing", {"speaker": OWNER, "detail": True}, self.reader)[0], 403)
+
+    def test_detail_needs_standing_edit_over_http(self):
+        gw = self.gateway(clients={"viewer": ClientPolicy("viewer", recall=("private",), platforms=("qq",),
+                                                          standing=True)})
+        self.serve(gw)
+        token = "tok-viewer-".ljust(40, "0")
+        self.assertEqual(self.post("/v1/standing", {"speaker": OWNER}, token)[0], 200)
+        self.assertEqual(self.post("/v1/standing", {"speaker": OWNER, "detail": True}, token),
+                         (403, {"error": "forbidden", "code": "forbidden"}))
+
+    def test_detail_over_http_is_503_when_a_store_cannot_be_listed(self):
+        gw = self.gateway({"private": Fake(rows(), broken=True)})
+        self.serve(gw)
+        self.assertEqual(self.post("/v1/standing", {"speaker": OWNER, "detail": True}),
+                         (503, {"error": "unavailable", "code": "unavailable"}))
+
+    def test_the_access_log_of_detail_has_counts_and_no_memory_text(self):
+        self.post("/v1/standing", {"speaker": OWNER, "detail": True})
+        self.assertTrue(any(re.search(r"POST /v1/standing 200 client=owner \d+ms core=1 left_out=0 removed=0$", line)
+                            for line in self.lines), self.lines)
+        self.assertNoText(self.lines)
 
     def test_a_non_owner_gets_an_empty_core(self):
         for speaker in (BOB, STRANGER):
@@ -987,6 +1256,38 @@ class ClientTests(Case, Http):
         for client in self.each():
             self.assertEqual(client.standing(OWNER), {"day": DAY, "core": [ITEM_I1]})
             self.assertEqual(client.standing(BOB), {"day": DAY, "core": []})
+
+    def test_standing_detail_returns_the_management_view(self):
+        for client in self.each():
+            answer = client.standing(OWNER, detail=True)
+            self.assertEqual(answer, {"day": DAY, "core": [dict(ITEM_I1, how="rule")], "left_out": [], "removed": [],
+                                      "characters": len(RECORDS["i1"][0]), "budget": 800})
+            self.assertEqual(client.standing(OWNER, detail=False), {"day": DAY, "core": [ITEM_I1]})
+            self.assertEqual(client.standing(BOB, detail=True), {})  # 403 for anyone but the owner
+
+    def test_standing_sends_detail_only_when_true_and_a_bad_one_is_not_sent(self):
+        with mock.patch.object(self.http, "_post", return_value=({"day": DAY, "core": []}, "ok")) as post:
+            self.http.standing(OWNER)
+            self.http.standing(OWNER, detail=False)
+            self.http.standing(OWNER, detail=True)
+        self.assertEqual([call.args[1] for call in post.call_args_list],
+                         [{"speaker": OWNER}, {"speaker": OWNER}, {"speaker": OWNER, "detail": True}])
+        for client in self.each():
+            with mock.patch.object(client, "_post") as post:
+                self.assertEqual(client.standing(OWNER, detail="yes"), {})
+            post.assert_not_called()
+
+    def test_detail_keys_of_the_answer_are_kept_only_when_asked_and_well_formed(self):
+        answer = {"day": DAY, "core": [ITEM_I1], "left_out": [ITEM_E1, "x"], "removed": [{"id": "i2"}, 5],
+                  "characters": 5, "budget": 800}
+        with mock.patch.object(self.http, "_post", return_value=(answer, "ok")):
+            self.assertEqual(self.http.standing(OWNER), {"day": DAY, "core": [ITEM_I1]})
+            self.assertEqual(self.http.standing(OWNER, detail=True),
+                             {"day": DAY, "core": [ITEM_I1], "left_out": [ITEM_E1], "removed": [{"id": "i2"}],
+                              "characters": 5, "budget": 800})
+        for bad in ({"characters": "5", "budget": True, "left_out": "x", "removed": None},):
+            with mock.patch.object(self.http, "_post", return_value=(dict(answer, **bad), "ok")):
+                self.assertEqual(self.http.standing(OWNER, detail=True), {"day": DAY, "core": [ITEM_I1]})
 
     def test_standing_sends_the_context_only_when_given(self):
         with mock.patch.object(self.http, "_post", return_value=({"day": DAY, "core": []}, "ok")) as post:

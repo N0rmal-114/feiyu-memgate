@@ -452,6 +452,50 @@ class StandingServiceTest(unittest.TestCase):
         view = small.overview(["s"], OWNER, self.scan)
         self.assertEqual((view["chosen"], view["left_out"]), ([("s", "a")], [("s", "b")]))
 
+    def test_detail_chooses_again_saves_it_and_returns_the_parts(self):
+        self.core()  # a selection of the day is cached: detail must not take it as it is
+        self.state.set_marks([("s", "b", "add"), ("s", "a", "remove")])
+        view = self.standing.detail(["s"], OWNER, self.scan)
+        self.assertEqual(view["day"], "1970-01-12")
+        self.assertEqual(view["chosen"], [("s", "b"), ("s", "c")])
+        self.assertEqual(view["left_out"], [])
+        self.assertEqual([m[:3] for m in view["marks"]], [("s", "a", "remove"), ("s", "b", "add")])
+        self.assertEqual(view["characters"], len("fact b") + len("fact c"))
+        self.assertEqual(self.scans, ["s", "s"])
+
+    def test_detail_saves_the_selection_so_the_next_core_call_is_the_same_without_a_scan(self):
+        self.standing.detail(["s"], OWNER, self.scan)
+        saved = self.state.selection("s")
+        self.assertEqual(saved[:2], ("1970-01-12", [("s", "c"), ("s", "a")]))
+        self.assertEqual(self.core(), ("1970-01-12", [("s", "c"), ("s", "a")], False))
+        self.assertEqual(self.scans, ["s"])
+
+    def test_detail_replaces_a_selection_that_was_cached_for_older_marks(self):
+        self.core()
+        self.standing.mark([("s", "b", "add")])
+        view = self.standing.detail(["s"], OWNER, self.scan)
+        self.assertEqual(self.core(), ("1970-01-12", view["chosen"], False))
+        self.assertEqual(self.scans, ["s", "s"])
+
+    def test_detail_names_what_did_not_fit(self):
+        self.records["s"] = [rec("a", "x" * 60), rec("b", "x" * 60)]
+        small = Standing(self.state, budget=100, wall=lambda: self.clock[0])
+        small.mark([("s", "a", "add"), ("s", "b", "add")])
+        view = small.detail(["s"], OWNER, self.scan)
+        self.assertEqual((view["chosen"], view["left_out"], view["characters"]), ([("s", "a")], [("s", "b")], 60))
+
+    def test_detail_raises_what_the_scan_raises_and_saves_nothing(self):
+        self.core()
+        self.clock[0] += 86400
+        self.records["s"] = OSError("store down")
+        with self.assertRaises(OSError):
+            self.standing.detail(["s"], OWNER, self.scan)
+        self.assertEqual(self.state.selection("s")[0], "1970-01-12")  # the old selection stays
+
+    def test_overview_still_does_not_write_the_cache(self):
+        self.standing.overview(["s"], OWNER, self.scan)
+        self.assertIsNone(self.state.selection("s"))
+
     def test_budget_and_item_max_are_used(self):
         self.records["s"] = [ident("a", "x" * 30), ident("b", "x" * 30)]
         tight = Standing(self.state, budget=100, item_max=20, wall=lambda: self.clock[0])

@@ -379,6 +379,7 @@ curl -s http://127.0.0.1:8080/v1/standing \
 | `speaker` | 字符串 | 否 | 谁在说话，一个账号 `<平台>:<编号>`，规则同 `/v1/recall`（不是账号 400 `bad_speaker`，平台不在客户端的 `platforms` 里、或没过 `only_for`，403 `forbidden`）。只有它认出的人是主人（身份表里 `owner = true` 的那个人，主人的任何一个账号都行）才拿到核心记忆；别的人、替身码、不写 `speaker`，都得到 200 和空的 `core` |
 | `context` | 对象 | 否 | 和 `/v1/recall` 的 `context` 一样检查（不合规 400 `bad_context`），这个接口自己不读它 |
 | `tenant_id` | 字符串 | 看客户端 | 见上面的“租户字段”，规则和别的接口一样；这个接口不用租户自己的存储，租户的记忆从不进核心记忆 |
+| `detail` | 布尔 | 否 | `true` 要管理视图（见下面的“管理视图”），要客户端有 `standing_edit`（没有 403 `forbidden`），`speaker` 也必须是主人本人（不是主人 403 `forbidden`，不给空回答）。`false` 或不写，回答和以前一个字节都不差。不是布尔 400 `bad_detail` |
 
 四个条件缺一不可：客户端的配置写了 `standing = true`，客户端的受众是 `owner`，网关有身份表和 `[standing]` 并且客户端列了 `platforms`（这三条启动时核对，不满足启动报错），以及这一次请求的 `speaker` 是主人（每次请求核对）。没有 `standing` 的客户端得 403 `forbidden`，没有 `[standing]` 的网关对每个客户端都是 403；光有召回的权利不够。
 
@@ -394,19 +395,38 @@ curl -s http://127.0.0.1:8080/v1/standing \
 
 `core` 里每项是 `id`、`source`（存储的名字）、`text`（脱敏后的文字），有日期时还有 `date`；没有记忆字段。`day` 是选择所属的日期。要重新选择的时候有存储没能列出记录（出错或超过 5 秒），回答的是上一次的选择，并多一个 `"stale": true`；一次都没选过时是空的 `core` 加 `"stale": true`。网关的访问日志里这一行只多一个原因词：`core=<条数>`（`stale` 时是 `core=<条数> stale`），没有地址和文字。
 
+**管理视图（`detail: true`）**：给设置页用，让主人看到核心里有什么、为什么在里面、什么没放下、自己去掉了什么。网关此刻重新选一次，并把这次的结果存成当天的选择（页面上看到的，就是下一次对话拿到的），回答：
+
+```json
+{"day": "2026-11-28",
+ "core": [{"id": "m-0007", "source": "private", "text": "住在杭州", "date": "2025-05-05", "how": "added"}],
+ "left_out": [{"id": "m-0012", "source": "private", "text": "…", "date": "2026-01-02"}],
+ "removed": [{"id": "m-0003", "source": "private", "text": "…", "date": "2025-01-01"}, {"id": "m-0009", "source": "private"}],
+ "characters": 123, "budget": 800}
+```
+
+- `core`：和普通回答里的一样，每项多一个 `how`：`"added"`（主人手动加的）或 `"rule"`（规则选的）。
+- `left_out`：主人加了但放不进预算的记忆（预算是 `budget_chars`），没有 `how`。
+- `removed`：主人去掉的记忆（`remove` 标记）。这条记忆已经不存在，或这一次读不出来、过不了检查时，只有 `id` 和 `source`，没有 `text` 和 `date`（设置页借此提示主人可以清掉这条标记）。
+- `characters`：`core` 里各条存着的文字的总字数；`budget` 是预算字数。
+- 每条文字都和普通回答走同一套：现从存储里读、看这条记忆自己的受众、过这个客户端的脱敏；过不了的不进 `core`，也不进 `left_out`。
+- 有存储没能列出记录（出错或超过 5 秒）时回 503 `unavailable`：管理视图不给旧的回答。
+- 访问日志里这一行是 `core=<条数> left_out=<条数> removed=<条数>`，没有地址和文字。
+
 这个接口可能回的状态：
 
 | 状态 | `code` | 什么时候 |
 |---|---|---|
-| 200 | | `{"day": ..., "core": [...]}`，对非主人 `core` 是空的 |
-| 400 | `bad_request`、`bad_context`、`bad_speaker`、`bad_tenant` | 见上 |
+| 200 | | `{"day": ..., "core": [...]}`，对非主人 `core` 是空的；`detail: true` 时是管理视图 |
+| 400 | `bad_request`、`bad_context`、`bad_speaker`、`bad_tenant`、`bad_detail` | 见上 |
 | 401 | `unauthorized` | 令牌不对或没带 |
-| 403 | `forbidden` | 这个客户端没有 `standing`（或网关没有 `[standing]`）；账号的平台不在 `platforms` 里，或没过 `only_for` |
+| 403 | `forbidden` | 这个客户端没有 `standing`（或网关没有 `[standing]`）；账号的平台不在 `platforms` 里，或没过 `only_for`；`detail: true` 时：没有 `standing_edit`，或 `speaker` 不是主人 |
 | 403 | `unknown_tenant`、`tenant_mismatch` | 见“租户字段” |
 | 411、413 | `length_required`、`too_large` | 没有 `Content-Length`；请求体超过 64 KiB |
 | 429 | `rate_limited` | 请求太快 |
 | 500 | `internal` | 网关内部出错 |
 | 503 | `busy` | 工作线程或租户名额满了，或连接数满了 |
+| 503 | `unavailable` | 只有 `detail: true`：有存储没能列出记录 |
 
 ### `POST /v1/standing/core`
 
@@ -495,9 +515,10 @@ curl -s http://127.0.0.1:8080/v1/standing/core \
 | `bad_history` | 400 | 召回或解释的 `history` 不合规：不是列表、超过 6 项、某项的 `role` 或 `content` 不对（`content` 1 到 500 字、不能是空白） |
 | `bad_tenant` | 400 | `tenant_id` 格式不对，或者这个客户端不该带 `tenant_id` |
 | `bad_used` | 400 | `/v1/used` 的 `used` 不合规：不是列表、超过 20 项、某项缺 `source` 或 `id`、类型不对或太长 |
+| `bad_detail` | 400 | `/v1/standing` 的 `detail` 不是布尔 |
 | `bad_set` | 400 | `/v1/standing/core` 的 `set` 不合规：不是列表、不是 1 到 20 项、某项缺 `source`、`id` 或 `mark`、类型不对或太长、`mark` 不是 `add`、`remove`、`none` |
 | `unauthorized` | 401 | 令牌不对或没带（铸造密钥本身当令牌用也是这个） |
-| `forbidden` | 403 | 这个客户端不许做这件事（`/v1/used` 里：来源不是它能召回的；`/v1/standing` 里：没有 `standing`；`/v1/standing/core` 里：没有 `standing_edit`、`speaker` 不是主人、来源不是参与核心记忆的存储；`/v1/explain` 里：没有 `explain = true`；配置了 `[identity]` 时：账号的平台不在它的 `platforms` 里，或者没过 `only_for`，或者 `about` 是别人而它的受众不是 `owner`） |
+| `forbidden` | 403 | 这个客户端不许做这件事（`/v1/used` 里：来源不是它能召回的；`/v1/standing` 里：没有 `standing`，`detail: true` 时还有没有 `standing_edit` 或 `speaker` 不是主人；`/v1/standing/core` 里：没有 `standing_edit`、`speaker` 不是主人、来源不是参与核心记忆的存储；`/v1/explain` 里：没有 `explain = true`；配置了 `[identity]` 时：账号的平台不在它的 `platforms` 里，或者没过 `only_for`，或者 `about` 是别人而它的受众不是 `owner`） |
 | `unknown_tenant` | 403 | 这个租户没登记 |
 | `tenant_mismatch` | 403 | 令牌绑定了一个租户，请求体里的 `tenant_id` 是别的（或者不是字符串）；什么都没做 |
 | `unknown_memory` | 404 | `/v1/standing/core` 里某一项的 `id` 在那个存储里不存在；什么都没改 |
@@ -511,7 +532,7 @@ curl -s http://127.0.0.1:8080/v1/standing/core \
 | `guard_error` | 500 | 一块写入守卫出错：没写，已经做过的守卫都撤回了 |
 | `backend_unavailable` | 502 | 写入时存储出错或超时。**可能已经写进去了，也可能没有**；除 `openviking` 外不会只写进去一部分 |
 | `busy` | 503 | 工作线程、租户名额或连接数满了，什么都没做，可以稍后重试 |
-| `unavailable` | 503 | 召回时要搜的存储都没查成 |
+| `unavailable` | 503 | 召回时要搜的存储都没查成；`/v1/standing` 的 `detail: true` 时有存储没能列出记录 |
 | `stage_error` | 503 | 一块召回步骤在整理全部候选时出错，这次不返回任何结果 |
 
 自己写的写入守卫拒绝时可以给自己的 `code`（见 [pieces.md](pieces.md)），不给就按状态码取通用值（见[扩展接口](#write_guardwriteguard)里 `WriteRejected` 的说明）。
@@ -574,7 +595,7 @@ remember_messages(messages, deadline=None, tenant_id=None, *, context=None) -> s
 remember_status(text, deadline=None, tenant_id=None, *, context=None, speaker=None, origin=None, kind=None, event_date=None) -> str
 remember(text, tenant_id=None, *, context=None, speaker=None, origin=None, kind=None, event_date=None) -> bool
 report_used(items, tenant_id=None, timeout=5.0) -> bool
-standing(speaker, context=None, tenant_id=None, timeout=7.0) -> dict
+standing(speaker, context=None, tenant_id=None, timeout=7.0, detail=False) -> dict
 mark_core(speaker, entries, tenant_id=None, timeout=7.0) -> int | None
 explain(query, timeout=8.5, tenant_id=None, *, limit=None, context=None, speaker=None, history=None) -> dict | None
 ```
@@ -599,7 +620,7 @@ explain(query, timeout=8.5, tenant_id=None, *, limit=None, context=None, speaker
 
 **`report_used(items, tenant_id=None, timeout=5.0)`**：告诉网关这次回复真正依赖了哪几条召回结果，对应 `POST /v1/used`。`items` 是召回结果（或者任何带非空字符串 `source` 和 `id` 的字典）的列表或元组，1 到 20 项，别的键不发。网关确认了（200 且 `status` 是 `ok`）返回 `True`，任何失败返回 `False`；不是列表、条数不对、某项缺 `source` 或 `id`：不发，返回 `False`。`recorded` 不在返回值里；配了遗忘才会真的记，没配时也返回 `True`。`timeout` 是整次调用的总秒数。配了遗忘和 `freshness` 时，网关自己也会在召回时给最相关的那几条记一次“用到”（`credit` 默认是 `"top"`，见 [forgetting.md](forgetting.md)），所以回报是可选的。
 
-**`standing(speaker, context=None, tenant_id=None, timeout=7.0)`**：取核心记忆，对应 `POST /v1/standing`。`speaker` 是必须的账号（非空，最多 64 字）；`context` 是可选的平铺字典，原样发出。成功返回 `{"day": "YYYY-MM-DD", "core": [...]}`，网关给的是旧选择时多一个 `"stale": True`；`core` 里每项是网关回的字典（`id`、`source`、`text`，有日期时有 `date`），不是字典的项被丢掉。**任何失败返回 `{}`**（包括网关不让这个客户端用、网关没有 `[standing]`、`speaker` 或 `context` 不合规而没发出去），所以宿主在没有核心记忆时照常工作；对不是主人的 `speaker`，网关的回答是成功的，`core` 是空的。要分清失败和空，看返回值是不是 `{}`。`timeout` 是整次调用的总秒数。
+**`standing(speaker, context=None, tenant_id=None, timeout=7.0, detail=False)`**：取核心记忆，对应 `POST /v1/standing`。`speaker` 是必须的账号（非空，最多 64 字）；`context` 是可选的平铺字典，原样发出。成功返回 `{"day": "YYYY-MM-DD", "core": [...]}`，网关给的是旧选择时多一个 `"stale": True`；`core` 里每项是网关回的字典（`id`、`source`、`text`，有日期时有 `date`），不是字典的项被丢掉。**任何失败返回 `{}`**（包括网关不让这个客户端用、网关没有 `[standing]`、`speaker` 或 `context` 不合规而没发出去），所以宿主在没有核心记忆时照常工作；对不是主人的 `speaker`，网关的回答是成功的，`core` 是空的。要分清失败和空，看返回值是不是 `{}`。`timeout` 是整次调用的总秒数。`detail=True` 要管理视图（要客户端有 `standing_edit`，只有主人本人拿得到，别人是失败，得 `{}`）：回答多 `left_out`、`removed`（字典列表）和 `characters`、`budget`（整数），网关给了才有，`core` 的每项多 `how`；网关会重新选一次并存成当天的选择。`detail` 不是布尔就不发，得 `{}`；不写或 `False` 时回答和以前一样。
 
 **`mark_core(speaker, entries, tenant_id=None, timeout=7.0)`**：手动改核心记忆，对应 `POST /v1/standing/core`。`entries` 是列表或元组，1 到 20 项，每项是带非空字符串 `source`、`id` 和 `mark`（`"add"`、`"remove"`、`"none"`）的字典，别的键不发。返回真的改动的标记数（0 是它们本来就是这样），**任何失败返回 `None`**，什么都没改；不合规的列表或 `speaker` 不发，返回 `None`。`timeout` 同上。
 

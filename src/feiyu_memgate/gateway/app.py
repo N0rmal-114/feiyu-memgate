@@ -613,7 +613,10 @@ class Gateway:
         """The core memories for the client `name`: {"speaker": account, "context": {...}, "tenant_id": str}.
         Replies {"day": "YYYY-MM-DD", "core": [{"id", "source", "text", "date"?}, ...]}, plus "stale": true when
         the selection could not be made again today. Only for a client with `standing`, and only the owner in
-        person gets anything: any other speaker gets an empty core. bound_tenant: as for recall()."""
+        person gets anything: any other speaker gets an empty core. bound_tenant: as for recall().
+
+        With "detail": true (needs `standing_edit`, and the speaker must be the owner in person, else 403) the
+        answer is the management view instead: see _core_detail()."""
         return self._guarded(self._read_core, name, body, bound_tenant)
 
     def mark_core(self, name, body, bound_tenant=None):
@@ -651,61 +654,108 @@ class Gateway:
         tenant_id, _ = tenant  # a tenant's own store never takes part
         if _valid_context(body.get("context")) is None:
             return error_reply(400, "bad_context", "bad context")
+        detail = body.get("detail", False)
+        if not isinstance(detail, bool):
+            return error_reply(400, "bad_detail", "bad detail")
+        if detail and not policy.standing_edit:  # admit() checked `standing` only: the management view needs more
+            return error_reply(403, "forbidden", "forbidden")
         owner = self._core_owner(policy, tenant_id, body)
         if isinstance(owner, Reply):
             return owner
         if not owner:
+            if detail:  # the management view is never an empty answer for someone else
+                return error_reply(403, "forbidden", "forbidden")
             return Reply(200, {"day": self.standing.today(), "core": []}, "core=0")
         key = self._admit_tenant(policy, tenant_id)
         if key is False:
             return error_reply(503, "busy", "busy", "tenant-budget")
         try:
-            return self._core(policy)
+            return self._core_detail(policy) if detail else self._core(policy)
         finally:
             if key:
                 self.tenant_budget.release(key)
+
+    def _core_scan(self, source, deadline):
+        """The records of one store, listed on the worker pool within the deadline; raises when it cannot."""
+        store = self.stores[source]
+        outcome, listed = call(self.pool, lambda t: list(store.records()), self.clock, deadline,
+                               wait=MAX_WAIT, slots=self.store_slots, store=store)
+        if outcome != OK:
+            raise RuntimeError("a store could not list its records")
+        return listed
+
+    def _core_item(self, policy, redact, stores, source, ref, deadline):
+        """(item, stored length) for one memory read from its store now, or None when it is not there, cannot be
+        read in time, is not visible at the client's level, or is empty after the redactor (which fails closed)."""
+        if source not in stores or self.clock() >= deadline:
+            return None
+        store = self.stores[source]
+        outcome, record = call(self.pool, lambda t, store=store, ref=ref: store.record(ref), self.clock, deadline,
+                               wait=MAX_WAIT, slots=self.store_slots, store=store)
+        if outcome != OK or not isinstance(record, dict):
+            return None
+        fields = record.get("fields")
+        if not stages_module.record_visible(fields if isinstance(fields, dict) else {}, policy.reach):
+            return None
+        try:
+            text = redact(record.get("text"))
+        except Exception:  # noqa: BLE001 - a redactor that fails shows nothing (fail closed)
+            return None
+        if not isinstance(text, str) or not text.strip():
+            return None
+        item = {"id": ref, "source": source, "text": text}
+        if isinstance(record.get("date"), str) and record["date"]:
+            item["date"] = record["date"]
+        stored = record.get("text")
+        return item, len(stored) if isinstance(stored, str) else len(text)
 
     def _core(self, policy):
         """The answer for the owner: the selection of the day, with every memory read from its store now."""
         stores = self._core_sources(policy)
         deadline = self.clock() + STANDING_DEADLINE
-
-        def scan(source):
-            store = self.stores[source]
-            outcome, listed = call(self.pool, lambda t: list(store.records()), self.clock, deadline,
-                                   wait=MAX_WAIT, slots=self.store_slots, store=store)
-            if outcome != OK:
-                raise RuntimeError("a store could not list its records")
-            return listed
-
-        day, chosen, stale = self.standing.core(stores, self.identity.owner, scan)
+        day, chosen, stale = self.standing.core(stores, self.identity.owner,
+                                                lambda source: self._core_scan(source, deadline))
         redact = self._redactor(policy)
         core = []
         for source, ref in chosen:
-            if source not in stores or self.clock() >= deadline:
-                continue
-            store = self.stores[source]
-            outcome, record = call(self.pool, lambda t, store=store, ref=ref: store.record(ref), self.clock, deadline,
-                                   wait=MAX_WAIT, slots=self.store_slots, store=store)
-            if outcome != OK or not isinstance(record, dict):
-                continue
-            fields = record.get("fields")
-            if not stages_module.record_visible(fields if isinstance(fields, dict) else {}, policy.reach):
-                continue
-            try:
-                text = redact(record.get("text"))
-            except Exception:  # noqa: BLE001 - a redactor that fails shows nothing (fail closed)
-                continue
-            if not isinstance(text, str) or not text.strip():
-                continue
-            item = {"id": ref, "source": source, "text": text}
-            if isinstance(record.get("date"), str) and record["date"]:
-                item["date"] = record["date"]
-            core.append(item)
+            found = self._core_item(policy, redact, stores, source, ref, deadline)
+            if found is not None:
+                core.append(found[0])
         answer: dict[str, Any] = {"day": day, "core": core}
         if stale:
             answer["stale"] = True
         return Reply(200, answer, "core=%d%s" % (len(core), " stale" if stale else ""))
+
+    def _core_detail(self, policy):
+        """The management view for the owner (`detail: true`): chooses again now and saves that as the selection
+        of the day, then reads every memory the way _core() does. What did not fit and what the owner removed come
+        with it; a removed memory that cannot be shown has only its id and source. A store that cannot be listed
+        is a 503: no older answer is given here."""
+        stores = self._core_sources(policy)
+        deadline = self.clock() + STANDING_DEADLINE
+        try:
+            view = self.standing.detail(stores, self.identity.owner, lambda source: self._core_scan(source, deadline))
+        except Exception:  # noqa: BLE001 - whatever stopped the listing, the page must not show a stale answer
+            return error_reply(503, "unavailable", "unavailable", "core-detail unavailable")
+        redact = self._redactor(policy)
+        added = {(source, ref) for source, ref, mark, _ in view["marks"] if mark == "add"}
+        core, characters = [], 0
+        for source, ref in view["chosen"]:
+            found = self._core_item(policy, redact, stores, source, ref, deadline)
+            if found is not None:
+                core.append(dict(found[0], how="added" if (source, ref) in added else "rule"))
+                characters += found[1]
+        left_out = [found[0] for found in (self._core_item(policy, redact, stores, source, ref, deadline)
+                                           for source, ref in view["left_out"]) if found is not None]
+        removed = []
+        for source, ref, mark, _ in view["marks"]:
+            if mark != "remove":
+                continue
+            found = self._core_item(policy, redact, stores, source, ref, deadline)
+            removed.append(found[0] if found is not None else {"id": ref, "source": source})
+        answer = {"day": view["day"], "core": core, "left_out": left_out, "removed": removed,
+                  "characters": characters, "budget": self.standing.budget}
+        return Reply(200, answer, "core=%d left_out=%d removed=%d" % (len(core), len(left_out), len(removed)))
 
     def _mark_core(self, name, body, bound_tenant):
         policy = self.clients[name]
