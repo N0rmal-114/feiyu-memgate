@@ -10,12 +10,15 @@ Standard library only.
 import threading
 import time
 
-from .select import choose
+from .select import RULES, choose
 
 
 class Standing:
-    def __init__(self, state, budget=800, item_max=120, utc_offset_hours=0.0, wall=time.time):
+    def __init__(self, state, budget=800, item_max=120, utc_offset_hours=0.0, wall=time.time, rule="none"):
+        if not isinstance(rule, str) or rule not in RULES:
+            raise ValueError("rule must be one of %s" % ", ".join(RULES))
         self.state = state
+        self.rule = rule
         self.budget = budget
         self.item_max = item_max
         self.utc_offset_hours = utc_offset_hours
@@ -26,9 +29,9 @@ class Standing:
         """Today's date, YYYY-MM-DD, at `utc_offset_hours` from UTC."""
         return time.strftime("%Y-%m-%d", time.gmtime(self.wall() + self.utc_offset_hours * 3600))
 
-    @staticmethod
-    def _key(stores):
-        return "\n".join(sorted(stores))
+    def _key(self, stores):
+        """The cache key: the rule and the set of stores, so a selection made under another rule is never served."""
+        return "\n".join(["rule=" + self.rule] + sorted(stores))
 
     def _choose(self, stores, owner, scan):
         """(chosen, left_out, marks, records) from a fresh scan of `stores`; raises what scan raises."""
@@ -36,14 +39,14 @@ class Standing:
         for name in stores:
             records.extend((name, record) for record in scan(name))
         marks = self.state.marks(stores)
-        chosen, left_out = choose(records, marks, owner, self.budget, self.item_max)
+        chosen, left_out = choose(records, marks, owner, self.budget, self.item_max, rule=self.rule)
         return chosen, left_out, marks, records
 
     def core(self, stores, owner, scan):
         """(day, [(store, ref)], stale) for the stores taking part: the cached selection of the day when
         there is one that is still current, else a new one from `scan(name)` (that store's records() as a list).
 
-        The cache holds one selection per set of stores, and is made again when it is from another day or
+        The cache holds one selection per rule and set of stores, and is made again when it is from another day or
         from before the last change of the marks. When a scan raises, an older selection is returned as it
         is, with its own day and stale True, and not overwritten; with none stored the answer is
         (today, [], True)."""
@@ -71,12 +74,12 @@ class Standing:
         return self.state.marks(stores)
 
     def overview(self, stores, owner, scan):
-        """{"day", "chosen", "left_out", "marks", "characters"} from a fresh choice (the cache is not
+        """{"day", "chosen", "left_out", "marks", "characters", "rule"} from a fresh choice (the cache is not
         written): what the command line and `check` show. Raises what scan raises."""
         chosen, left_out, marks, records = self._choose(stores, owner, scan)
         length = {(store, record["ref"]): len(record["text"]) for store, record in records}
         return {"day": self.today(), "chosen": chosen, "left_out": left_out, "marks": marks,
-                "characters": sum(length[pair] for pair in chosen)}
+                "characters": sum(length[pair] for pair in chosen), "rule": self.rule}
 
     def detail(self, stores, owner, scan):
         """The same as overview(), for the management view, but the new choice is saved as the selection of the
@@ -89,7 +92,7 @@ class Standing:
             self.state.save_selection(key, day, chosen, generation)
         length = {(store, record["ref"]): len(record["text"]) for store, record in records}
         return {"day": day, "chosen": chosen, "left_out": left_out, "marks": marks,
-                "characters": sum(length[pair] for pair in chosen)}
+                "characters": sum(length[pair] for pair in chosen), "rule": self.rule}
 
     def close(self):
         self.state.close()

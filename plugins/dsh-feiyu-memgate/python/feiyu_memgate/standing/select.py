@@ -15,7 +15,10 @@ def about_owner(fields, owner):
     return speaker is None or speaker == owner
 
 
-def choose(records, marks, owner, budget=800, item_max=120):
+RULES = ("none", "identity")
+
+
+def choose(records, marks, owner, budget=800, item_max=120, rule="none"):
     """(chosen, left_out) for `records`, an iterable of (store, record) with record = {"ref", "text", "date",
     "fields"} as a store's records() gives, and `marks`, a list of (store, ref, mark, at).
 
@@ -23,11 +26,15 @@ def choose(records, marks, owner, budget=800, item_max=120):
     2. The pairs marked "add" come first, in the order of their time. One whose record is not among `records`
        is ignored (it may come back). One is taken whatever its length while the running total of characters
        stays within `budget`; the first that does not fit and every later one go to `left_out`.
-    3. Then the records of kind "identity" that are about the owner, not chosen yet and at most `item_max`
-       characters, by date (no date sorts first), then store, then ref. Each is taken when it still fits the
-       budget; one that does not fit is skipped and the next is tried.
+    3. Only with `rule="identity"` (the default "none" stops after step 2: the core holds what the owner added
+       and nothing else): the records of kind "identity" that are about the owner, not chosen yet and at most
+       `item_max` characters, by date (no date sorts first), then store, then ref. Each is taken when it still
+       fits the budget; one that does not fit is skipped and the next is tried.
 
-    `chosen` and `left_out` are lists of (store, ref). Lengths are those of the stored text."""
+    `chosen` and `left_out` are lists of (store, ref). Lengths are those of the stored text. A `rule` that is not
+    one of RULES is a ValueError."""
+    if not isinstance(rule, str) or rule not in RULES:
+        raise ValueError("rule must be one of %s" % ", ".join(RULES))
     index = {(store, record["ref"]): record for store, record in records}
     removed = {(store, ref) for store, ref, mark, _ in marks if mark == "remove"}
     added = sorted((at, store, ref) for store, ref, mark, at in marks if mark == "add")
@@ -44,15 +51,17 @@ def choose(records, marks, owner, budget=800, item_max=120):
         chosen.append(pair)
         chosen_set.add(pair)
         total += length
-    rule = []
+    if rule == "none":
+        return chosen, left_out
+    picked = []
     for pair, record in index.items():
         fields = record.get("fields") or {}
         if pair in removed or pair in chosen_set or fields.get("kind") != "identity":
             continue
         if not about_owner(fields, owner) or len(record["text"]) > item_max:
             continue
-        rule.append((record.get("date") or "", pair[0], pair[1]))
-    for _, store, ref in sorted(rule):
+        picked.append((record.get("date") or "", pair[0], pair[1]))
+    for _, store, ref in sorted(picked):
         length = len(index[(store, ref)]["text"])
         if total + length <= budget:
             chosen.append((store, ref))

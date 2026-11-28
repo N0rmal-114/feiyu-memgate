@@ -412,7 +412,8 @@ class MemoryClient:
 
         `detail=True` asks for the management view (needs the client's `standing_edit`; only the owner in person
         gets it, anyone else gets a failure): the answer also holds "left_out" and "removed" (lists of dicts),
-        "characters" and "budget" (integers) where the gateway sent them, and each item of "core" has "how". The
+        "characters" and "budget" (integers) where the gateway sent them, "rule" ("none" or "identity": whether the
+        gateway also picks memories by rule) when it sent one of those, and each item of "core" has "how". The
         gateway chooses again and saves that as the selection of the day. `detail` must be a bool, else nothing is
         sent."""
         if not isinstance(speaker, str) or not 0 < len(speaker) <= MAX_SPEAKER_CHARS:
@@ -444,6 +445,8 @@ class MemoryClient:
                 number = data.get(key)
                 if isinstance(number, int) and not isinstance(number, bool):
                     out[key] = number
+            if data.get("rule") in ("none", "identity"):
+                out["rule"] = data["rule"]
         return out
 
     def mark_core(self, speaker, entries, tenant_id=None, timeout=STANDING_TIMEOUT):

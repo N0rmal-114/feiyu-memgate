@@ -714,6 +714,14 @@ def standing_reasons(gateway):
     return out
 
 
+_RULE_NOTE = {"none": "关，核心记忆只有主人加入的", "identity": "开，另外按规则挑主人的身份类记忆"}
+
+
+def _rule_text(rule):
+    """The line that says which rule is set (the [standing] key `rule`)."""
+    return "挑选规则：%s（%s）" % (rule, _RULE_NOTE[rule])
+
+
 def describe_standing(gateway):
     """The core memory part of `check` as lines of text; nothing when there is no [standing] section."""
     if gateway.standing is None:
@@ -724,6 +732,7 @@ def describe_standing(gateway):
     for setting, label in (("standing", "可以取"), ("standing_edit", "可以改")):
         names = [name for name, policy in gateway.clients.items() if getattr(policy, setting)]
         lines.append("  %s的客户端：%s" % (label, "、".join(names) or "（没有）"))
+    lines.append("  %s" % _rule_text(s.rule))
     lines.append("  参与的存储：%s" % ("、".join(gateway.standing_stores()) or "（没有）"))
     for name, reason in standing_reasons(gateway).items():
         lines.append("  不能参与：%s：%s" % (name, _STANDING_REASON_TEXT[reason]))
@@ -757,6 +766,7 @@ def _core_show(gateway, args):
         return "  %s %s %s %s%s" % (pair[0], pair[1], record.get("date") or "-", how + "  " if how else "", text)
 
     print("主人：%s；今天 %s" % (owner, view["day"]))
+    print(_rule_text(view["rule"]))
     print("核心记忆 %d 条（按顺序）：" % len(view["chosen"]))
     for pair in view["chosen"]:
         print(row(pair, "added" if pair in added else "identity"))
