@@ -78,5 +78,18 @@ class Standing:
         return {"day": self.today(), "chosen": chosen, "left_out": left_out, "marks": marks,
                 "characters": sum(length[pair] for pair in chosen)}
 
+    def detail(self, stores, owner, scan):
+        """The same as overview(), for the management view, but the new choice is saved as the selection of the
+        day (as core() would), so what is shown is what the next conversation gets. Raises what scan raises, and
+        then saves nothing (the older selection stays)."""
+        key = self._key(stores)
+        with self._lock:
+            day, generation = self.today(), self.state.marks_gen()  # read before the scan, as in core()
+            chosen, left_out, marks, records = self._choose(stores, owner, scan)
+            self.state.save_selection(key, day, chosen, generation)
+        length = {(store, record["ref"]): len(record["text"]) for store, record in records}
+        return {"day": day, "chosen": chosen, "left_out": left_out, "marks": marks,
+                "characters": sum(length[pair] for pair in chosen)}
+
     def close(self):
         self.state.close()
