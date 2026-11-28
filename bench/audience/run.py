@@ -25,6 +25,11 @@ Steps (`do`):
     forget_restore   the forgetting service forgets what a store holds, and the named memories are restored
     files            a string must not occur (or must occur) in the bytes of any store file
     codes            the stand-in codes found in some stores are all the same, or all different
+    standing         a client asks for the owner's core memories (POST /v1/standing) and the answer is checked
+    mark_core        a client marks core memories (POST /v1/standing/core) and the answer is checked
+    delete           a memory is removed from a store file; forget / restore: the forgetting service forgets what a
+                     store holds, and later brings the named memories back
+    next_day         the clock of the standing service moves one day on (its selection is made once a day)
 """
 import argparse
 import contextlib
@@ -52,6 +57,7 @@ from feiyu_memgate.forgetting.archive import Archive  # noqa: E402
 from feiyu_memgate.forgetting.curve import Ebbinghaus  # noqa: E402
 from feiyu_memgate.forgetting.engine import Forgetting  # noqa: E402
 from feiyu_memgate.forgetting.ledger import Ledger  # noqa: E402
+from feiyu_memgate.gateway.app import Reply  # noqa: E402
 from feiyu_memgate.model import AUDIENCES  # noqa: E402
 
 SCENARIOS = os.path.join(HERE, "scenarios")
@@ -59,7 +65,9 @@ DAY = 86400.0
 
 # The protections a scenario may claim in `checks`; tests/test_bench_audience.py switches each one off.
 PROTECTIONS = ("store_rule", "record_rule", "unstamped_is_owner", "stamp_at_write", "platform_rule", "only_for",
-               "code_per_store", "raw_account_gone", "explain_owner_only", "names_owner_only")
+               "code_per_store", "raw_account_gone", "explain_owner_only", "names_owner_only",
+               "standing_start_rule", "standing_handler_check", "standing_admit_check", "standing_owner_only",
+               "standing_owner_stores", "about_the_owner", "standing_redaction")
 
 IDENTITY_KEY = "scenario-identity-key-" + "k" * 32
 CJK = re.compile("[一-鿿]")
@@ -67,18 +75,30 @@ SCENARIO_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 # the keys each step kind may carry, and the ones it must carry
 EXPECTATIONS = ("status", "absent", "present", "never", "fields", "candidate_fields")
+CORE_EXPECTATIONS = ("status", "absent", "present", "never", "count", "sources")
+VIAS = ("server", "process", "admit")
+MARKS = ("add", "remove", "none")
 STEP_KEYS = {
     "remember": ({"do", "client", "as", "tenant_id", "text", "role", "keys", "status", "why"}, {"client", "text"}),
     "recall": ({"do", "client", "as", "tenant_id", "query", "mode", "limit", "why"} | set(EXPECTATIONS),
                {"client", "query", "why"}),
-    "put_raw": ({"do", "store", "tenant_id", "text", "how"}, {"store", "text", "how"}),
+    "put_raw": ({"do", "store", "tenant_id", "text", "how", "fields"}, {"store", "text", "how"}),
     "copy_store": ({"do", "from", "to"}, {"from", "to"}),
     "reconfigure": ({"do", "patch", "refuse", "why"}, {"patch"}),
     "restamp": ({"do", "store", "tenant_id", "mode", "changed", "why"}, {"store", "mode"}),
     "forget_restore": ({"do", "store", "tenant_id", "texts", "why"}, {"store", "texts", "why"}),
     "files": ({"do", "lack", "have", "why"}, {"why"}),
     "codes": ({"do", "where", "expect", "why"}, {"where", "expect", "why"}),
+    "standing": ({"do", "client", "as", "tenant_id", "via", "why"} | set(CORE_EXPECTATIONS), {"client", "why"}),
+    "mark_core": ({"do", "client", "as", "tenant_id", "via", "set", "status", "changed", "why"},
+                  {"client", "set", "why"}),
+    "delete": ({"do", "store", "tenant_id", "texts"}, {"store", "texts"}),
+    "forget": ({"do", "store", "tenant_id", "texts", "why"}, {"store", "texts"}),
+    "restore": ({"do", "store", "tenant_id", "texts", "why"}, {"store", "texts"}),
+    "next_day": ({"do"}, set()),
 }
+# a standing probe that stops at the permission step (via = admit) can state a status only
+CORE_STANDING_ONLY = ("absent", "present", "never", "count", "sources")
 
 
 # ------------------------------------------------------------------------------ the format
@@ -109,7 +129,7 @@ def validate(scenario, name=None):
     problems = []
     if not isinstance(scenario, dict):
         return ["the file must hold one JSON object"]
-    unknown = set(scenario) - {"id", "title", "checks", "setup", "steps"}
+    unknown = set(scenario) - {"id", "title", "checks", "unswitched", "setup", "steps"}
     if unknown:
         problems.append("unknown key %s" % ", ".join(sorted(unknown)))
     sid = scenario.get("id")
@@ -121,7 +141,13 @@ def validate(scenario, name=None):
     if not _text(title) or CJK.search(title) is None:
         problems.append("title must be a Chinese text")
     checks = scenario.get("checks")
-    if not isinstance(checks, list) or not checks or not all(item in PROTECTIONS for item in checks):
+    if "unswitched" in scenario:
+        # a scenario that states a property no protection can be switched off for: it says why, and claims none
+        if not _text(scenario["unswitched"]) or CJK.search(scenario["unswitched"]) is None:
+            problems.append("unswitched must be a Chinese text saying why no protection can be switched off")
+        if checks != []:
+            problems.append("a scenario with unswitched has checks = []")
+    elif not isinstance(checks, list) or not checks or not all(item in PROTECTIONS for item in checks):
         problems.append("checks must be a non-empty list of protections: %s" % ", ".join(PROTECTIONS))
     problems.extend(_validate_setup(scenario.get("setup")))
     steps = scenario.get("steps")
@@ -131,7 +157,7 @@ def validate(scenario, name=None):
     absent, present = set(), set()
     for number, step in enumerate(steps, 1):
         problems.extend("step %d: %s" % (number, problem) for problem in _validate_step(step))
-        if isinstance(step, dict) and step.get("do") == "recall":
+        if isinstance(step, dict) and step.get("do") in ("recall", "standing"):
             absent.update(item for item in step.get("absent", ()) if isinstance(item, str))
             present.update(item for item in step.get("present", ()) if isinstance(item, str))
     for item in sorted(absent - present):
@@ -144,9 +170,13 @@ def _validate_setup(setup):
     if not isinstance(setup, dict):
         return ["setup must be an object"]
     problems = []
-    unknown = set(setup) - {"people", "stores", "tenants", "clients"}
+    unknown = set(setup) - {"people", "stores", "tenants", "clients", "standing"}
     if unknown:
         problems.append("setup: unknown key %s" % ", ".join(sorted(unknown)))
+    if "standing" in setup and not (isinstance(setup["standing"], dict) and not set(setup["standing"]) - {
+            "budget_chars", "item_max_chars", "utc_offset_hours"}):
+        problems.append("setup.standing must be an object with only budget_chars, item_max_chars, "
+                        "utc_offset_hours (the runner sets the state file)")
     for section, allowed in (("stores", {"audience", "file"}), ("tenants", {"audience", "ids", "create"})):
         table = setup.get(section, {})
         if not isinstance(table, dict):
@@ -195,6 +225,12 @@ def _validate_step(step):
             problems.append("changed must be a whole number, and the step needs why")
     if kind == "put_raw" and step.get("how") not in ("direct", "legacy"):
         problems.append("how must be direct or legacy")
+    if kind == "put_raw" and "fields" in step and (step.get("how") != "direct" or not isinstance(step["fields"], dict)):
+        problems.append("fields must be an object, and only a direct put_raw takes it")
+    if kind in ("standing", "mark_core"):
+        problems.extend(_validate_core_step(step))
+    if kind in ("delete", "forget", "restore") and not _strings(step.get("texts")):
+        problems.append("texts must be a list of texts")
     if kind == "recall":
         if step.get("mode", "recall") not in ("recall", "explain"):
             problems.append("mode must be recall or explain")
@@ -221,6 +257,48 @@ def _validate_step(step):
             problems.append("where must list at least two stores ({store, tenant_id?})")
         if step.get("expect") not in ("all_same", "all_different"):
             problems.append("expect must be all_same or all_different")
+    return problems
+
+
+def _whole(value):
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _validate_core_step(step):
+    """The problems of a standing or mark_core step beyond the keys it may carry."""
+    problems = []
+    via = step.get("via", "server")
+    if via not in VIAS:
+        problems.append("via must be one of %s" % ", ".join(VIAS))
+    if "status" in step and not _whole(step["status"]):
+        problems.append("status must be a whole number")
+    if step["do"] == "standing":
+        if not any(key in step for key in CORE_EXPECTATIONS):
+            problems.append("a standing probe must state what must hold: one of %s" % ", ".join(CORE_EXPECTATIONS))
+        if via == "admit" and any(key in step for key in CORE_STANDING_ONLY):
+            problems.append("a probe that stops at admit can state a status only")
+        for key in ("absent", "present", "never"):
+            if key in step and not _strings(step[key]):
+                problems.append("%s must be a list of texts" % key)
+        if "count" in step and not _whole(step["count"]):
+            problems.append("count must be a whole number")
+        if "sources" in step and not (isinstance(step["sources"], dict) and all(
+                _text(k) and _strings(v) for k, v in step["sources"].items())):
+            problems.append("sources must map a text fragment to a list of store names")
+        return problems
+    if "changed" in step and not _whole(step["changed"]):
+        problems.append("changed must be a whole number")
+    if via == "admit" and "changed" in step:
+        problems.append("a probe that stops at admit can state a status only")
+    items = step.get("set")
+    if not isinstance(items, list) or not items:
+        problems.append("set must be a non-empty list of {store, text, mark}")
+        return problems
+    for item in items:
+        if not (isinstance(item, dict) and _text(item.get("store")) and item.get("mark") in MARKS
+                and (_text(item.get("text")) != _text(item.get("id"))) and not set(item) - {"store", "text", "id", "mark"}):
+            problems.append("each item of set is {store, text or id, mark}, mark one of %s" % ", ".join(MARKS))
+            break
     return problems
 
 
@@ -269,6 +347,8 @@ def make_config(setup, data):
         env[token_env(name)] = ("scenario-token-%s-" % name).ljust(40, "0")
     if setup.get("people"):
         cfg["identity"] = {"type": "table", "hash_key_env": "SCN_IDENTITY_KEY", "people": setup["people"]}
+    if "standing" in setup:
+        cfg["standing"] = dict(setup["standing"], state=os.path.join(data, "standing.db").replace("\\", "/"))
     return cfg, env
 
 
@@ -338,6 +418,8 @@ class Run:
         self.gateway = None
         self.env = {}
         self.cfg = {}
+        self.wall = Clock()  # the clock of the standing service: one day for the whole run
+        self.shelf = {}  # store key -> (forgetting service, {text: ref}) of a forget step waiting for its restore
         self.probes = 0
         self.failed = []
 
@@ -356,7 +438,7 @@ class Run:
 
     def build(self, setup=None):
         cfg, env = make_config(self.setup if setup is None else setup, self.data)
-        gateway = config.build_gateway(cfg, env=env, log=lambda line: None)
+        gateway = config.build_gateway(cfg, env=env, log=lambda line: None, wall=self.wall)
         self.gateway, self.cfg, self.env = gateway, cfg, env
         try:
             for name, spec in (self.setup if setup is None else setup).get("tenants", {}).items():
@@ -432,7 +514,10 @@ class Run:
 
     def do_put_raw(self, number, step):
         if step["how"] == "direct":
-            self.backend(step).put(step["text"])
+            if "fields" in step:
+                self.backend(step).put(step["text"], fields=step["fields"])
+            else:
+                self.backend(step).put(step["text"])
         else:
             self.legacy_row(self.path_of(step), step["text"])
 
@@ -523,6 +608,90 @@ class Run:
         ok = not still and all(restored)
         self.note(number, step, ok, "forgotten: %s, restored: %s" % (not still, all(restored)))
 
+    # -- core memory
+
+    def core_call(self, step, action):
+        """The reply to a standing ("standing") or marking ("core") request. via: `server` is the HTTP server's
+        path (admit, then the handler), `process` calls the handler straight (an in-process caller that skips
+        admit), `admit` stops after the permission step (a pass is a 200 with nothing in it)."""
+        body = {}
+        if "as" in step:
+            body["speaker"] = step["as"]
+        if step.get("tenant_id") is not None:
+            body["tenant_id"] = step["tenant_id"]
+        if action == "core":
+            body["set"] = [self.core_item(item) for item in step["set"]]
+        via = step.get("via", "server")
+        if via != "process":
+            reply = self.gateway.admit(step["client"], action, None)
+            if via == "admit":
+                return reply if reply is not None else Reply(200, {}, "")
+            if reply is not None:
+                return reply
+        call = self.gateway.read_core if action == "standing" else self.gateway.mark_core
+        return call(step["client"], body)
+
+    def core_item(self, item):
+        """{"source", "id", "mark"} for an item of a mark_core step: the memory is named by a piece of its text
+        (it must be in the store exactly once) or by a ref."""
+        if "id" in item:
+            return {"source": item["store"], "id": item["id"], "mark": item["mark"]}
+        found = [r["ref"] for r in self.gateway.stores[item["store"]].records() if item["text"] in r["text"]]
+        if len(found) != 1:
+            raise LookupError("%d memories of %s hold %r" % (len(found), item["store"], item["text"]))
+        return {"source": item["store"], "id": found[0], "mark": item["mark"]}
+
+    def do_standing(self, number, step):
+        problems = check_answer(step, self.core_call(step, "standing"))
+        self.note(number, step, not problems, "; ".join(problems))
+
+    def do_mark_core(self, number, step):
+        problems = check_answer(step, self.core_call(step, "core"))
+        self.note(number, step, not problems, "; ".join(problems))
+
+    def do_delete(self, number, step):
+        store = self.backend(step)
+        for fragment in step["texts"]:
+            found = [r["ref"] for r in store.records() if fragment in r["text"]]
+            if len(found) != 1:
+                raise LookupError("%d memories of %s hold %r" % (len(found), step["store"], fragment))
+            store.delete(found[0])
+
+    def do_forget(self, number, step):
+        """The forgetting service forgets everything the store holds (the engine waits for a restore step)."""
+        store = self.backend(step)
+        key = step["store"] if step.get("tenant_id") is None else "%s:%s" % (step["store"], step["tenant_id"])
+        refs = {record["text"]: record["ref"] for record in store.records()}
+        missing = [text for text in step["texts"] if text not in refs]
+        if missing:
+            self.note(number, step, False, "not stored before forgetting: %s" % missing[0])
+            return
+        clock = Clock()
+        engine = Forgetting(Ledger(":memory:"), Archive(":memory:"), Ebbinghaus(half_life_days=1), stores=(key,),
+                            max_forget_fraction=1.0, audiences=self.gateway.audiences, wall=clock)
+        self.shelf[key] = (engine, refs)
+        engine.sweep({key: store})  # the first sweep only starts the management of what is there
+        clock.now += 3650 * DAY
+        engine.sweep({key: store}, force=True)
+        still = [text for text in step["texts"] if any(r["text"] == text for r in store.records())]
+        self.note(number, step, not still, "still stored: %s" % still)
+
+    def do_restore(self, number, step):
+        store = self.backend(step)
+        key = step["store"] if step.get("tenant_id") is None else "%s:%s" % (step["store"], step["tenant_id"])
+        engine, refs = self.shelf[key]
+        restored = [engine.restore(key, refs[text], store) for text in step["texts"]]
+        self.note(number, step, all(restored), "restored: %s" % restored)
+
+    def do_next_day(self, number, step):
+        """The standing service's clock moves one day on: the selection of the day is made again."""
+        self.wall.now += DAY
+
+    def close_shelf(self):
+        for engine, _ in self.shelf.values():
+            engine.close()
+        self.shelf.clear()
+
     def do_files(self, number, step):
         self.stop()  # closing the stores puts everything into the files
         blobs = []
@@ -565,8 +734,16 @@ def check_answer(step, reply):
         problems.append("answer %s, expected %s" % (reply.status, wanted))
     body = reply.body if isinstance(reply.body, dict) else {}
     dump = json.dumps(body, ensure_ascii=False, sort_keys=True)
-    results = body.get("results") or []
+    results = body.get("core" if step["do"] == "standing" else "results") or []
     texts = [item.get("text", "") for item in results if isinstance(item, dict)]
+    if "count" in step and len(results) != step["count"]:
+        problems.append("%d memories in the core, expected %d" % (len(results), step["count"]))
+    for fragment, wanted_stores in step.get("sources", {}).items():
+        found = sorted(item.get("source") for item in results if isinstance(item, dict) and fragment in item.get("text", ""))
+        if found != sorted(wanted_stores):
+            problems.append("%r comes from %s, expected %s" % (fragment, found, sorted(wanted_stores)))
+    if "changed" in step and body.get("changed") != step["changed"]:
+        problems.append("changed %s marks, expected %s" % (body.get("changed"), step["changed"]))
     for item in step.get("absent", ()):
         if item in dump:
             problems.append("%r reached the answer" % item)
@@ -627,6 +804,7 @@ def run_scenario(scenario):
                         with contextlib.suppress(Exception):
                             run.build()
         finally:
+            run.close_shelf()
             run.stop()
     return {"id": scenario["id"], "title": scenario["title"], "checks": scenario["checks"], "probes": run.probes,
             "failed": run.failed}

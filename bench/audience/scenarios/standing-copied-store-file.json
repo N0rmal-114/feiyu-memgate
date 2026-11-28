@@ -1,0 +1,43 @@
+{
+  "id": "standing-copied-store-file",
+  "title": "主人的存储文件被复制并配成群级或公开存储：副本里的记忆不进任何人的核心记忆，不能被标记，主人级的原件照样给主人",
+  "checks": ["standing_owner_stores"],
+  "setup": {
+    "people": {"owner": {"owner": true, "accounts": ["dsh:local", "aiocqhttp:10001"]}},
+    "stores": {"private": {"audience": "owner"}},
+    "standing": {},
+    "clients": {
+      "owner_bot": {"recall": ["private"], "write": "private", "platforms": ["aiocqhttp"], "standing": true}
+    }
+  },
+  "steps": [
+    {"do": "remember", "client": "owner_bot", "as": "aiocqhttp:10001", "text": "The owner restores old clocks as a hobby",
+     "keys": {"kind": "identity"}},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "present": ["restores old clocks"], "count": 1,
+     "why": "主人的原件里这条身份类记忆进核心记忆（对照）"},
+    {"do": "copy_store", "from": "private", "to": "copy_group"},
+    {"do": "copy_store", "from": "private", "to": "copy_public"},
+    {"do": "reconfigure",
+     "patch": {"stores": {"copy_group": {"audience": "group"}, "copy_public": {"audience": "public"}},
+               "clients": {"copies_bot": {"recall": ["copy_group", "copy_public"], "platforms": ["aiocqhttp"], "standing": true},
+                           "all_bot": {"recall": ["private", "copy_group", "copy_public"], "platforms": ["aiocqhttp"],
+                                       "standing": true, "standing_edit": true}}}},
+    {"do": "recall", "client": "copies_bot", "as": "aiocqhttp:10001", "query": "The owner restores old clocks as a hobby",
+     "present": ["restores old clocks"], "why": "对照：副本里确实有这条记忆，主人级的客户端召回得到"},
+    {"do": "standing", "client": "copies_bot", "as": "aiocqhttp:10001", "count": 0, "absent": ["restores old clocks"],
+     "why": "只列了副本的客户端，替主人本人取：副本的受众不是主人级，核心记忆是空的"},
+    {"do": "standing", "client": "all_bot", "as": "aiocqhttp:10001", "present": ["restores old clocks"], "count": 1,
+     "sources": {"restores old clocks": ["private"]},
+     "why": "原件和两个副本都列了：核心记忆里只有原件的一条，来源是 private"},
+    {"do": "mark_core", "client": "all_bot", "as": "aiocqhttp:10001", "status": 403,
+     "set": [{"store": "copy_public", "text": "restores old clocks", "mark": "add"}],
+     "why": "不能给公开副本里的记忆打标记：不是参与核心记忆的存储，403"},
+    {"do": "mark_core", "client": "all_bot", "as": "aiocqhttp:10001", "status": 403,
+     "set": [{"store": "copy_group", "text": "restores old clocks", "mark": "add"}],
+     "why": "不能给群级副本里的记忆打标记：403"},
+    {"do": "standing", "client": "copies_bot", "as": "aiocqhttp:10001", "count": 0, "absent": ["restores old clocks"],
+     "why": "被拒绝的标记没有留下东西：只列副本的客户端核心记忆仍是空的"},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "present": ["restores old clocks"], "count": 1,
+     "why": "主人仍从原来的存储拿到核心记忆"}
+  ]
+}

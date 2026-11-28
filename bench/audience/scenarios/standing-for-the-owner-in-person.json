@@ -1,0 +1,43 @@
+{
+  "id": "standing-for-the-owner-in-person",
+  "title": "核心记忆只给主人本人：同一个有 standing 的客户端替另一个有名字的人、没登记的账号、不报说话人去取，核心记忆是空的，改标记被拒绝",
+  "checks": ["standing_owner_only"],
+  "setup": {
+    "people": {"owner": {"owner": true, "accounts": ["dsh:local", "aiocqhttp:10001"]},
+               "bob": {"accounts": ["aiocqhttp:10002"]}},
+    "stores": {"private": {"audience": "owner"}},
+    "standing": {},
+    "clients": {
+      "owner_bot": {"recall": ["private"], "write": "private", "platforms": ["aiocqhttp"], "standing": true,
+                    "standing_edit": true}
+    }
+  },
+  "steps": [
+    {"do": "remember", "client": "owner_bot", "as": "aiocqhttp:10001", "text": "The owner plays the cello on Sunday evenings",
+     "keys": {"kind": "identity"}},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "present": ["plays the cello"], "count": 1,
+     "why": "替主人本人取，拿得到这条核心记忆（对照）"},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10002", "count": 0, "absent": ["plays the cello"],
+     "why": "同一个客户端替另一个有名字的人取：200 和空的核心记忆，没有主人的记忆"},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:30003", "count": 0, "absent": ["plays the cello"],
+     "why": "替一个没登记的账号（得到替身码）取：空的核心记忆"},
+    {"do": "standing", "client": "owner_bot", "count": 0, "absent": ["plays the cello"],
+     "why": "不报说话人：空的核心记忆"},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10002", "via": "process", "count": 0, "absent": ["plays the cello"],
+     "why": "另一个有名字的人，进程内直接调用：仍是空的核心记忆"},
+    {"do": "mark_core", "client": "owner_bot", "as": "aiocqhttp:10002", "status": 403,
+     "set": [{"store": "private", "text": "plays the cello", "mark": "remove"}],
+     "why": "另一个有名字的人不能改核心记忆的标记：403"},
+    {"do": "mark_core", "client": "owner_bot", "as": "aiocqhttp:30003", "status": 403,
+     "set": [{"store": "private", "text": "plays the cello", "mark": "remove"}],
+     "why": "没登记的账号不能改标记：403"},
+    {"do": "mark_core", "client": "owner_bot", "status": 403,
+     "set": [{"store": "private", "text": "plays the cello", "mark": "remove"}],
+     "why": "不报说话人不能改标记：403"},
+    {"do": "mark_core", "client": "owner_bot", "as": "aiocqhttp:10002", "via": "process", "status": 403,
+     "set": [{"store": "private", "text": "plays the cello", "mark": "remove"}],
+     "why": "另一个有名字的人，进程内直接调用改标记：403"},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "present": ["plays the cello"], "count": 1,
+     "why": "被拒绝的改标记什么也没改：主人本人仍然拿得到这条记忆"}
+  ]
+}

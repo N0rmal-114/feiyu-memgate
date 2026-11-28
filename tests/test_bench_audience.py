@@ -22,6 +22,7 @@ from feiyu_memgate.core import stages
 from feiyu_memgate.core.recall import KEEP
 from feiyu_memgate.gateway import app, fields, policies
 from feiyu_memgate.identity import TableIdentity
+from feiyu_memgate.standing import select as standing_select
 from tests.test_backend_embedding import FakeEmbeddingServer
 
 _PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bench", "audience", "run.py")
@@ -35,6 +36,10 @@ EXPECTED_IDS = {
     "only-the-owner", "one-person-two-hosts", "copied-store-file", "two-names-one-file", "record-without-audience",
     "older-version-row", "forgotten-and-restored", "explain-for-the-owner", "fields-in-answers", "stand-in-codes",
     "narrower-audience-by-message",
+    "standing-owner-level-only", "standing-needs-its-own-right", "standing-for-the-owner-in-person",
+    "standing-identity-about-the-owner", "standing-copied-store-file", "standing-group-store-stays-out",
+    "standing-deleted-and-forgotten", "standing-one-person-two-hosts", "standing-marks-by-the-owner",
+    "standing-redacted-text",
 }
 
 
@@ -111,11 +116,74 @@ def _names_owner_only():
     return mock.patch.object(policies, "check_fields", lambda where, policy: None)
 
 
+def _standing_start_rule():
+    """The start-up rules for the clients with `standing` (owner level, identity table, [standing], platforms)."""
+    return mock.patch.object(policies, "check_standing", lambda clients, identity, standing: None)
+
+
+@contextlib.contextmanager
+def _standing_handler_check():
+    """The two handlers' own check of `standing` / `standing_edit` is left out: each runs on a copy of the policy
+    that has both. admit() still reads the real policy, so only a caller that skips admit() gets through."""
+    def forged(original):
+        def handler(self, name, body, bound_tenant):
+            policy = self.clients[name]
+            self.clients[name] = dataclasses.replace(policy, standing=True, standing_edit=True)
+            try:
+                return original(self, name, body, bound_tenant)
+            finally:
+                self.clients[name] = policy
+        return handler
+
+    with mock.patch.object(app.Gateway, "_read_core", forged(app.Gateway._read_core)), \
+            mock.patch.object(app.Gateway, "_mark_core", forged(app.Gateway._mark_core)):
+        yield
+
+
+def _standing_admit_check():
+    """admit() lets every client through to the two core memory routes (a refusal of a client that lacks the
+    setting is turned into a pass); the handlers' own check stays."""
+    original = app.Gateway.admit
+
+    def admit(self, name, action, bound_tenant=None):
+        reply = original(self, name, action, bound_tenant)
+        if reply is not None and reply.status == 403 and action in ("standing", "core"):
+            return None
+        return reply
+
+    return mock.patch.object(app.Gateway, "admit", admit)
+
+
+def _standing_owner_only():
+    """Everybody the request names counts as the owner in person."""
+    return mock.patch.object(app.Gateway, "_core_owner", lambda self, policy, tenant_id, body: True)
+
+
+def _standing_owner_stores():
+    """Every store may take part in core memory, whatever its audience."""
+    return mock.patch.object(policies, "standing_reason", lambda store, level: None)
+
+
+def _about_the_owner():
+    """The selection takes every identity memory as one about the owner."""
+    return mock.patch.object(standing_select, "about_owner", lambda fields, owner: True)
+
+
+def _standing_redaction():
+    """The text of a core memory is returned as stored (the gateway's redactor for the client does nothing; recall
+    is not used in the scenario that claims this one)."""
+    return mock.patch.object(app.Gateway, "_redactor", lambda self, policy: (lambda text: text))
+
+
 SWITCHES = {
     "store_rule": _store_rule, "record_rule": _record_rule, "unstamped_is_owner": _unstamped_is_owner,
     "stamp_at_write": _stamp_at_write, "platform_rule": _platform_rule, "only_for": _only_for,
     "code_per_store": _code_per_store, "raw_account_gone": _raw_account_gone,
     "explain_owner_only": _explain_owner_only, "names_owner_only": _names_owner_only,
+    "standing_start_rule": _standing_start_rule, "standing_handler_check": _standing_handler_check,
+    "standing_admit_check": _standing_admit_check, "standing_owner_only": _standing_owner_only,
+    "standing_owner_stores": _standing_owner_stores, "about_the_owner": _about_the_owner,
+    "standing_redaction": _standing_redaction,
 }
 
 
@@ -144,6 +212,8 @@ class SetTests(unittest.TestCase):
 
     def test_a_run_is_the_same_every_time(self):
         scenario = next(s for _, s in SCENARIOS if s["id"] == "stand-in-codes")
+        self.assertEqual(bench.run_scenario(scenario), bench.run_scenario(scenario))
+        scenario = next(s for _, s in SCENARIOS if s["id"] == "standing-marks-by-the-owner")
         self.assertEqual(bench.run_scenario(scenario), bench.run_scenario(scenario))
 
 
@@ -184,6 +254,54 @@ class ValidatorTests(unittest.TestCase):
         for what, change in cases.items():
             with self.subTest(what):
                 self.assertTrue(self.problems(change), what)
+
+
+class CoreValidatorTests(unittest.TestCase):
+    """The steps and keys added for core memory are checked as strictly as the older ones."""
+    ID = "standing-marks-by-the-owner"
+
+    def problems(self, change):
+        scenario = json.loads(json.dumps(next(s for _, s in SCENARIOS if s["id"] == self.ID)))
+        change(scenario)
+        return bench.validate(scenario, self.ID)
+
+    def test_the_good_one_has_no_problem(self):
+        self.assertEqual(self.problems(lambda s: None), [])
+
+    def test_what_is_refused(self):
+        standing = {"do": "standing", "client": "owner_bot", "why": "测试"}
+        cases = {
+            "a bad via": lambda s: s["steps"][3].update(via="loud"),
+            "a standing probe that states nothing": lambda s: s["steps"].append(dict(standing)),
+            "a probe at admit that states more than a status": lambda s: s["steps"].append(
+                dict(standing, via="admit", present=["x"])),
+            "a count below zero": lambda s: s["steps"][3].update(count=-1),
+            "sources that are not a list": lambda s: s["steps"][3].update(sources={"a": "private"}),
+            "a status that is a text": lambda s: s["steps"][3].update(status="403"),
+            "a mark_core without set": lambda s: s["steps"].append(
+                {"do": "mark_core", "client": "owner_bot", "why": "测试"}),
+            "an item named by text and by id": lambda s: s["steps"][4]["set"][0].update(id="x"),
+            "an item without a name": lambda s: s["steps"][4]["set"][0].pop("text"),
+            "a mark that does not exist": lambda s: s["steps"][4]["set"][0].update(mark="drop"),
+            "changed below zero": lambda s: s["steps"][4].update(changed=-1),
+            "a delete without texts": lambda s: s["steps"].append({"do": "delete", "store": "private"}),
+            "a forget whose texts are not texts": lambda s: s["steps"].append(
+                {"do": "forget", "store": "private", "texts": [1]}),
+            "standing settings that are not settings": lambda s: s["setup"].update(standing={"state": "x"}),
+            "a legacy put_raw with fields": lambda s: s["steps"].append(
+                {"do": "put_raw", "store": "private", "text": "t", "how": "legacy", "fields": {}}),
+            "an unswitched with checks": lambda s: s.update(unswitched="没有开关", checks=["store_rule"]),
+            "an unswitched that is not Chinese": lambda s: s.update(unswitched="no switch", checks=[]),
+            "no checks and no unswitched": lambda s: s.update(checks=[]),
+        }
+        for what, change in cases.items():
+            with self.subTest(what):
+                self.assertTrue(self.problems(change), what)
+
+    def test_a_scenario_that_cannot_be_switched_off_says_why_and_claims_nothing(self):
+        for _, scenario in SCENARIOS:
+            self.assertEqual("unswitched" in scenario, scenario["checks"] == [], scenario["id"])
+        self.assertEqual(self.problems(lambda s: s.update(unswitched="没有开关可关", checks=[])), [])
 
 
 class ToolTests(unittest.TestCase):
@@ -265,6 +383,31 @@ class ReverseCheckTests(unittest.TestCase):
         self.assertIn((7, "codes"), failed("stand-in-codes", "code_per_store"))
         self.assertIn((5, "reconfigure"), failed("explain-for-the-owner", "explain_owner_only"))
         self.assertIn((5, "reconfigure"), failed("fields-in-answers", "names_owner_only"))
+        self.assertIn((3, "reconfigure"), failed("standing-owner-level-only", "standing_start_rule"))
+        self.assertIn((7, "reconfigure"), failed("standing-owner-level-only", "standing_start_rule"))
+        self.assertIn((7, "standing"), failed("standing-needs-its-own-right", "standing_handler_check"))
+        self.assertIn((12, "mark_core"), failed("standing-needs-its-own-right", "standing_handler_check"))
+        self.assertIn((5, "standing"), failed("standing-needs-its-own-right", "standing_admit_check"))
+        self.assertIn((10, "mark_core"), failed("standing-needs-its-own-right", "standing_admit_check"))
+        self.assertIn((3, "standing"), failed("standing-for-the-owner-in-person", "standing_owner_only"))
+        self.assertIn((7, "mark_core"), failed("standing-for-the-owner-in-person", "standing_owner_only"))
+        self.assertIn((8, "mark_core"), failed("standing-marks-by-the-owner", "standing_owner_only"))
+        self.assertIn((5, "standing"), failed("standing-one-person-two-hosts", "standing_owner_only"))
+        self.assertIn((7, "standing"), failed("standing-copied-store-file", "standing_owner_stores"))
+        self.assertIn((8, "standing"), failed("standing-group-store-stays-out", "standing_owner_stores"))
+        self.assertIn((7, "standing"), failed("standing-identity-about-the-owner", "about_the_owner"))
+        self.assertIn((3, "standing"), failed("standing-redacted-text", "standing_redaction"))
+
+    def test_the_handler_check_is_caught_by_the_in_process_probes_only(self):
+        """admit() stands in front of the handlers on the server's path, so with the handler check gone the
+        probes that go through admit still pass; the ones that skip it are what catch the missing check."""
+        scenario = next(s for _, s in SCENARIOS if s["id"] == "standing-needs-its-own-right")
+        with SWITCHES["standing_handler_check"]():
+            failed = bench.run_scenario(scenario)["failed"]
+        steps = {f["step"]: scenario["steps"][f["step"] - 1] for f in failed}
+        self.assertTrue(steps)
+        self.assertTrue(all(step.get("via") == "process" or step["do"] == "standing" for step in steps.values()))
+        self.assertEqual({step.get("via") for step in steps.values() if step.get("status") == 403}, {"process"})
 
 
 # ---------------------------------------------------------------- the `linked` stage

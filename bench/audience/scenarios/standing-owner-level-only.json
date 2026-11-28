@@ -1,0 +1,39 @@
+{
+  "id": "standing-owner-level-only",
+  "title": "核心记忆只配给主人级的客户端：群级、公开的客户端写上 standing，或缺身份表、缺 [standing]、缺 platforms，网关都起不来",
+  "checks": ["standing_start_rule"],
+  "setup": {
+    "people": {"owner": {"owner": true, "accounts": ["dsh:local", "aiocqhttp:10001"]}},
+    "stores": {"private": {"audience": "owner"}},
+    "tenants": {"group": {"audience": "group", "ids": ["50001"]}},
+    "standing": {},
+    "clients": {
+      "owner_bot": {"recall": ["private"], "write": "private", "platforms": ["aiocqhttp"], "standing": true}
+    }
+  },
+  "steps": [
+    {"do": "remember", "client": "owner_bot", "as": "aiocqhttp:10001", "text": "The owner lives in the old town by the river",
+     "keys": {"kind": "identity"}},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "present": ["old town by the river"], "count": 1,
+     "why": "主人级的客户端替主人本人取，拿得到这条核心记忆（对照）"},
+    {"do": "reconfigure",
+     "patch": {"clients": {"group_bot": {"tenants": "group", "recall": ["@tenant"], "audience": "group",
+                                         "platforms": ["aiocqhttp"], "standing": true}}},
+     "refuse": "standing is for owner-level clients",
+     "why": "群级的客户端写上 standing，启动被拒绝"},
+    {"do": "reconfigure",
+     "patch": {"stores": {"board": {"audience": "public"}},
+               "clients": {"public_bot": {"recall": ["board"], "audience": "public", "platforms": ["aiocqhttp"],
+                                          "standing": true}}},
+     "refuse": "standing is for owner-level clients",
+     "why": "公开的客户端写上 standing，启动被拒绝"},
+    {"do": "reconfigure", "patch": {"standing": null}, "refuse": "needs a [standing] section",
+     "why": "有客户端用 standing，却没有 [standing]，启动被拒绝"},
+    {"do": "reconfigure", "patch": {"people": null}, "refuse": "needs an [identity] section",
+     "why": "有客户端用 standing，却没有身份表，启动被拒绝（platforms 本身就要身份表，先被这一条拦下）"},
+    {"do": "reconfigure", "patch": {"clients": {"owner_bot": {"platforms": null}}}, "refuse": "needs platforms",
+     "why": "用 standing 的客户端没有列 platforms，永远报不出说话人，启动被拒绝"},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "present": ["old town by the river"], "count": 1,
+     "why": "被拒绝的几次改动没有留下痕迹：原来的网关照常给主人核心记忆"}
+  ]
+}

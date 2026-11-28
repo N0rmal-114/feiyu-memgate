@@ -1,0 +1,53 @@
+{
+  "id": "standing-needs-its-own-right",
+  "title": "核心记忆的两个接口有自己的权限：光能召回、或只有 standing 去改标记，走服务器的路径和进程内直接调用都是 403",
+  "checks": ["standing_handler_check", "standing_admit_check"],
+  "setup": {
+    "people": {"owner": {"owner": true, "accounts": ["dsh:local", "aiocqhttp:10001"]}},
+    "stores": {"private": {"audience": "owner"}},
+    "standing": {},
+    "clients": {
+      "owner_bot": {"recall": ["private"], "write": "private", "platforms": ["aiocqhttp"], "standing": true,
+                    "standing_edit": true},
+      "recall_bot": {"recall": ["private"], "platforms": ["aiocqhttp"]},
+      "reader_bot": {"recall": ["private"], "platforms": ["aiocqhttp"], "standing": true}
+    }
+  },
+  "steps": [
+    {"do": "remember", "client": "owner_bot", "as": "aiocqhttp:10001", "text": "The owner keeps bees on the roof terrace",
+     "keys": {"kind": "identity"}},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "present": ["bees on the roof"], "count": 1,
+     "why": "有 standing 的客户端替主人本人取，拿得到核心记忆（对照）"},
+    {"do": "standing", "client": "reader_bot", "as": "aiocqhttp:10001", "present": ["bees on the roof"], "count": 1,
+     "why": "只有 standing 的客户端也拿得到（对照）"},
+    {"do": "mark_core", "client": "owner_bot", "as": "aiocqhttp:10001",
+     "set": [{"store": "private", "text": "bees on the roof", "mark": "add"}], "changed": 1,
+     "why": "有 standing_edit 的客户端替主人本人改标记，改得动（对照）"},
+    {"do": "standing", "client": "recall_bot", "as": "aiocqhttp:10001", "via": "admit", "status": 403,
+     "why": "能召回但没有 standing：权限一步就拒绝了取核心记忆"},
+    {"do": "standing", "client": "recall_bot", "as": "aiocqhttp:10001", "via": "server", "status": 403,
+     "absent": ["bees on the roof"], "why": "能召回但没有 standing：走服务器的路径（权限一步，再到处理函数）是 403，答案里没有记忆"},
+    {"do": "standing", "client": "recall_bot", "as": "aiocqhttp:10001", "via": "process", "status": 403,
+     "absent": ["bees on the roof"], "why": "能召回但没有 standing：跳过权限一步、直接调处理函数（进程内调用）也是 403"},
+    {"do": "mark_core", "client": "recall_bot", "as": "aiocqhttp:10001", "via": "admit", "status": 403,
+     "set": [{"store": "private", "text": "bees on the roof", "mark": "remove"}],
+     "why": "能召回但没有 standing_edit：权限一步就拒绝了改标记"},
+    {"do": "mark_core", "client": "recall_bot", "as": "aiocqhttp:10001", "via": "process", "status": 403,
+     "set": [{"store": "private", "text": "bees on the roof", "mark": "remove"}],
+     "why": "能召回但没有 standing_edit：进程内直接调用也是 403，什么也没改"},
+    {"do": "mark_core", "client": "reader_bot", "as": "aiocqhttp:10001", "via": "admit", "status": 403,
+     "set": [{"store": "private", "text": "bees on the roof", "mark": "remove"}],
+     "why": "只有 standing、没有 standing_edit：权限一步拒绝了改标记"},
+    {"do": "mark_core", "client": "reader_bot", "as": "aiocqhttp:10001", "via": "server", "status": 403,
+     "set": [{"store": "private", "text": "bees on the roof", "mark": "remove"}],
+     "why": "只有 standing、没有 standing_edit：走服务器的路径改标记是 403"},
+    {"do": "mark_core", "client": "reader_bot", "as": "aiocqhttp:10001", "via": "process", "status": 403,
+     "set": [{"store": "private", "text": "bees on the roof", "mark": "remove"}],
+     "why": "只有 standing、没有 standing_edit：进程内直接调用改标记是 403，什么也没改"},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "present": ["bees on the roof"], "count": 1,
+     "why": "被拒绝的几次改标记什么也没改：那条记忆仍在核心记忆里"},
+    {"do": "reconfigure", "patch": {"clients": {"recall_bot": {"standing_edit": true}}},
+     "refuse": "standing_edit needs standing = true",
+     "why": "只写 standing_edit、不写 standing，启动被拒绝"}
+  ]
+}

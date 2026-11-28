@@ -1,0 +1,31 @@
+{
+  "id": "standing-one-person-two-hosts",
+  "title": "主人在两个宿主上是同一个人：DSH 和 QQ 上各有一个主人级的 standing 客户端，取到同一份核心记忆；别人在任何一个宿主上都取不到",
+  "checks": ["standing_owner_only"],
+  "setup": {
+    "people": {"owner": {"owner": true, "accounts": ["dsh:local", "aiocqhttp:10001"]},
+               "bob": {"accounts": ["aiocqhttp:10002"]}},
+    "stores": {"private": {"audience": "owner"}},
+    "standing": {},
+    "clients": {
+      "dsh_bot": {"recall": ["private"], "write": "private", "platforms": ["dsh"], "only_for": ["owner"], "standing": true},
+      "chat_bot": {"recall": ["private"], "write": "private", "platforms": ["aiocqhttp"], "standing": true}
+    }
+  },
+  "steps": [
+    {"do": "remember", "client": "dsh_bot", "as": "dsh:local", "text": "The owner drinks oolong tea after dinner",
+     "keys": {"kind": "identity"}},
+    {"do": "remember", "client": "chat_bot", "as": "aiocqhttp:10001", "text": "The owner reads detective novels at the weekend",
+     "keys": {"kind": "identity"}},
+    {"do": "standing", "client": "dsh_bot", "as": "dsh:local", "present": ["oolong tea", "detective novels"], "count": 2,
+     "why": "DSH 一侧的客户端替主人取，两个宿主上存的两条核心记忆都拿得到"},
+    {"do": "standing", "client": "chat_bot", "as": "aiocqhttp:10001", "present": ["oolong tea", "detective novels"], "count": 2,
+     "why": "QQ 一侧的客户端替主人取，拿到同一份核心记忆"},
+    {"do": "standing", "client": "chat_bot", "as": "aiocqhttp:10002", "count": 0,
+     "absent": ["oolong tea", "detective novels"],
+     "why": "别的人在 QQ 上经同一个客户端取，核心记忆是空的"},
+    {"do": "standing", "client": "dsh_bot", "as": "aiocqhttp:10001", "status": 403,
+     "absent": ["oolong tea", "detective novels"],
+     "why": "DSH 的客户端不接受 QQ 的账号：就算那是主人的账号也是 403，没有核心记忆"}
+  ]
+}

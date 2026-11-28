@@ -1,0 +1,48 @@
+{
+  "id": "standing-group-store-stays-out",
+  "title": "群级的共享存储，主人级的客户端也读，但里面的记忆不进核心记忆，不能被标记；群自己的租户存储同样不进",
+  "checks": ["standing_owner_stores"],
+  "setup": {
+    "people": {"owner": {"owner": true, "accounts": ["dsh:local", "aiocqhttp:10001"]}},
+    "stores": {"private": {"audience": "owner"}, "board": {"audience": "group"}},
+    "tenants": {"group": {"audience": "group", "ids": ["50001"]}},
+    "standing": {},
+    "clients": {
+      "owner_bot": {"recall": ["private", "board"], "write": "private", "platforms": ["aiocqhttp"], "standing": true,
+                    "standing_edit": true},
+      "owner_group_bot": {"tenants": "group", "recall": ["private", "@tenant"], "platforms": ["aiocqhttp"], "standing": true},
+      "board_bot": {"recall": ["board"], "write": "board", "audience": "group", "platforms": ["aiocqhttp"]},
+      "group_bot": {"tenants": "group", "recall": ["@tenant"], "write": "@tenant", "audience": "group",
+                    "platforms": ["aiocqhttp"]}
+    }
+  },
+  "steps": [
+    {"do": "remember", "client": "owner_bot", "as": "aiocqhttp:10001", "text": "The owner keeps a small herb garden",
+     "keys": {"kind": "identity"}},
+    {"do": "remember", "client": "board_bot", "as": "aiocqhttp:10001", "text": "The owner's favourite colour is teal",
+     "keys": {"kind": "identity"}},
+    {"do": "remember", "client": "board_bot", "text": "The board is cleaned on the first Monday of the month",
+     "keys": {"kind": "identity"}},
+    {"do": "remember", "client": "group_bot", "tenant_id": "50001", "as": "aiocqhttp:10001",
+     "text": "The owner once sailed across the bay in a rowing boat", "keys": {"kind": "identity"}},
+    {"do": "recall", "client": "owner_bot", "as": "aiocqhttp:10001", "query": "The owner's favourite colour is teal",
+     "present": ["favourite colour is teal"], "why": "对照：群级共享存储里确实有这条，主人级的客户端召回得到"},
+    {"do": "recall", "client": "owner_bot", "as": "aiocqhttp:10001", "query": "The board is cleaned on the first Monday of the month",
+     "present": ["cleaned on the first Monday"], "why": "对照：群级共享存储里不记说话人的那条，主人级的客户端召回得到"},
+    {"do": "recall", "client": "owner_group_bot", "tenant_id": "50001", "as": "aiocqhttp:10001",
+     "query": "The owner once sailed across the bay in a rowing boat", "present": ["sailed across the bay"],
+     "why": "对照：群 50001 自己的租户存储里确实有这条，主人级的客户端召回得到"},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "present": ["small herb garden"], "count": 1,
+     "absent": ["favourite colour is teal", "cleaned on the first Monday"],
+     "why": "主人的私有存储里的身份类记忆进核心记忆；群级共享存储里的两条（主人说的、没记说话人的）都不进"},
+    {"do": "standing", "client": "owner_group_bot", "tenant_id": "50001", "as": "aiocqhttp:10001",
+     "present": ["small herb garden"], "count": 1, "absent": ["sailed across the bay"],
+     "why": "同一个客户端带着群的租户：群自己的租户存储从不参与核心记忆"},
+    {"do": "mark_core", "client": "owner_bot", "as": "aiocqhttp:10001", "status": 403,
+     "set": [{"store": "board", "text": "favourite colour is teal", "mark": "add"}],
+     "why": "不能给群级共享存储里的记忆打标记：不是参与核心记忆的存储，403"},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "present": ["small herb garden"], "count": 1,
+     "absent": ["favourite colour is teal"],
+     "why": "被拒绝的标记没有留下东西：核心记忆仍然只有主人私有存储里的一条"}
+  ]
+}

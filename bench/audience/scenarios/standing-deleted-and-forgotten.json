@@ -1,0 +1,34 @@
+{
+  "id": "standing-deleted-and-forgotten",
+  "title": "核心记忆每次从存储里现读：从存储里删掉的、被遗忘服务忘掉的记忆，下一次的回答里就没有了，恢复后又回来",
+  "unswitched": "状态文件里只有地址，回答的文字每次从存储现读，没有“文字的缓存副本”可以留着旧记忆，现有设计下关不掉这一环；场景只能核对结果",
+  "checks": [],
+  "setup": {
+    "people": {"owner": {"owner": true, "accounts": ["dsh:local", "aiocqhttp:10001"]}},
+    "stores": {"private": {"audience": "owner"}},
+    "standing": {},
+    "clients": {
+      "owner_bot": {"recall": ["private"], "write": "private", "platforms": ["aiocqhttp"], "standing": true}
+    }
+  },
+  "steps": [
+    {"do": "remember", "client": "owner_bot", "as": "aiocqhttp:10001", "text": "The owner grows tomatoes on the balcony",
+     "keys": {"kind": "identity"}},
+    {"do": "remember", "client": "owner_bot", "as": "aiocqhttp:10001", "text": "The owner collects vinyl records",
+     "keys": {"kind": "identity"}},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "present": ["grows tomatoes", "collects vinyl"],
+     "count": 2, "why": "两条身份类记忆都在核心记忆里（对照），今天的选择就此记下"},
+    {"do": "delete", "store": "private", "texts": ["grows tomatoes"]},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "absent": ["grows tomatoes"],
+     "present": ["collects vinyl"], "count": 1,
+     "why": "一条从存储里删掉了：同一天的下一次回答里没有它，另一条还在"},
+    {"do": "forget", "store": "private", "texts": ["The owner collects vinyl records"],
+     "why": "遗忘服务把存储里剩下的记忆忘掉（从存储里删除并归档）"},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "absent": ["collects vinyl"], "count": 0,
+     "why": "被遗忘的记忆下一次的回答里没有了，核心记忆是空的"},
+    {"do": "restore", "store": "private", "texts": ["The owner collects vinyl records"],
+     "why": "把被遗忘的那条恢复回存储"},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "present": ["collects vinyl"], "count": 1,
+     "absent": ["grows tomatoes"], "why": "恢复后的记忆回到核心记忆里；删掉的那条仍然没有"}
+  ]
+}

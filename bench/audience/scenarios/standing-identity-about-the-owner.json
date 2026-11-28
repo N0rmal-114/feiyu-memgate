@@ -1,0 +1,37 @@
+{
+  "id": "standing-identity-about-the-owner",
+  "title": "主人存储里的身份类记忆，别人说的、说的是别人的，都不进主人的核心记忆；同一句话由主人自己说，才进去",
+  "checks": ["about_the_owner"],
+  "setup": {
+    "people": {"owner": {"owner": true, "accounts": ["dsh:local", "aiocqhttp:10001"]},
+               "bob": {"accounts": ["aiocqhttp:10002"]}},
+    "stores": {"private": {"audience": "owner"}},
+    "standing": {},
+    "clients": {
+      "owner_bot": {"recall": ["private"], "write": "private", "platforms": ["aiocqhttp"], "standing": true}
+    }
+  },
+  "steps": [
+    {"do": "remember", "client": "owner_bot", "as": "aiocqhttp:10002", "text": "Keeps a pet lizard called Pixel in the study",
+     "keys": {"kind": "identity"}},
+    {"do": "remember", "client": "owner_bot", "as": "aiocqhttp:10002", "text": "Bob is allergic to peanuts",
+     "keys": {"kind": "identity"}},
+    {"do": "remember", "client": "owner_bot", "as": "aiocqhttp:10001", "text": "The owner is allergic to shellfish",
+     "keys": {"kind": "identity"}},
+    {"do": "remember", "client": "owner_bot", "as": "aiocqhttp:10001", "text": "Bob works night shifts at the bakery",
+     "keys": {"kind": "identity", "about": "aiocqhttp:10002"}},
+    {"do": "recall", "client": "owner_bot", "as": "aiocqhttp:10001", "query": "Bob is allergic to peanuts",
+     "present": ["allergic to peanuts"], "why": "对照：Bob 说的这条确实在主人的存储里，主人的召回找得到"},
+    {"do": "recall", "client": "owner_bot", "as": "aiocqhttp:10001", "query": "Bob works night shifts at the bakery",
+     "present": ["night shifts at the bakery"], "why": "对照：说的是 Bob 的这条确实在主人的存储里，主人的召回找得到"},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "present": ["allergic to shellfish"], "count": 1,
+     "absent": ["pet lizard", "allergic to peanuts", "night shifts at the bakery"],
+     "why": "主人自己说的身份类记忆进核心记忆；Bob 说的两条、主人说的但说的是 Bob 的一条都不进"},
+    {"do": "remember", "client": "owner_bot", "as": "aiocqhttp:10001", "text": "Keeps a pet lizard called Pixel in the study",
+     "keys": {"kind": "identity"}},
+    {"do": "next_day"},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "present": ["pet lizard", "allergic to shellfish"],
+     "count": 2, "absent": ["allergic to peanuts", "night shifts at the bakery"],
+     "why": "同一句话由主人自己说，才进核心记忆；Bob 说的另外两条仍然不在"}
+  ]
+}

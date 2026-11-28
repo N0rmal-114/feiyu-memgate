@@ -1,0 +1,22 @@
+{
+  "id": "standing-redacted-text",
+  "title": "核心记忆的文字照样脱敏：存储里那条带着口令的记忆，主人取到时口令已被遮住，别的文字不变",
+  "checks": ["standing_redaction"],
+  "setup": {
+    "people": {"owner": {"owner": true, "accounts": ["dsh:local", "aiocqhttp:10001"]}},
+    "stores": {"private": {"audience": "owner"}},
+    "standing": {},
+    "clients": {
+      "owner_bot": {"recall": ["private"], "write": "private", "platforms": ["aiocqhttp"], "standing": true}
+    }
+  },
+  "steps": [
+    {"do": "put_raw", "store": "private", "how": "direct",
+     "text": "The owner keeps the wifi password: aaaabbbbaaaabbbb1111 on a card in the flat",
+     "fields": {"kind": "identity", "audience": "owner"}},
+    {"do": "files", "have": ["aaaabbbbaaaabbbb1111"], "why": "前提：存储文件里放着没遮的口令，是取核心记忆时的脱敏在遮它"},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "present": ["keeps the wifi password"], "count": 1,
+     "never": ["aaaabbbbaaaabbbb1111"],
+     "why": "主人取到这条核心记忆，口令已经被遮住，记忆的其余文字还在"}
+  ]
+}
