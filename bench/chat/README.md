@@ -128,7 +128,7 @@ bench/chat/
   sessions_tool.py     写多轮会话用的小工具：show 看世界，set 写入并检查
   standing_tool.py     给记忆标类型、写常驻题的小工具：show、set-cases、set-labels、agree
   standing.py          量常驻题：每道题交出来哪些记忆，直接相关的有没有交出来
-  replies/             回复质量的评估：脚本和两份任务单（见下面“回复质量”）
+  replies/             回复质量的评估：脚本和任务单（见下面“回复质量”）
   dev/<世界>.json      开发集：选规则、调参数只看这里
   test/                测试集：冻结，不看着它调任何东西；不在仓库里
 ```
@@ -189,6 +189,23 @@ python -B bench/chat/run.py --split bench/chat/dev --backend hybrid --url <embed
 它能说明什么、不能说明什么：写回复和评判的都是同一系列的小模型，换一个模型可能不同；会话是照剧本写好的，主人的话不会因为回复变好或变差而改变；标注（记忆的相关与否）和会话是语言模型写成的，另由一轮独立的复查核对过，不是真人标的。所以结果是同一套条件下配置之间的比较，不是真实用户满意度。默认只在开发集上跑，测试集要加 `--final`，按“规则”一节的约定只跑一次。
 
 在开发集上跑出的结果和对这把尺子可靠程度的估计见 [docs/design/2026-11-22-reply-quality.md](../../docs/design/2026-11-22-reply-quality.md)。
+
+### 核心记忆有没有顾到那件事实
+
+成对盲评定不了的事（同一份输入写两遍，评判有八成会说两份不一样），换一个更窄的问题：常驻题标明了回话必须知道的那件事实，评判一次只看一份回复，回答“它顾到这件事实了吗”。方法和“什么算数”写在工作目录里的规则文件中，这里只说脚本。
+
+每道常驻题交给写回复一方四种材料：`base`（只有召回的记忆块）、`aa`（和 `base` 完全相同，只是再写一遍，用来看这把尺子自己的波动）、`rule`（召回的记忆块加规则选出的核心记忆，即 `standing.py --core identity` 选的）、`pinned`（召回的记忆块加这个世界各常驻题的直接记忆，即“主人恰好钉对了”的上限）。该安静的闲聊题（`run.py` 结果里类型为 `quiet` 的）只写 `base` 和 `rule`。核心记忆块在记忆块之前，已在核心块里的记忆不再放进记忆块，块的措辞由 `fact_handover.mjs` 调插件自己的格式化代码生成（需要 `node`）。评判的字母：常驻题 `A`（顾到）、`B`（相抵触）、`C`（都不是），闲聊题 `d`（把记忆里的具体内容说进了回复）或 `n`。
+
+```bash
+python -B bench/chat/replies/fact_plan.py --split bench/chat/dev --standing <standing.py 的结果> --quiet <run.py 的结果> --work <工作目录>
+python -B bench/chat/replies/fact_prep.py write --work <工作目录>     # 切成 write/in-NNN.json，按 TASK-REPLY-FACT.md 写回复
+python -B bench/chat/replies/fact_merge.py --work <工作目录>          # 合并 write/out-NNN.json，列出缺的、多的、不合规的
+python -B bench/chat/replies/fact_prep.py judge --work <工作目录>     # 切成 judge/in-NNN.json，按 TASK-JUDGE-FACT.md 评判
+python -B bench/chat/replies/fact_merge.py --work <工作目录>          # 合并 judge/out-NNN.json
+python -B bench/chat/replies/fact_score.py --work <工作目录> --out report.md
+```
+
+`standing.py` 和 `run.py` 要用同一个存储、同样的设置（比如 `--limit 8`）。`fact_prep.py` 同一道题的几种给法不放在同一个文件里；十分之一的评判项以另一个编号再出现一次，用来量同一份输入两次得到同一个判定的比例。`fact_score.py` 给出每种给法的 A、B、C 比例，`aa`、`rule`、`pinned` 对 `base` 的多出、少掉、净值和精确的符号检验，按直接记忆是被召回交出来的、没交出来但在核心块里的、两者都不是的三种情况分开的同样的数，闲聊题上 `d` 的比例，重复项的一致率，以及规则文件的四条标准各自成立与否。任何一条回复或判定缺着，它就不打分。所有脚本都不调用模型，输出写在仓库之外的 `--work` 目录。
 
 ## 规则
 
