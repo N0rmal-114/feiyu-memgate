@@ -97,6 +97,8 @@ class Gateway:
                 store), "group" (default for a tenants provider) or "public"; see audience_of
     forgetting  an optional forgetting.Forgetting: ranks older memories lower and, every
                 sweep_every_hours hours (0 = never), archives and removes the forgotten ones
+    standing    an optional standing.Standing: core memory, a few of the owner's memories a host always puts in
+                front of the chat model; the clients with `standing` may fetch them (see policies.check_standing)
     identity    an optional identity provider (feiyu_memgate.identity): with one, a message's speaker and
                 about are accounts, resolved to people before any guard or store sees them, and the
                 clients' platforms and only_for are enforced; without one, speaker is handled as it was
@@ -111,7 +113,8 @@ class Gateway:
                  clock=time.monotonic, log=stderr_log, recall_deadline=RECALL_DEADLINE,
                  cold_recall_deadline=None, cold_after=COLD_AFTER, remember_deadline=REMEMBER_DEADLINE,
                  pool_size=POOL_SIZE, tenant_pool_total=None, tenant_pool_per_tenant=TENANT_PER_TENANT,
-                 store_max_inflight=None, forgetting=None, sweep_every_hours=24, audiences=None, identity=None):
+                 store_max_inflight=None, forgetting=None, sweep_every_hours=24, audiences=None, identity=None,
+                 standing=None):
         self.stores = dict(stores)
         self.clients = dict(clients)
         self.tenants = dict(tenants or {})
@@ -119,6 +122,8 @@ class Gateway:
         self._check_policies()
         self.identity = identity
         policies.check_identity(self.clients, identity)
+        self.standing = standing
+        policies.check_standing(self.clients, identity, standing)
         self._tokens, self._minting = self._load_tokens(tokens)
         self.stages = list(stages) if stages is not None else default_stages()
         self.guards = list(guards) if guards is not None else default_guards()
@@ -167,6 +172,14 @@ class Gateway:
             return self.audiences[name]
         except KeyError:
             raise KeyError("no store or tenants provider named %r" % name) from None
+
+    def standing_stores(self, policy=None):
+        """The names of the shared stores that take part in core memory, in order: with `policy`, those in its
+        recall list; without, every store. Only a store whose audience is "owner", that keeps fields and has
+        records() and record() takes part (policies.standing_reason); a tenant's store never does."""
+        names = self.stores if policy is None else dict.fromkeys(
+            name for name in policy.recall or () if name in self.stores)
+        return [name for name in names if policies.standing_reason(self.stores[name], self.audiences[name]) is None]
 
     @staticmethod
     def _stamp(store, level):
@@ -870,6 +883,8 @@ class Gateway:
             self._close_piece(kind, piece)
         if self.forgetting is not None:
             self.forgetting.close()
+        if self.standing is not None:
+            self.standing.close()
         self.pool.close()
         for kind, piece in reversed([p for p in pieces if p[0] in ("store", "tenants")]):
             self._close_piece(kind, piece)
