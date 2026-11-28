@@ -42,6 +42,8 @@ MAX_TIME_CHARS = 40         # gateway limit of a message's optional "time"
 MAX_SPEAKER_CHARS = 64      # gateway limit of a message's optional "speaker" and "about"
 MAX_USED = 20               # gateway limit of items per /v1/used
 USED_TIMEOUT = 5.0
+STANDING_TIMEOUT = 7.0      # gateway's own deadline is 5s
+CORE_MARKS = ("add", "remove", "none")  # the marks of POST /v1/standing/core
 REMEMBER_TIMEOUT = 12.0     # gateway's own deadline is 10s
 MAX_RESPONSE_BYTES = 256 * 1024
 MAX_ERROR_BYTES = 4096
@@ -399,3 +401,54 @@ class MemoryClient:
             clean.append({"source": source, "id": ref})
         data, outcome = self._post("/v1/used", {"used": clean}, time.monotonic() + timeout, "used", tenant_id)
         return outcome == OK and data.get("status") == "ok"
+
+    def standing(self, speaker, context=None, tenant_id=None, timeout=STANDING_TIMEOUT):
+        """The core memories to put in front of the chat model for `speaker` (an account, "<platform>:<id>",
+        at most 64 characters): {"day": "YYYY-MM-DD", "core": [{"id", "source", "text", "date"?}, ...]} plus
+        "stale": True when the gateway could not make today's selection and gave an older one. Only the owner in
+        person gets anything: for anyone else "core" is []. An empty dict on any failure (a client the gateway
+        does not allow it for included), so a bot goes on without core memory; a speaker or context that
+        cannot be sent (`context` is an optional flat dict, as for recall) is not sent. Never raises."""
+        if not isinstance(speaker, str) or not 0 < len(speaker) <= MAX_SPEAKER_CHARS:
+            self.log.warning("memory standing not sent: bad speaker")
+            return {}
+        if context is not None and not isinstance(context, dict):
+            self.log.warning("memory standing not sent: bad context")
+            return {}
+        payload: dict[str, object] = {"speaker": speaker}
+        if context is not None:
+            payload["context"] = context
+        data, outcome = self._post("/v1/standing", payload, time.monotonic() + timeout, "standing", tenant_id)
+        day, core = (data.get(key) if outcome == OK and data else None for key in ("day", "core"))
+        if not isinstance(day, str) or not isinstance(core, list):
+            return {}
+        out: dict[str, object] = {"day": day, "core": [item for item in core if isinstance(item, dict)]}
+        if data.get("stale") is True:
+            out["stale"] = True
+        return out
+
+    def mark_core(self, speaker, entries, tenant_id=None, timeout=STANDING_TIMEOUT):
+        """Add, remove or restore core memories by hand (only for a client the gateway allows to, and only when
+        `speaker` is the owner in person). `entries` are 1 to 20 dicts with "source", "id" (as in a recall result)
+        and "mark": "add" (always in front of the model), "remove" (never) or "none" (the rule decides again);
+        other keys are not sent. Returns how many marks changed (0 when they were all set already), None on any
+        failure, nothing changed then; a bad list is not sent. Never raises."""
+        if not isinstance(speaker, str) or not 0 < len(speaker) <= MAX_SPEAKER_CHARS:
+            self.log.warning("memory core-mark not sent: bad speaker")
+            return None
+        if not isinstance(entries, (list, tuple)) or not 0 < len(entries) <= MAX_USED:
+            self.log.warning("memory core-mark not sent: need 1 to %d entries", MAX_USED)
+            return None
+        clean = []
+        for entry in entries:
+            source, ref, mark = ((entry.get("source"), entry.get("id"), entry.get("mark"))
+                                 if isinstance(entry, dict) else (None, None, None))
+            if (not isinstance(source, str) or not source or not isinstance(ref, str) or not ref
+                    or mark not in CORE_MARKS):
+                self.log.warning("memory core-mark not sent: an entry has no source, id or valid mark")
+                return None
+            clean.append({"source": source, "id": ref, "mark": mark})
+        data, outcome = self._post("/v1/standing/core", {"speaker": speaker, "set": clean},
+                                   time.monotonic() + timeout, "core-mark", tenant_id)
+        changed = data.get("changed") if outcome == OK and data and data.get("status") == "ok" else None
+        return changed if isinstance(changed, int) and not isinstance(changed, bool) and changed >= 0 else None

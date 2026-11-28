@@ -66,6 +66,31 @@ def _valid_used(items):
     return clean
 
 
+CORE_MARKS = {"add": "add", "remove": "remove", "none": None}
+
+
+def _valid_core_marks(items):
+    """The "set" list of POST /v1/standing/core as [(source, id, mark)], mark "add", "remove" or None ("none"
+    deletes the owner's mark), or None when it breaks the rules: a non-empty list of at most MAX_USED objects,
+    each with a non-empty string "source" and "id" of the same lengths as in "used", and a "mark" that is one of
+    "add", "remove", "none". Other keys are ignored."""
+    if not isinstance(items, list) or not 0 < len(items) <= MAX_USED:
+        return None
+    clean = []
+    for item in items:
+        if not isinstance(item, dict):
+            return None
+        source, ref, mark = item.get("source"), item.get("id"), item.get("mark")
+        if not isinstance(source, str) or not source or len(source) > MAX_USED_SOURCE_CHARS:
+            return None
+        if not isinstance(ref, str) or not ref or len(ref) > MAX_USED_ID_CHARS:
+            return None
+        if not isinstance(mark, str) or mark not in CORE_MARKS:
+            return None
+        clean.append((source, ref, CORE_MARKS[mark]))
+    return clean
+
+
 def _valid_messages(messages, accounts=False):
     """The messages as [{"role", "content", optional "time", "speaker", "about", and the REQUEST_FIELDS given}],
     or None when the shape is wrong. Over-long content is rejected, not truncated; other keys are dropped. A

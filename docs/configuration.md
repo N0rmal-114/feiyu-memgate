@@ -128,6 +128,8 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 | `rate_limit_total` | `rate_limit` 的 10 倍 | 多租户客户端整个每分钟最多几次请求（所有租户合计）。`tenant_binding = "token"` 时一个租户最多用掉其中 `rate_limit` 次；默认模式下一个调用方就能用完 |
 | `pin_writes` | `false` | 这个客户端写入的记忆自动钉住，不会被遗忘，见 [forgetting.md](forgetting.md) |
 | `platforms` | `[]` | 这个客户端可以报的账号平台（账号 `aiocqhttp:10001` 的平台是 `aiocqhttp`），每个符合 `[a-z0-9][a-z0-9_.-]{0,31}`。写入消息的 `speaker` 和 `about`、召回的 `speaker` 的平台必须在这里，否则 403 `forbidden`；不写就一个账号都报不了。必须有 `[identity]`，否则启动报错（没有谁来执行它），见下面“`[identity]`：身份表” |
+| `standing` | `false` | 允许这个客户端用 `POST /v1/standing`：取核心记忆。只给主人本人，四个条件缺一不可，见下面“`[standing]`：核心记忆”；不满足启动报错。必须是布尔值 |
+| `standing_edit` | `false` | 允许这个客户端用 `POST /v1/standing/core`：手动加上、去掉核心记忆。需要同时有 `standing = true`，否则启动报错。必须是布尔值 |
 | `only_for` | `[]` | 只替这几个人说话：`[identity.people]` 里的人名。写了以后，这个客户端写入的每条 `user` 消息、每次召回都必须带一个属于这几个人的 `speaker`，否则整个请求 403 `forbidden`。必须有 `[identity]`，名字必须在表里，否则启动报错 |
 
 租户的存储只有在 `recall` 里写了 `"@tenant"` 才会被搜，位置就是它在列表里的位置；没有 `tenants` 的客户端写 `"@tenant"` 启动报错。一个群聊机器人通常这样写：
@@ -441,9 +443,41 @@ public = { type = "my_cleaners:make", extra_words_env = "MASK_WORDS" }
 
 可选的遗忘曲线，每项设置见 [forgetting.md](forgetting.md)；这里只提两项限速：`max_forget_fraction`（默认 0.02）和 `max_forget_min`（默认 5）：每次清理、每个存储最多忘 `max(max_forget_min, max_forget_fraction × 该存储条数)` 条。不认识的设置名同样启动报错。
 
+## `[standing]`：核心记忆
+
+可选。核心记忆是主人的几条记忆，宿主每次对话取一次，总是放在聊天模型面前，不管当前这句话是什么样。网关每天按一条规则选一次：`kind` 是 `identity`、说的是主人（记忆的 `about` 是主人；没有 `about` 时 `speaker` 是主人或没写）、不超过 `item_max_chars` 字，在 `budget_chars` 的预算内，按日期从早到晚；主人可以手动加上、去掉，手动的优先。不调用任何模型，存着的文字从不被改。接口见 [api.md](api.md#post-v1standing)，命令行是 `feiyu-memgate core`。
+
+```toml
+[standing]
+state = "standing.db"      # 必须：状态文件的路径（SQLite）
+budget_chars = 800         # 可选：核心记忆合计最多多少字，100 到 4000，默认 800
+item_max_chars = 120       # 可选：规则选的单条最多多少字，10 到 1000，默认 120（手动加上的不受这条限制，只受预算）
+utc_offset_hours = 8       # 可选：“每天”按哪个时区算，-12 到 14，默认 0
+
+[clients.owner]
+token_env = "GATEWAY_TOKEN_OWNER"
+recall = ["private"]
+platforms = ["aiocqhttp"]
+standing = true            # 可以取
+standing_edit = true       # 可以改（可选）
+```
+
+不认识的设置名、缺 `state`、类型不对、超出范围，启动报错。
+
+**只给主人本人**：核心记忆里是主人最私人的几条，所以四个条件缺一不可，前三条启动时核对（不满足是 `ConfigError`），第四条每次请求核对：
+
+1. 这个客户端的配置写了 `standing = true`。
+2. 这个客户端的受众是 `owner`（不写 `audience`、也不是 `public = true`）。给别人看的客户端不能用。
+3. 网关有 `[identity]` 身份表和 `[standing]`，并且这个客户端列了 `platforms`：没有身份表就不知道谁是主人，没有 `platforms` 它就报不出任何说话人。
+4. 这一次请求的 `speaker` 认出来是身份表里标了 `owner = true` 的那个人。别的人、没登记账号的替身码、没写 `speaker`，得到的是 200 加空的 `core`，什么都不泄露。
+
+另外：只有受众是 `owner` 的共享存储参与（别的存储即使这个客户端能召回也不参与，租户自己的存储从不参与），存储要记录字段并且能列出记录（`records()` 和 `record()`），不满足的存储静默跳过，`feiyu-memgate check` 会说哪个为什么；每条记忆自己的受众照样检查；状态文件里只有地址和主人的标记，从不存文字；返回的文字每次从存储里现读，经过这个客户端的脱敏。更多见 [security.md](security.md#核心记忆只给主人本人)。
+
+只有 `standing` 的客户端能取，不能改；只有 `standing_edit`（它要求同时有 `standing`）的客户端才能用 `/v1/standing/core`，而且只替主人本人改。主人级的 `standing` 客户端也可以有 `tenants`：`tenant_id` 照常检查，但租户的存储不参与。
+
 ## 写死的上限
 
-请求体、查询词、消息、`context` 和 `/v1/used` 的上限不在配置里，是接口的一部分，写在 [api.md](api.md#写死的上限)。
+请求体、查询词、消息、`context`、`/v1/used` 和 `/v1/standing/core` 的上限不在配置里，是接口的一部分，写在 [api.md](api.md#写死的上限)。
 
 ## HTTP 接口
 

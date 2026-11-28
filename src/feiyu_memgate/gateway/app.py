@@ -43,11 +43,13 @@ from .tokens import (  # noqa: F401
 from .validate import (  # noqa: F401
     MAX_CONTEXT_KEYS, MAX_CONTEXT_KEY_CHARS, MAX_CONTEXT_VALUE_CHARS, MAX_MESSAGE_CHARS, MAX_MESSAGES,
     MAX_QUERY_CHARS, MAX_SPEAKER_CHARS, MAX_TIME_CHARS, MAX_TOTAL_CHARS, MAX_USED, MAX_USED_ID_CHARS,
-    MAX_USED_SOURCE_CHARS, _BadMessages, _check_shape, _valid_context, _valid_history, _valid_messages, _valid_used)
+    MAX_USED_SOURCE_CHARS, _BadMessages, _check_shape, _valid_context, _valid_core_marks, _valid_history,
+    _valid_messages, _valid_used)
 
 DEFAULT_LIMIT = 8
 MAX_LIMIT = 10
 USED_DEADLINE = 3.0
+STANDING_DEADLINE = 5.0  # for a whole /v1/standing or /v1/standing/core request
 COLD_RECALL_DEADLINE = 8.0
 COLD_AFTER = 600.0  # a local embedding model is often unloaded after 10 idle minutes
 REMEMBER_DEADLINE = 10.0
@@ -328,8 +330,9 @@ class Gateway:
     def admit(self, name, action, bound_tenant=None):
         """The checks that need no request body: rate limits, then permission.
         `action` is "recall", "used" (both need the right to recall), "explain" (needs that and the
-        client's explain setting) or "remember"; bound_tenant is as for recall(). Returns a Reply to refuse, None to
-        go on.
+        client's explain setting), "remember", "standing" (needs the client's standing setting) or "core" (needs
+        its standing_edit setting; neither needs the right to recall); bound_tenant is as for recall(). Returns a
+        Reply to refuse, None to go on.
 
         A tenant-bound client's whole rate limiting happens here, per tenant and in total, because
         its tenant is known before the body is read; a caller that skips admit() (an in-process call
@@ -359,6 +362,10 @@ class Gateway:
                 return error_reply(429, "rate_limited", "rate limited")
         if action == "remember":
             allowed = policy.can_write
+        elif action == "standing":  # core memory has its own permissions: the right to recall is not enough
+            allowed = policy.standing
+        elif action == "core":
+            allowed = policy.standing_edit
         else:
             allowed = policy.can_recall and (action != "explain" or policy.explain)
         if not allowed:
@@ -599,6 +606,142 @@ class Gateway:
                 f.record_use(key, [(ref, None) for ref in real], f.now())
                 recorded += len(real)
         return recorded
+
+    # ---------------------------------------------------------------- core memory
+
+    def read_core(self, name, body, bound_tenant=None):
+        """The core memories for the client `name`: {"speaker": account, "context": {...}, "tenant_id": str}.
+        Replies {"day": "YYYY-MM-DD", "core": [{"id", "source", "text", "date"?}, ...]}, plus "stale": true when
+        the selection could not be made again today. Only for a client with `standing`, and only the owner in
+        person gets anything: any other speaker gets an empty core. bound_tenant: as for recall()."""
+        return self._guarded(self._read_core, name, body, bound_tenant)
+
+    def mark_core(self, name, body, bound_tenant=None):
+        """Add, remove or restore core memories by hand: {"speaker": account, "set": [{"source", "id", "mark":
+        "add" | "remove" | "none"}, ...]}. Replies {"status": "ok", "changed": n}. Only for a client with
+        `standing_edit`, and only when the speaker is the owner in person. All or nothing. bound_tenant: as for
+        recall()."""
+        return self._guarded(self._mark_core, name, body, bound_tenant)
+
+    def _core_owner(self, policy, tenant_id, body):
+        """True when the body's speaker is the owner in person, False when it is anyone else (another person, a
+        stand-in code, no speaker), or a Reply to refuse the speaker (see _asker). The identity table is
+        what says who the owner is: no table, or one that names no owner, makes everybody else."""
+        if self.identity is None:
+            return False
+        person = self._asker(policy, tenant_id, body)
+        if isinstance(person, Reply):
+            return person
+        owner = self.identity.owner
+        return owner is not None and person == owner
+
+    def _core_sources(self, policy):
+        """The stores that take part in core memory for this client (standing_stores), checked once more here:
+        a shared store only, at the owner level, that keeps fields and lists its records."""
+        return [name for name in self.standing_stores(policy)
+                if name != TENANT_STORE and policies.standing_reason(self.stores[name], self.audiences[name]) is None]
+
+    def _read_core(self, name, body, bound_tenant):
+        policy = self.clients[name]
+        if not policy.standing or self.standing is None:
+            return error_reply(403, "forbidden", "forbidden")
+        tenant = self._tenant(policy, body, bound_tenant)
+        if isinstance(tenant, Reply):
+            return tenant
+        tenant_id, _ = tenant  # a tenant's own store never takes part
+        if _valid_context(body.get("context")) is None:
+            return error_reply(400, "bad_context", "bad context")
+        owner = self._core_owner(policy, tenant_id, body)
+        if isinstance(owner, Reply):
+            return owner
+        if not owner:
+            return Reply(200, {"day": self.standing.today(), "core": []}, "core=0")
+        key = self._admit_tenant(policy, tenant_id)
+        if key is False:
+            return error_reply(503, "busy", "busy", "tenant-budget")
+        try:
+            return self._core(policy)
+        finally:
+            if key:
+                self.tenant_budget.release(key)
+
+    def _core(self, policy):
+        """The answer for the owner: the selection of the day, with every memory read from its store now."""
+        stores = self._core_sources(policy)
+        deadline = self.clock() + STANDING_DEADLINE
+
+        def scan(source):
+            store = self.stores[source]
+            outcome, listed = call(self.pool, lambda t: list(store.records()), self.clock, deadline,
+                                   wait=MAX_WAIT, slots=self.store_slots, store=store)
+            if outcome != OK:
+                raise RuntimeError("a store could not list its records")
+            return listed
+
+        day, chosen, stale = self.standing.core(stores, self.identity.owner, scan)
+        redact = self._redactor(policy)
+        core = []
+        for source, ref in chosen:
+            if source not in stores or self.clock() >= deadline:
+                continue
+            store = self.stores[source]
+            outcome, record = call(self.pool, lambda t, store=store, ref=ref: store.record(ref), self.clock, deadline,
+                                   wait=MAX_WAIT, slots=self.store_slots, store=store)
+            if outcome != OK or not isinstance(record, dict):
+                continue
+            fields = record.get("fields")
+            if not stages_module.record_visible(fields if isinstance(fields, dict) else {}, policy.reach):
+                continue
+            try:
+                text = redact(record.get("text"))
+            except Exception:  # noqa: BLE001 - a redactor that fails shows nothing (fail closed)
+                continue
+            if not isinstance(text, str) or not text.strip():
+                continue
+            item = {"id": ref, "source": source, "text": text}
+            if isinstance(record.get("date"), str) and record["date"]:
+                item["date"] = record["date"]
+            core.append(item)
+        answer: dict[str, Any] = {"day": day, "core": core}
+        if stale:
+            answer["stale"] = True
+        return Reply(200, answer, "core=%d%s" % (len(core), " stale" if stale else ""))
+
+    def _mark_core(self, name, body, bound_tenant):
+        policy = self.clients[name]
+        if not policy.standing_edit or not policy.standing or self.standing is None:
+            return error_reply(403, "forbidden", "forbidden")
+        tenant = self._tenant(policy, body, bound_tenant)
+        if isinstance(tenant, Reply):
+            return tenant
+        tenant_id, _ = tenant
+        items = _valid_core_marks(body.get("set"))
+        if items is None:
+            return error_reply(400, "bad_set", "bad set")
+        owner = self._core_owner(policy, tenant_id, body)
+        if isinstance(owner, Reply):
+            return owner
+        if not owner:  # nothing is changed on behalf of anyone else
+            return error_reply(403, "forbidden", "forbidden")
+        stores = self._core_sources(policy)
+        if any(source not in stores for source, _, _ in items):
+            return error_reply(403, "forbidden", "forbidden")
+        key = self._admit_tenant(policy, tenant_id)
+        if key is False:
+            return error_reply(503, "busy", "busy", "tenant-budget")
+        try:
+            deadline = self.clock() + STANDING_DEADLINE
+            marked = {(source, ref) for source, ref, _, _ in self.standing.marks(stores)}
+            for source, ref, mark in items:
+                # A mark whose memory is gone can still be cleared, or it would stay for good.
+                if (mark is None and (source, ref) in marked) or self._exists(self.stores[source], ref, deadline):
+                    continue
+                return error_reply(404, "unknown_memory", "unknown memory")
+            changed = self.standing.mark([(source, ref, mark) for source, ref, mark in items])
+        finally:
+            if key:
+                self.tenant_budget.release(key)
+        return Reply(200, {"status": "ok", "changed": changed}, "changed=%d" % changed)
 
     # ---------------------------------------------------------------- remember
 
