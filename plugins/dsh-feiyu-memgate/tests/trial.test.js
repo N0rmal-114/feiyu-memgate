@@ -401,7 +401,8 @@ test('the page: the trial is the last section of the Retrieval tab, after the mo
     const { tree, t } = renderPage({ lang })
     const titles = withClass(tree, 'fmg-section__title').map(textOf)
     assert.equal(titles.at(-1), lang === 'zh' ? '试一下召回' : 'Try a recall')
-    assert.equal(titles.at(-2), lang === 'zh' ? '本地向量模型' : 'Local embedding models')
+    assert.equal(titles.at(-2), lang === 'zh' ? '核心记忆' : 'Core memory')
+    assert.equal(titles.at(-3), lang === 'zh' ? '本地向量模型' : 'Local embedding models')
     assert.equal(withClass(tree, 'fmg-trial').length, 1)
     assert.ok(textOf(tree).includes(t('trial.intro')))
   }
@@ -428,7 +429,7 @@ test('the page wires the panel to its own state and to the page fetch, and the l
   assert.ok(page.includes('fetch: fetchImpl, text: trial.text, result: trial.result'))
   const { TABS } = shared.internals
   const retrieval = TABS.find((tab) => tab.id === 'retrieval')
-  assert.deepEqual(plain(retrieval.sections.map((section) => section.panel || null)), [null, 'models', 'trial'])
+  assert.deepEqual(plain(retrieval.sections.map((section) => section.panel || null)), [null, 'models', null, 'trial'])
   assert.deepEqual(plain(retrieval.sections.at(-1).label), { en: 'Try a recall', zh: '试一下召回' })
   assert.deepEqual(plain(retrieval.sections.at(-1).fields), [])
 })

@@ -144,7 +144,35 @@ function cleanMessages(messages) {
   return clean
 }
 
+const MAX_CORE_ITEMS = 100 // the most items of one list of a core memory answer the plugin keeps
+const MAX_SOURCE_CHARS = 128 // gateway limit of a source name in /v1/used and /v1/standing/core
+const MAX_ID_CHARS = 512 // gateway limit of a memory id there
+const CORE_MARKS = ['add', 'remove', 'none']
+const HOW = /^[a-z_]{1,24}$/ // how an item came into the core ('added', 'rule'): a short plain word or nothing
+
 const OUTCOMES = new Set(['delivered', 'dropped', 'deferred', 'over_limit', 'not_reached'])
+
+// One item of a core memory list as the plugin may rely on it, or null: only the listed keys, strings only,
+// id and source not empty. A text is required unless `textOptional` (a removed memory that is gone has none).
+function cleanCoreItem(c, { textOptional = false, how = false } = {}) {
+  if (!isObject(c) || typeof c.id !== 'string' || !c.id || typeof c.source !== 'string' || !c.source) return null
+  if (typeof c.text !== 'string' && !textOptional) return null
+  const out = { id: c.id, source: c.source }
+  if (typeof c.text === 'string') out.text = c.text
+  if (typeof c.date === 'string') out.date = c.date
+  if (how && typeof c.how === 'string' && HOW.test(c.how)) out.how = c.how
+  return out
+}
+
+function cleanCoreList(list, options) {
+  const out = []
+  for (const item of list) {
+    const clean = cleanCoreItem(item, options)
+    if (clean) out.push(clean)
+    if (out.length >= MAX_CORE_ITEMS) break
+  }
+  return out
+}
 
 // One entry of an explained recall as the page may rely on it, or null when it is not well formed.
 function cleanCandidate(c) {
@@ -255,7 +283,8 @@ export function createClient({ url, token, fetch: fetchImpl = globalThis.fetch, 
     return { ...body, context: { ...context } }
   }
 
-  // One request until an absolute deadline (timeoutMs from now). Returns [object|null, outcome, status]; status is the HTTP status of an error answer, else absent.
+  // One request until an absolute deadline (timeoutMs from now). Returns [object|null, outcome, status, code]; status and
+  // code are the HTTP status and the error code of an error answer (null when it had none), else absent.
   async function request(method, path, payload, timeoutMs, what, signal, withToken) {
     if (!base || (withToken && !secret)) return [null, NOT_SENT]
     if (!(Number.isFinite(timeoutMs) && timeoutMs > 0)) {
@@ -302,7 +331,7 @@ export function createClient({ url, token, fetch: fetchImpl = globalThis.fetch, 
         const shown = code !== null && /^[a-z0-9_]{1,40}$/.test(code) ? code : '-'
         warn(`memory ${what} failed: http ${response.status} ${shown}`)
         await response.body?.cancel().catch(() => {})
-        return [null, failure(response.status, code), response.status]
+        return [null, failure(response.status, code), response.status, code]
       }
       // One deadline for the whole call: the abort signal also ends a body that drips in slowly.
       const data = JSON.parse(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await readBody(response, MAX_RESPONSE_BYTES)))
@@ -421,6 +450,72 @@ export function createClient({ url, token, fetch: fetchImpl = globalThis.fetch, 
     }
   }
 
+  // POST /v1/standing: the owner's core memory. { ok: true, day, core: [{ id, source, text, date?, how? }], stale?,
+  // leftOut?, removed?, characters?, budget? } or { ok: false, code }: 'unsupported' when the gateway answers 403, 404
+  // or 405 (a gateway without core memory, or one that does not let this client or this speaker have it), 'failed'
+  // for anything else, a speaker the gateway would refuse included (nothing is sent then). The detail keys come only
+  // with `detail: true` (the management view: it needs the gateway's standing_edit) and only when the answer has them.
+  async function standing({ timeoutMs = 7000, signal, context, speaker, detail = false } = {}) {
+    try {
+      if (typeof speaker !== 'string' || !speaker || codePointLength(speaker) > MAX_SPEAKER_CHARS) {
+        warn('memory standing not sent: bad speaker')
+        return { ok: false, code: 'failed' }
+      }
+      const body = withContext({ speaker }, context, 'standing')
+      const [data, , status] = await request('POST', '/v1/standing', detail === true ? { ...body, detail: true } : body, timeoutMs, 'standing', signal, true)
+      if (status === 403 || status === 404 || status === 405) return { ok: false, code: 'unsupported' }
+      if (!data || typeof data.day !== 'string' || !Array.isArray(data.core)) return { ok: false, code: 'failed' }
+      const out = { ok: true, day: data.day, core: cleanCoreList(data.core, { how: true }) }
+      if (data.stale === true) out.stale = true
+      if (detail === true) {
+        if (Array.isArray(data.left_out)) out.leftOut = cleanCoreList(data.left_out)
+        if (Array.isArray(data.removed)) out.removed = cleanCoreList(data.removed, { textOptional: true })
+        if (Number.isInteger(data.characters) && data.characters >= 0) out.characters = data.characters
+        if (Number.isInteger(data.budget) && data.budget >= 0) out.budget = data.budget
+      }
+      return out
+    } catch {
+      return { ok: false, code: 'failed' }
+    }
+  }
+
+  // POST /v1/standing/core: the owner adds, removes or restores core memories by hand. entries: 1 to 20 of
+  // { source, id, mark: 'add' | 'remove' | 'none' }; other keys are not sent. { ok: true, changed } (how many marks
+  // changed) or { ok: false, code }: 'unsupported' (403, 404 or 405 of the route), 'unknown' (the gateway's 404
+  // unknown_memory: a memory that is not there; nothing was changed), 'failed'. A list the gateway would refuse
+  // is not sent.
+  async function markCore(entries, { timeoutMs = 7000, signal, speaker } = {}) {
+    try {
+      if (typeof speaker !== 'string' || !speaker || codePointLength(speaker) > MAX_SPEAKER_CHARS) {
+        warn('memory core-mark not sent: bad speaker')
+        return { ok: false, code: 'failed' }
+      }
+      if (!Array.isArray(entries) || entries.length === 0 || entries.length > MAX_USED) {
+        warn(`memory core-mark not sent: need 1 to ${MAX_USED} entries`)
+        return { ok: false, code: 'failed' }
+      }
+      const set = []
+      for (const entry of entries) {
+        const source = isObject(entry) ? entry.source : null
+        const id = isObject(entry) ? entry.id : null
+        const mark = isObject(entry) ? entry.mark : null
+        if (typeof source !== 'string' || !source || codePointLength(source) > MAX_SOURCE_CHARS
+          || typeof id !== 'string' || !id || codePointLength(id) > MAX_ID_CHARS || !CORE_MARKS.includes(mark)) {
+          warn('memory core-mark not sent: an entry has no source, id or valid mark')
+          return { ok: false, code: 'failed' }
+        }
+        set.push({ source, id, mark })
+      }
+      const [data, , status, code] = await request('POST', '/v1/standing/core', { speaker, set }, timeoutMs, 'core-mark', signal, true)
+      if (status === 404 && code === 'unknown_memory') return { ok: false, code: 'unknown' }
+      if (status === 403 || status === 404 || status === 405) return { ok: false, code: 'unsupported' }
+      if (!data || data.status !== 'ok' || !Number.isInteger(data.changed) || data.changed < 0) return { ok: false, code: 'failed' }
+      return { ok: true, changed: data.changed }
+    } catch {
+      return { ok: false, code: 'failed' }
+    }
+  }
+
   // GET /healthz needs no token and none is sent. null when the gateway does not answer 200.
   async function health({ deep = false, timeoutMs = 2000, signal } = {}) {
     try {
@@ -431,5 +526,5 @@ export function createClient({ url, token, fetch: fetchImpl = globalThis.fetch, 
     }
   }
 
-  return { configured, recallDetail, explainRecall, rememberStatus, rememberMessages, reportUsed, health }
+  return { configured, recallDetail, explainRecall, rememberStatus, rememberMessages, reportUsed, standing, markCore, health }
 }

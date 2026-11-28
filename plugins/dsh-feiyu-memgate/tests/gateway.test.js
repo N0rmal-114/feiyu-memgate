@@ -161,6 +161,10 @@ test('the gateway accepts every generated configuration', { skip }, async (t) =>
     // The linked stage: off, and on without newer_first before it.
     [{ advanced: { linkedRecall: false } }],
     [{ advanced: { newerFirst: false, linkedRecall: true } }],
+    // Core memory: [standing] and the client's two keys; the gateway checks the audience, the identity table and the platforms.
+    [{ advanced: { coreMemory: true } }],
+    [{ advanced: { coreMemory: true, dailyWrites: 0, redaction: false, forgetting: true } }],
+    [{ retrieval: { tier: 'endpoint', hybrid: true, url: 'http://127.0.0.1:9/v1', model: 'bge-m3' }, advanced: { coreMemory: true } }],
     [{ retrieval: { tier: 'endpoint', hybrid: true, url: 'http://127.0.0.1:9/v1', model: 'bge-m3' }, advanced: { newerFirst: false, forgetting: true } }],
     [{ retrieval: { tier: 'endpoint', url: 'http://127.0.0.1:9/v1', model: 'bge-m3' } }],
     [{ retrieval: { tier: 'endpoint', url: 'http://127.0.0.1:9/v1', model: 'bge-m3', apiKey: 'fake-embeddings-key' }, advanced: { forgetting: true } }],
@@ -561,6 +565,57 @@ test('record_audience is in the recall stages in every combination of the switch
   assert.equal(combinations, 16)
 })
 
+// ------------------------------------------------------------------ core memory: [standing]
+
+const CORE_DIR = path.join(os.tmpdir(), 'dsh-memgate-core')
+const coreConfig = (coreMemory, extra = {}) => gatewayConfig({
+  port: 4321, dataDir: CORE_DIR, settings: readConfig({ advanced: { coreMemory, ...extra } }), utcOffsetHours: 8,
+}).text
+
+test('core memory off: the generated configuration is exactly what it was before the setting existed', () => {
+  const lines = [
+    '# Written by dsh-feiyu-memgate on every gateway start; changes here are overwritten.',
+    '# The client token is not in this file: the gateway reads it from the environment.',
+    '',
+    '[server]', 'host = "127.0.0.1"', 'port = 4321', '',
+    '[identity]', 'type = "table"', `hash_key_env = "${IDENTITY_KEY_ENV}"`, '',
+    '[identity.people.owner]', 'owner = true', 'accounts = ["dsh:local"]', '',
+    '[stores.memories]', 'type = "sqlite"', `path = ${tomlString(path.join(CORE_DIR, 'memories.db'))}`, '',
+    '[clients.dsh]', `token_env = "${TOKEN_ENV}"`, 'recall = ["memories"]', 'write = "memories"', 'explain = true', 'platforms = ["dsh"]', 'only_for = ["owner"]', 'daily_writes = 50', '',
+    '[recall]', 'profile = "broad"',
+    'stages = ["min_score", "relative_score", "newer_first", "linked", "record_audience", "fill_text", "drop_oversize", "redact", "dedupe", "budget"]', '',
+    '[write]', 'guards = ["redact", { type = "daily_cap", utc_offset_hours = 8 }]', '',
+  ]
+  assert.equal(coreConfig(false), lines.join('\n'))
+  assert.equal(coreConfig(false), gatewayConfig({ port: 4321, dataDir: CORE_DIR, settings: readConfig({}), utcOffsetHours: 8 }).text, 'off is the default')
+  assert.ok(!/standing/.test(coreConfig(false)))
+})
+
+test('core memory on: [standing] with the state file and the day offset only, and the client may read and edit', () => {
+  const text = coreConfig(true)
+  assert.deepEqual(sectionOf(text, 'standing'), [`state = ${tomlString(path.join(CORE_DIR, 'standing.db'))}`, 'utc_offset_hours = 8'])
+  const client = sectionOf(text, 'clients.dsh')
+  assert.ok(client.includes('standing = true') && client.includes('standing_edit = true'), client.join('\n'))
+  assert.ok(client.includes('platforms = ["dsh"]') && client.includes('only_for = ["owner"]') && client.includes('explain = true'), 'what the client had is still there')
+  // Everything else is as it is with the setting off.
+  const without = text.split('\n')
+  const removed = new Set(['standing = true', 'standing_edit = true'])
+  const rest = without.filter((l) => !removed.has(l))
+  const at = rest.indexOf('[standing]')
+  rest.splice(at, 4) // the table, its two keys and the blank line
+  assert.equal(rest.join('\n'), coreConfig(false))
+  // The offset is the one the daily cap uses, and a switched-off daily cap does not change it.
+  assert.deepEqual(sectionOf(coreConfig(true, { dailyWrites: 0 }), 'standing'), [`state = ${tomlString(path.join(CORE_DIR, 'standing.db'))}`, 'utc_offset_hours = 8'])
+  assert.ok(!text.includes('budget_chars') && !text.includes('item_max_chars'), "the gateway's defaults apply")
+})
+
+test('the standing file is one for every store tier', () => {
+  const embed = readEmbed({ version: 1, state: 'ready', url: 'http://127.0.0.1:9/v1', key: 'k', model: 'bge-m3', dimensions: 8, fingerprint: 'bge-m3|f16|0123456789ab', calibration: null, models: [] })
+  const settings = readConfig({ retrieval: { tier: 'local' }, advanced: { coreMemory: true } })
+  const { text } = gatewayConfig({ port: 4321, dataDir: CORE_DIR, settings, facts: { embed }, utcOffsetHours: 0 })
+  assert.deepEqual(sectionOf(text, 'standing'), [`state = ${tomlString(path.join(CORE_DIR, 'standing.db'))}`, 'utc_offset_hours = 0'])
+})
+
 test('loadIdentityKey: created as 64 hexadecimal characters with the owner mode, then read again and again', (t) => {
   const dir = tempDir(t)
   const warned = []
@@ -733,4 +788,43 @@ test('the real gateway takes the generated configuration: a write and a recall f
   assert.ok(!fs.readFileSync(path.join(dataDir, 'gateway.log'), 'utf8').includes(planted))
   assert.deepEqual(warnings.filter((w) => w.includes(planted)), [])
   assert.equal(fs.readFileSync(path.join(dataDir, IDENTITY_KEY_FILE), 'utf8'), planted)
+})
+
+test('the real gateway with core memory on: a memory of the kind identity comes back from standing, one of another kind does not, and the owner can mark', { skip, timeout: 60000 }, async (t) => {
+  const dataDir = tempDir(t)
+  const { m, warnings } = manager(t, dataDir, { advanced: { coreMemory: true } })
+  m.start()
+  assert.equal(await m.ready(), 'running')
+  const { url, token } = m.endpoint()
+  const client = createClient({ url, token, logger: { warn: (w) => warnings.push(w) } })
+  const speaker = 'dsh:local'
+  assert.equal(await client.rememberStatus('The user is called Fish and lives in Hangzhou', { speaker, origin: 'tool', kind: 'identity' }), 'saved')
+  assert.equal(await client.rememberStatus('The user drinks oolong tea every morning', { speaker, origin: 'said', kind: 'preference' }), 'saved')
+  const answer = await client.standing({ speaker, context: { channel: 'dsh', via: 'core' } })
+  assert.equal(answer.ok, true, JSON.stringify(answer))
+  assert.deepEqual(answer.core.map((item) => item.text), ['The user is called Fish and lives in Hangzhou'])
+  assert.equal(typeof answer.core[0].id, 'string')
+  assert.equal(answer.core[0].source, 'memories')
+  assert.match(answer.day, /^\d{4}-\d{2}-\d{2}$/)
+  // The standing file is in the data folder, and an account nobody listed gets nothing.
+  assert.ok(fs.existsSync(path.join(dataDir, 'standing.db')))
+  assert.deepEqual(await client.standing({ speaker: 'dsh:stranger' }), { ok: false, code: 'unsupported' }, 'an account the identity table does not list is a 403, as the spec maps it')
+  // The owner marks the other memory by hand, and the mark of a memory that is not there is 'unknown'.
+  const tea = (await client.recallDetail('oolong tea', { speaker })).results.find((r) => r.text.includes('oolong'))
+  assert.deepEqual(await client.markCore([{ source: tea.source, id: tea.id, mark: 'add' }], { speaker }), { ok: true, changed: 1 })
+  assert.deepEqual(await client.markCore([{ source: tea.source, id: 'no-such-id', mark: 'add' }], { speaker }), { ok: false, code: 'unknown' })
+  await m.stop()
+})
+
+test('the real gateway with core memory off: standing is not supported, and no standing file is made', { skip, timeout: 60000 }, async (t) => {
+  const dataDir = tempDir(t)
+  const { m, warnings } = manager(t, dataDir)
+  m.start()
+  assert.equal(await m.ready(), 'running')
+  const { url, token } = m.endpoint()
+  const client = createClient({ url, token, logger: { warn: (w) => warnings.push(w) } })
+  assert.deepEqual(await client.standing({ speaker: 'dsh:local' }), { ok: false, code: 'unsupported' })
+  assert.deepEqual(await client.markCore([{ source: 'memories', id: 'x', mark: 'add' }], { speaker: 'dsh:local' }), { ok: false, code: 'unsupported' })
+  assert.ok(!fs.existsSync(path.join(dataDir, 'standing.db')))
+  await m.stop()
 })

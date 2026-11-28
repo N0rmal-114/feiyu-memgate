@@ -510,6 +510,16 @@ test('layout: a panel is a name the page provides, and a section with one may ho
   for (const section of TABS.flatMap((tab) => tab.sections).filter((s) => !s.panel)) assert.ok(section.fields.length > 0, `section ${section.id} is empty`)
 })
 
+test('layout: core memory has its own section on the Retrieval tab, after the models and before the trial', () => {
+  const { TABS } = load('layout.cjs')
+  const retrieval = TABS.find((tab) => tab.id === 'retrieval')
+  assert.deepEqual(retrieval.sections.map((section) => section.id), ['tier', 'models', 'core', 'trial'])
+  const core = retrieval.sections.find((section) => section.id === 'core')
+  assert.deepEqual(core.fields, ['advanced.coreMemory'])
+  assert.equal(core.panel, undefined, 'the panel of this section is added later, with the host routes it reads')
+  assert.deepEqual(core.label, { en: 'Core memory', zh: '核心记忆' })
+})
+
 // ---- the stylesheet
 
 const CSS = read('theme/page.css').replace(/\r\n?/g, '\n')

@@ -67,6 +67,7 @@ dsh plugin --profile <name> add dsh-feiyu-memgate
 | `advanced.redaction` | 保存和召回时去掉密钥、令牌、密码 | 开 |
 | `advanced.speakerAccount` | 插件每次写入和召回时向网关报告的账号，写成 `dsh:名字`；内置网关把它对应到所有者；改动会重启内置网关 | `dsh:local` |
 | `advanced.toolFields` | `memgate_remember` 多两个可选参数：记忆的类型和事情发生的日期，由模型填写；关闭时参数和以前一样 | 关 |
+| `advanced.coreMemory` | 实验性功能。每次对话一开始，把几条关于你的记忆交给模型；几条由你在设置页面挑，类型是 `identity` 的记忆自动选中。需要 `modules.autoRecall`；改动会重启内置网关 | 关 |
 | `gateway.mode` | `managed` 用内置网关，`external` 连接你自己运行的网关 | `managed` |
 
 `/memgate` 的子命令：`status`、`config`、`set <键> <值>`、`reset <键>`、`on <功能>`、`off <功能>`、`tiers`、`use <方式>`，以及本地模型的 `models`、`install <模型> [--confirm]`、`builds allow|deny`、`use <模型>`、`remove <模型>`、`cancel`，以及 `changelog`（最新发布的版本改了什么，纯文本；设置页面的“更新日志”一节显示所有版本，内容读自插件包自己的 CHANGELOG.md）。完整的设置列表、各项的取值和例子见插件包里的 README.zh.md。
@@ -106,11 +107,13 @@ dsh plugin --profile <name> add dsh-feiyu-memgate
 | `tool` | `memgate_remember` 工具 |
 | `capture` | 自动记录 |
 | `trial` | 设置页面的“试一下召回” |
+| `core` | 对话开始时取核心记忆 |
 
 ## 说话人和每条记忆记着什么
 
 - 插件向网关报告一个账号，默认 `dsh:local`（设置 `advanced.speakerAccount`，格式 `dsh:名字`，不符时按默认处理）。自动记录的每条消息带这个账号和来源 `said`；`memgate_remember` 工具写入时带这个账号和来源 `tool`；每次召回、`memgate_search`、回复之后再查的一次和设置页面的试召回都带这个账号。请求的 `context` 标记不变。
 - 内置网关的配置（每次启动时生成）多了几项：`[identity]`（`type = "table"`，`hash_key_env = "FEIYU_MEMGATE_IDENTITY_KEY"`），只有一个人的 `[identity.people.owner]`（`owner = true`，`accounts` 里是这个账号），`[clients.dsh]` 里的 `platforms = ["dsh"]` 和 `only_for = ["owner"]`，以及召回步骤里紧跟在 `linked` 之后的 `record_audience`（在 `fill_text` 之前，不论其他开关怎样）。密钥不在配置里：数据文件夹里的 `identity.key` 在每次启动时读取，交给网关进程的环境变量 `FEIYU_MEMGATE_IDENTITY_KEY`。文件不可读或内容不是 64 位十六进制字符时，换成新的，并记一条只说明问题种类的警告。外部网关不生成配置，插件只发送上面说的账号和来源。
+- 打开 `advanced.coreMemory` 后，配置再多两处：一个 `[standing]` 表，里面只有 `state = <数据文件夹>/standing.db` 和 `utc_offset_hours`（本机的时区偏移，和每日写入上限用的是同一个），别的不写，所以网关自己的默认值生效；以及 `[clients.dsh]` 里的 `standing = true` 和 `standing_edit = true`。`standing.db` 是所有检索方式共用的一个文件（记忆复制到另一种检索方式后你的选择跟着走，因为编号相同），关掉这项设置也不会删它：里面是你自己的选择。插件在对话的第一个有检索的回合向网关要核心记忆，宿主压缩历史之后再要一次，回答留 10 分钟、且只在同一个日历日内有效。用外部网关时，管理者要自己加 `[standing]`、客户端的 `standing` 和 `standing_edit`、人员对照表和 `platforms`（0.4.0 里已经说过）；少了它们，插件就显示核心记忆“不支持”。
 - `advanced.toolFields` 开启后，`memgate_remember` 多两个可选参数 `kind`（`identity`、`preference`、`event`、`plan`、`entity`）和 `event_date`（`YYYY-MM-DD`）。模型给的值无效时丢弃该值，记忆照常保存。开关改动后工具立即重新注册。
 - 复制工具 `migrate.py`（关键词存储复制到向量存储）和 `mirror.py`（让混合检索的关键词索引与向量文件一致）：来源文件有这些字段的列时，一并复制 `speaker`、`about`、`channel`、`audience`、`origin`、`event_date`、`kind`；没有受众的记忆写入时受众为 `owner`，因为这些存储是所有者的。来源文件只读打开，旧文件没有这些列时照常复制。
 
@@ -147,4 +150,4 @@ dsh plugin --profile <name> add dsh-feiyu-memgate
 
 ## 许可
 
-MIT。内置的网关是同一作者的项目 [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate)，许可相同，版本 0.1.0，提交 `5e93691b2e7a777bd31f19efd95987968f6a9efb`。
+MIT。内置的网关是同一作者的项目 [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate)，许可相同，版本 0.1.0，提交 `7ab29f57d2d5b94ded52d5481879df391e147bea`。

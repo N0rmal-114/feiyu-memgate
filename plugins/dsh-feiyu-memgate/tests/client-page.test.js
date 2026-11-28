@@ -811,7 +811,7 @@ test('a changed setting shows the Changed tag and a Reset that calls reset(key);
 
 test('an experimental setting shows the Experimental tag, in both languages; the others do not', () => {
   const experimental = ALL_FIELDS.filter((f) => f.experimental).map((f) => f.k)
-  assert.deepEqual(experimental.sort(), ['advanced.afterthought', 'advanced.conversationPool', 'advanced.recentPool', 'advanced.relevanceCheck'])
+  assert.deepEqual(experimental.sort(), ['advanced.afterthought', 'advanced.conversationPool', 'advanced.coreMemory', 'advanced.recentPool', 'advanced.relevanceCheck'])
   for (const lang of LANGS) {
     for (const field of ALL_FIELDS) {
       const tags = withClass(renderRow(field.k, { lang }), 'fmg-tag').map(textOf)
@@ -966,9 +966,9 @@ test('a folding group says how many of its settings are changed and marks unsave
   assert.ok(bad.props.className.includes('fmg-mark--invalid'))
 })
 
-test('the Retrieval tab places the model list after the rows of its section, and the recall trial last', () => {
+test('the Retrieval tab places the model list after the rows of its section, then core memory, and the recall trial last', () => {
   const tree = renderTab('retrieval')
-  assert.deepEqual(withClass(tree, 'fmg-section__title').map(textOf), ['Retrieval method', 'Local embedding models', 'Try a recall'])
+  assert.deepEqual(withClass(tree, 'fmg-section__title').map(textOf), ['Retrieval method', 'Local embedding models', 'Core memory', 'Try a recall'])
   assert.ok(textOf(tree).includes(tr('en')('modelsIntro')))
 })
 

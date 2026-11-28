@@ -662,3 +662,200 @@ test('explainRecall: a row keeps its fields as an object of the seven known keys
     ])
     for (const c of candidates.slice(2)) assert.ok(!('fields' in c), 'no empty object')
   }))
+
+// ------------------------------------------------------------------ core memory: standing and markCore
+
+const CORE_ITEM = { id: 'm1', source: 'memories', text: 'The user is called Fish', date: '2026-10-20' }
+
+test('standing: POST /v1/standing with the speaker and the context; detail only when it is true; the answer is cleaned', () =>
+  withServer((req, res) => json(res, 200, {
+    day: '2026-11-28',
+    core: [CORE_ITEM, { id: 'm2', source: 'memories', text: 'No date here', score: 0.9, extra: 'dropped', how: 5 }],
+    secret: 'dropped',
+  }), async (client, server) => {
+    const context = { channel: 'dsh', via: 'core' }
+    assert.deepEqual(await client.standing({ speaker: 'dsh:local', context }), {
+      ok: true,
+      day: '2026-11-28',
+      core: [CORE_ITEM, { id: 'm2', source: 'memories', text: 'No date here' }],
+    })
+    const [req] = server.requests
+    assert.equal(req.method, 'POST')
+    assert.equal(req.url, '/v1/standing')
+    assert.equal(req.headers.authorization, `Bearer ${TOKEN}`)
+    assert.deepEqual(req.json, { speaker: 'dsh:local', context })
+    // Without a context, or with detail false or not a boolean, the body is the plain one.
+    for (const detail of [undefined, false, 'yes', 1, null]) {
+      server.requests.length = 0
+      await client.standing({ speaker: 'dsh:local', detail })
+      assert.equal(server.requests[0].raw.toString('utf8'), '{"speaker":"dsh:local"}', String(detail))
+    }
+    server.requests.length = 0
+    await client.standing({ speaker: 'dsh:local', context, detail: true })
+    assert.deepEqual(server.requests[0].json, { speaker: 'dsh:local', context, detail: true })
+  }))
+
+test('standing: a stale answer says so; the detail keys appear only when asked and present, as leftOut, removed, characters and budget', () =>
+  withServer((req, res, entry) => json(res, 200, entry.json.detail === true
+    ? {
+        day: '2026-11-28',
+        core: [{ ...CORE_ITEM, how: 'added' }, { id: 'm3', source: 'memories', text: 'by the rule', how: 'rule' }, { id: 'm4', source: 'memories', text: 'odd how', how: 'Not Plain!' }],
+        left_out: [{ id: 'm5', source: 'memories', text: 'did not fit', date: '2026-01-02', junk: 1 }, { id: '', source: 'memories', text: 'no id' }],
+        removed: [{ id: 'm6', source: 'memories', text: 'taken out', date: '2026-02-03' }, { id: 'm7', source: 'memories' }, { id: 'm8', source: 'memories', text: 9 }, 'not an object'],
+        characters: 61,
+        budget: 800,
+      }
+    : { day: '2026-11-28', core: [CORE_ITEM], stale: true, left_out: [CORE_ITEM], characters: 5 }), async (client) => {
+    assert.deepEqual(await client.standing({ speaker: 'dsh:local' }), { ok: true, day: '2026-11-28', core: [CORE_ITEM], stale: true }, 'the detail keys of an answer nobody asked them of are left out')
+    assert.deepEqual(await client.standing({ speaker: 'dsh:local', detail: true }), {
+      ok: true,
+      day: '2026-11-28',
+      core: [{ ...CORE_ITEM, how: 'added' }, { id: 'm3', source: 'memories', text: 'by the rule', how: 'rule' }, { id: 'm4', source: 'memories', text: 'odd how' }],
+      leftOut: [{ id: 'm5', source: 'memories', text: 'did not fit', date: '2026-01-02' }],
+      removed: [{ id: 'm6', source: 'memories', text: 'taken out', date: '2026-02-03' }, { id: 'm7', source: 'memories' }, { id: 'm8', source: 'memories' }],
+      characters: 61,
+      budget: 800,
+    })
+  }))
+
+test('standing: items without a text, an id or a source are dropped, dates and numbers must be well formed, and the lists are capped at 100', () => {
+  const many = Array.from({ length: 130 }, (_, i) => ({ id: `m${i}`, source: 'memories', text: `fact ${i}` }))
+  return withServer((req, res) => json(res, 200, {
+    day: '2026-11-28',
+    core: [
+      { id: 'a', source: 'memories', text: 'ok', date: 20261120 }, { id: 'b', source: '', text: 'no source' }, { id: 7, source: 'memories', text: 'id is a number' },
+      { id: 'c', source: 'memories' }, { id: 'd', source: 'memories', text: 5 }, null, 'text', ['x'], ...many,
+    ],
+    left_out: many,
+    removed: many,
+    characters: -1,
+    budget: 12.5,
+  }), async (client) => {
+    const answer = await client.standing({ speaker: 'dsh:local', detail: true })
+    assert.equal(answer.core.length, 100)
+    assert.deepEqual(answer.core[0], { id: 'a', source: 'memories', text: 'ok' }, 'a date that is not text is left out')
+    assert.equal(answer.core[1].id, 'm0', 'the broken items are gone and the rest keeps its order')
+    assert.equal(answer.leftOut.length, 100)
+    assert.equal(answer.removed.length, 100)
+    assert.ok(!('characters' in answer) && !('budget' in answer), 'a count must be a whole number of at least 0')
+  })
+})
+
+test('standing: 403, 404 and 405 are unsupported; every other failure is failed; it never rejects', async () => {
+  const ask = (client) => client.standing({ speaker: 'dsh:local', timeoutMs: 1500 })
+  for (const [status, code] of [[403, 'unsupported'], [404, 'unsupported'], [405, 'unsupported'], [400, 'failed'], [401, 'failed'], [429, 'failed'], [500, 'failed'], [503, 'failed']]) {
+    await withServer((req, res) => json(res, status, { error: 'x', code: 'forbidden' }), async (client) => {
+      assert.deepEqual(await ask(client), { ok: false, code }, String(status))
+    })
+  }
+  for (const body of [{ day: '2026-11-28' }, { core: 'x', day: '2026-11-28' }, { core: [] }, { core: [], day: 5 }, 'not json']) {
+    await withServer((req, res) => json(res, 200, body), async (client) => {
+      assert.deepEqual(await ask(client), { ok: false, code: 'failed' }, JSON.stringify(body))
+    })
+  }
+  await withServer((req, res) => json(res, 200, { day: '2026-11-28', core: [] }), async (client) => {
+    assert.deepEqual(await ask(client), { ok: true, day: '2026-11-28', core: [] }, 'an empty core is an answer')
+  })
+  await withServer((req) => req.socket.destroy(), async (client) => {
+    assert.deepEqual(await ask(client), { ok: false, code: 'failed' })
+  })
+  assert.deepEqual(await ask(createClient({ url: 'http://127.0.0.1:9', token: TOKEN })), { ok: false, code: 'failed' })
+  assert.deepEqual(await createClient({}).standing({ speaker: 'dsh:local' }), { ok: false, code: 'failed' })
+  assert.deepEqual(await createClient({ url: 'http://127.0.0.1:9', token: TOKEN }).standing(), { ok: false, code: 'failed' }, 'no options at all')
+})
+
+test('standing: no speaker, or one the gateway would refuse, is not sent; a slow answer and an aborted signal are failed', () =>
+  withServer((req, res) => setTimeout(() => json(res, 200, { day: '2026-11-28', core: [] }), 300), async (client, server) => {
+    for (const speaker of [undefined, null, '', 5, ['dsh:local'], 'x'.repeat(65)]) {
+      assert.deepEqual(await client.standing({ speaker }), { ok: false, code: 'failed' }, String(speaker))
+    }
+    assert.equal(server.requests.length, 0)
+    assert.deepEqual(await client.standing({ speaker: 'x'.repeat(64), timeoutMs: 5000 }), { ok: true, day: '2026-11-28', core: [] })
+    assert.deepEqual(await client.standing({ speaker: 'dsh:local', timeoutMs: 50 }), { ok: false, code: 'failed' })
+    const controller = new AbortController()
+    controller.abort()
+    assert.deepEqual(await client.standing({ speaker: 'dsh:local', signal: controller.signal }), { ok: false, code: 'failed' })
+    // A context over the gateway's limits is dropped with a warning, and the call still goes out (as for a recall).
+    const before = server.requests.length
+    assert.equal((await client.standing({ speaker: 'dsh:local', context: { a: 'x'.repeat(201) }, timeoutMs: 5000 })).ok, true)
+    assert.deepEqual(server.requests[before].json, { speaker: 'dsh:local' })
+  }))
+
+test('standing: the log shows kinds only, never a memory text, an id, an account or the token', () =>
+  withServer((req, res, entry) => json(res, entry.json.detail ? 500 : 200, { day: '2026-11-28', core: [{ id: 'secret-id-77', source: 'memories', text: 'secret core text' }], code: 'busy' }), async (client, server, log) => {
+    await client.standing({ speaker: 'dsh:secret-account' })
+    await client.standing({ speaker: 'dsh:secret-account', detail: true })
+    await client.standing({ speaker: 'x'.repeat(65) })
+    const shown = log.lines.join('\n')
+    assert.ok(shown.includes('http 500 busy'))
+    for (const word of ['secret core text', 'secret-id-77', 'secret-account', TOKEN]) assert.ok(!shown.includes(word), word)
+  }))
+
+test('markCore: POST /v1/standing/core with the speaker and the cleaned entries; the answer is the number of changed marks', () =>
+  withServer((req, res) => json(res, 200, { status: 'ok', changed: 2 }), async (client, server) => {
+    const entries = [{ source: 'memories', id: 'm1', mark: 'add', text: 'dropped' }, { source: 'memories', id: 'm2', mark: 'remove' }, { source: 'memories', id: 'm3', mark: 'none' }]
+    assert.deepEqual(await client.markCore(entries, { speaker: 'dsh:local' }), { ok: true, changed: 2 })
+    const [req] = server.requests
+    assert.equal(req.method, 'POST')
+    assert.equal(req.url, '/v1/standing/core')
+    assert.equal(req.headers.authorization, `Bearer ${TOKEN}`)
+    assert.deepEqual(req.json, { speaker: 'dsh:local', set: [{ source: 'memories', id: 'm1', mark: 'add' }, { source: 'memories', id: 'm2', mark: 'remove' }, { source: 'memories', id: 'm3', mark: 'none' }] })
+    assert.deepEqual(await client.markCore(Array.from({ length: 20 }, (_, i) => ({ source: 's', id: `${i}`, mark: 'add' })), { speaker: 'dsh:local' }), { ok: true, changed: 2 })
+    assert.deepEqual(await client.markCore([{ source: 's'.repeat(128), id: 'i'.repeat(512), mark: 'none' }], { speaker: 'dsh:local' }), { ok: true, changed: 2 })
+  }))
+
+test("markCore: 403, 404 and 405 for the route are unsupported, the gateway's 404 unknown_memory is unknown, everything else is failed", async () => {
+  const one = [{ source: 'memories', id: 'm1', mark: 'add' }]
+  const ask = (client) => client.markCore(one, { speaker: 'dsh:local', timeoutMs: 1500 })
+  const cases = [
+    [403, 'forbidden', 'unsupported'], [403, 'bad_set', 'unsupported'], [404, 'not_found', 'unsupported'], [404, null, 'unsupported'], [405, 'method_not_allowed', 'unsupported'],
+    [404, 'unknown_memory', 'unknown'],
+    [400, 'bad_set', 'failed'], [400, 'bad_json', 'failed'], [401, 'unauthorized', 'failed'], [429, 'rate_limited', 'failed'], [500, 'internal', 'failed'], [503, 'unavailable', 'failed'], [504, 'timeout', 'failed'],
+  ]
+  for (const [status, code, expected] of cases) {
+    await withServer((req, res) => json(res, status, code === null ? 'not json' : { error: 'x', code }), async (client) => {
+      assert.deepEqual(await ask(client), { ok: false, code: expected }, `${status} ${code}`)
+    })
+  }
+  for (const body of [{ status: 'ok' }, { status: 'ok', changed: -1 }, { status: 'ok', changed: 1.5 }, { status: 'ok', changed: '2' }, { status: 'ok', changed: true }, { status: 'no', changed: 1 }, 'not json']) {
+    await withServer((req, res) => json(res, 200, body), async (client) => {
+      assert.deepEqual(await ask(client), { ok: false, code: 'failed' }, JSON.stringify(body))
+    })
+  }
+  await withServer((req, res) => json(res, 200, { status: 'ok', changed: 0 }), async (client) => {
+    assert.deepEqual(await ask(client), { ok: true, changed: 0 }, '0 is an answer: they were set already')
+  })
+  await withServer((req) => req.socket.destroy(), async (client) => {
+    assert.deepEqual(await ask(client), { ok: false, code: 'failed' })
+  })
+  assert.deepEqual(await ask(createClient({ url: 'http://127.0.0.1:9', token: TOKEN })), { ok: false, code: 'failed' })
+  assert.deepEqual(await createClient({}).markCore(one, { speaker: 'dsh:local' }), { ok: false, code: 'failed' })
+  assert.deepEqual(await createClient({ url: 'http://127.0.0.1:9', token: TOKEN }).markCore(), { ok: false, code: 'failed' }, 'no arguments at all')
+})
+
+test('markCore: a list or an entry the gateway would refuse is not sent', () =>
+  withServer((req, res) => json(res, 200, { status: 'ok', changed: 1 }), async (client, server, log) => {
+    const good = { source: 'memories', id: 'm1', mark: 'add' }
+    const bad = [
+      [], [good, ...Array.from({ length: 20 }, () => good)], 'text', null, undefined, { 0: good, length: 1 },
+      [null], ['x'], [{ ...good, source: '' }], [{ ...good, source: 5 }], [{ ...good, id: '' }], [{ ...good, id: 5 }], [{ ...good, mark: 'delete' }], [{ ...good, mark: undefined }], [{ source: 'memories', id: 'm1' }],
+      [{ ...good, source: 's'.repeat(129) }], [{ ...good, id: 'i'.repeat(513) }], [good, { ...good, mark: 'ADD' }],
+    ]
+    for (const entries of bad) assert.deepEqual(await client.markCore(entries, { speaker: 'dsh:local' }), { ok: false, code: 'failed' }, JSON.stringify(entries)?.slice(0, 60))
+    for (const speaker of [undefined, null, '', 5, 'x'.repeat(65)]) assert.deepEqual(await client.markCore([good], { speaker }), { ok: false, code: 'failed' }, String(speaker))
+    assert.equal(server.requests.length, 0, 'nothing leaves the machine')
+    assert.ok(log.lines.every((line) => /^memory core-mark not sent: /.test(line)), 'one plain warning each')
+    const controller = new AbortController()
+    controller.abort()
+    assert.deepEqual(await client.markCore([good], { speaker: 'dsh:local', signal: controller.signal }), { ok: false, code: 'failed' })
+    assert.equal(server.requests.length, 0)
+  }))
+
+test('markCore: the log shows kinds only, never an id, a source, an account or the token', () =>
+  withServer((req, res) => json(res, 404, { error: 'unknown', code: 'unknown_memory' }), async (client, server, log) => {
+    assert.deepEqual(await client.markCore([{ source: 'secret-source', id: 'secret-id-88', mark: 'add' }], { speaker: 'dsh:secret-account' }), { ok: false, code: 'unknown' })
+    assert.deepEqual(await client.markCore([{ source: 'secret-source', id: 'secret-id-88', mark: 'bad' }], { speaker: 'dsh:secret-account' }), { ok: false, code: 'failed' })
+    const shown = log.lines.join('\n')
+    assert.ok(shown.includes('http 404 unknown_memory'))
+    for (const word of ['secret-source', 'secret-id-88', 'secret-account', TOKEN]) assert.ok(!shown.includes(word), word)
+  }))

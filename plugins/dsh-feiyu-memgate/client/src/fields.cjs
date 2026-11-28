@@ -950,6 +950,20 @@ const FIELDS = [
           "en": "When on, the memgate_remember tool takes two more optional arguments, the kind of the memory (identity, preference, event, plan, entity) and the date of the event, filled in by the model and stored with the memory. When off, the tool's arguments are exactly as before.",
           "zh": "开启后，memgate_remember 工具多两个可选参数：记忆的类型（身份、偏好、事件、计划、实体）和事情发生的日期，由模型填写，和记忆一起保存。关闭时工具的参数和以前完全一样。"
         }
+      },
+      {
+        "key": "coreMemory",
+        "kind": "boolean",
+        "default": false,
+        "label": {
+          "en": "Core memory",
+          "zh": "核心记忆"
+        },
+        "help": {
+          "en": "Experimental. A few memories about you are given to the model at the start of every conversation, whatever your first message is about. You choose them on this page. Memories saved with the type \"identity\" are picked automatically; a memory has a type only while \"Kind and event date on the memory tool\" (advanced.toolFields) is on. Needs modules.autoRecall. Off by default. Changing it restarts the gateway the plugin runs.",
+          "zh": "实验性功能。每次对话一开始，不管你的第一条消息在说什么，都会把几条关于你的记忆交给模型。这几条由你在本页挑选；保存时类型为“身份”（identity）的记忆会被自动选中。只有开启“记忆工具可填写类型和日期”（advanced.toolFields）后，记忆才有类型。需要 modules.autoRecall。默认关闭。修改本项会重启插件运行的网关。"
+        },
+        "experimental": true
       }
     ]
   }

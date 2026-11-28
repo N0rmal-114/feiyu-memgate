@@ -16,6 +16,9 @@ export const FORM_NOTICE = 'notice'
 // The second block of a turn (advanced.afterthought, advanced.conversationPool): memories this conversation
 // brought to mind. A block like the first, not a notice.
 export const FORM_POOL = 'pool'
+// The core memory block (advanced.coreMemory): the few memories about the owner given at the start of a
+// conversation. Its own form, so the recall logic never mistakes it for a block of this turn's lookup.
+export const FORM_CORE = 'core'
 
 export const MAX_REMEMBER_CHARS = 4000 // gateway limit per message
 export const MAX_QUERY_CHARS = 500 // gateway limit per query
@@ -30,6 +33,7 @@ export const REQUEST_CONTEXT = Object.freeze({
   tool: Object.freeze({ channel: 'dsh', via: 'tool' }),
   capture: Object.freeze({ channel: 'dsh', via: 'capture' }),
   trial: Object.freeze({ channel: 'dsh', via: 'trial' }),
+  core: Object.freeze({ channel: 'dsh', via: 'core' }),
 })
 
 // The account this DSH reports to the gateway (advanced.speakerAccount): dsh:name, or the default when the

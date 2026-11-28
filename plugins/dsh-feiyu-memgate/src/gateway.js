@@ -33,6 +33,7 @@ export const TOKEN_ENV = 'FEIYU_MEMGATE_TOKEN'
 // The key the gateway turns the accounts of unknown speakers into stand-in codes with (see loadIdentityKey).
 export const IDENTITY_KEY_ENV = 'FEIYU_MEMGATE_IDENTITY_KEY'
 export const IDENTITY_KEY_FILE = 'identity.key'
+export const STANDING_FILE = 'standing.db' // the core memory's state file (advanced.coreMemory), in the data folder
 const OWNER = 'owner' // the one person of the generated identity table
 const PACKAGE_DIR_ENV = 'FEIYU_MEMGATE_PACKAGE_DIR'
 export const MIN_PYTHON = Object.freeze([3, 11])
@@ -235,6 +236,12 @@ export function gatewayConfig({ port, dataDir, settings, facts = {}, utcOffsetHo
   // platforms and only_for: the client reports accounts of the platform dsh only, and speaks for the owner only.
   const client = { token_env: TOKEN_ENV, recall: [STORE_NAME], write: STORE_NAME, explain: true, platforms: ['dsh'], only_for: [OWNER] }
   if (policy.dailyWrites > 0) client.daily_writes = policy.dailyWrites
+  // Core memory (advanced.coreMemory): the client may read the core and edit the owner's marks. The gateway
+  // itself checks the rest (an owner audience, the identity table, the platforms) and refuses to start otherwise.
+  if (policy.coreMemory) {
+    client.standing = true
+    client.standing_edit = true
+  }
 
   const lines = [
     '# Written by dsh-feiyu-memgate on every gateway start; changes here are overwritten.',
@@ -250,6 +257,12 @@ export function gatewayConfig({ port, dataDir, settings, facts = {}, utcOffsetHo
     ...table('recall', { profile: policy.profile, stages }),
     ...table('write', { guards }),
   ]
+  // One file for every store tier: the owner's marks name memories by source and id, and those stay the same
+  // when a memory is copied to another tier. It is not deleted when the setting goes off (it holds the
+  // owner's own choices). The gateway's defaults apply to the budget and the lengths.
+  if (policy.coreMemory) {
+    lines.push(...table('standing', { state: path.join(dataDir, STANDING_FILE), utc_offset_hours: utcOffsetHours }))
+  }
   if (policy.forgetting) {
     // The gateway's documented defaults (config.py:328-341, docs/forgetting.md:45-55), written out so
     // the file says what runs. The ledger and archive follow the store they track.
