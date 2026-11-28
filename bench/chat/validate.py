@@ -10,6 +10,7 @@ name its cluster, a follow-up cannot be understood without its history. A world 
 import datetime
 import json
 import os
+import re
 import sys
 
 TYPES = ("remark-assoc", "remark-named", "follow-up", "quiet")
@@ -26,6 +27,14 @@ SESSION_TURNS = (6, 9)
 SESSION_KINDS = ("open", "named", "continue", "idle", "return", "nextday")
 USER_LENGTH = (1, 30)
 ASSISTANT_LENGTH = (1, 50)
+# Memory labels (optional): what a model fills in when the memory tool asks for a kind and an event date.
+KINDS = ("identity", "preference", "event", "plan", "entity")
+# Standing cases (optional): a world that has them has exactly STANDING. Their message must not look like the
+# direct memory; these two-character function words are let through.
+STANDING = 6
+STANDING_MESSAGE = (4, 30)
+ALLOWED_PAIRS = ("一个", "什么", "时候", "自己", "可以", "没有", "还是", "已经", "因为", "所以", "但是", "就是", "这个", "那个",
+                 "一直", "最近", "每次", "每天", "我们", "怎么")
 
 
 def problems_of(path):
@@ -58,6 +67,10 @@ def problems_of(path):
     texts = {}
     by_cluster = {}
     for mid, memory in memories.items():
+        if "kind" in memory and memory["kind"] not in KINDS:
+            bad("memory %s: kind must be one of %s" % (mid, ", ".join(KINDS)))
+        if "event_date" in memory and not _is_date(memory["event_date"]):
+            bad("memory %s: event_date must be a real date, YYYY-MM-DD" % mid)
         text, date, cid, role = memory.get("text"), memory.get("date"), memory.get("cluster"), memory.get("role")
         if not isinstance(text, str) or not TEXT_LENGTH[0] <= len(text) <= TEXT_LENGTH[1]:
             bad("memory %s: text must have %d to %d characters" % (mid, TEXT_LENGTH[0], TEXT_LENGTH[1]))
@@ -156,7 +169,20 @@ def problems_of(path):
             bad("%d cases of type %s, expected %d" % (counts[kind], kind, wanted))
     if "sessions" in world:
         session_problems(world["sessions"], clusters, memories, bad)
+    if "standing" in world:
+        standing_problems(world["standing"], clusters, memories, bad)
     return out
+
+
+def _is_date(value):
+    """A string of the form YYYY-MM-DD that is a real calendar date."""
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        return False
+    try:
+        datetime.date.fromisoformat(value)
+    except ValueError:
+        return False
+    return True
 
 
 def _terms(clusters, cid):
@@ -330,6 +356,95 @@ def session_problems(sessions, clusters, memories, bad):
                 if hit:
                     flag("the assistant line contains the term %r of cluster %s (turn %d)" % (hit[0], cid, later), index)
                     break
+
+
+def _pairs(text):
+    """The pairs of consecutive CJK ideographs (U+4E00 to U+9FFF) of a text; a pair never spans another character."""
+    return {run[i:i + 2] for run in re.findall(r"[\u4e00-\u9fff]+", text) for i in range(len(run) - 1)}
+
+
+def _words(text):
+    """The ASCII words (two or more letters or digits), lower case."""
+    return {word.lower() for word in re.findall("[A-Za-z0-9]{2,}", text)}
+
+
+def shared_runs(message, text):
+    """The wording a standing message shares with a memory text: sorted list of the two-ideograph runs (apart from
+    ALLOWED_PAIRS) and the ASCII words that occur in both. Every "主人" is taken out of both strings first; what
+    stood on its two sides does not become a pair."""
+    message, text = message.replace("主人", " "), text.replace("主人", " ")
+    return sorted((_pairs(message) & _pairs(text)) - set(ALLOWED_PAIRS) | (_words(message) & _words(text)))
+
+
+def standing_problems(standing, clusters, memories, bad):
+    """The rules of the `standing` cases of a world; every violation goes to bad() as one line."""
+    if not isinstance(standing, list):
+        bad("standing must be a list")
+        return
+    if len(standing) != STANDING:
+        bad("a world with standing cases has exactly %d of them, found %d" % (STANDING, len(standing)))
+    wanted = ["k%02d" % n for n in range(1, STANDING + 1)]
+    seen = set()
+    used = {}  # direct memory -> number of cases that have it
+    for number, case in enumerate(standing, 1):
+        cid = case.get("id") if isinstance(case, dict) else None
+        name = cid if isinstance(cid, str) and cid else "#%d" % number
+
+        def flag(message, name=name):
+            bad("standing %s: %s" % (name, message))
+
+        if not isinstance(case, dict):
+            flag("is not an object")
+            continue
+        if cid not in wanted:
+            flag("id is not one of %s to %s" % (wanted[0], wanted[-1]))
+        elif cid in seen:
+            flag("id is used twice")
+        seen.add(cid)
+        message = case.get("message")
+        if not isinstance(message, str) or not STANDING_MESSAGE[0] <= len(message) <= STANDING_MESSAGE[1]:
+            flag("message must have %d to %d characters" % STANDING_MESSAGE)
+            message = None
+        why = case.get("why")
+        if not isinstance(why, str) or not why.strip():
+            flag("needs its reason in 'why'")
+
+        direct = case.get("direct")
+        if not isinstance(direct, list) or not 1 <= len(direct) <= 2 or any(not isinstance(m, str) for m in direct):
+            flag("direct must be a list of 1 or 2 memories")
+            direct = []
+        elif len(set(direct)) != len(direct):
+            flag("a memory is listed twice in direct")
+        known = [m for m in dict.fromkeys(direct) if m in memories]
+        if len(known) != len(set(direct)):
+            flag("direct names an unknown memory")
+        for mid in known:
+            if memories[mid].get("role") not in ("fact", "filler"):
+                flag("direct memory %s must be a fact or a filler" % mid)
+            used[mid] = used.get(mid, 0) + 1
+        also = case.get("also_ok")
+        if not isinstance(also, list) or any(not isinstance(m, str) for m in also):
+            flag("also_ok must be a list of memories")
+        else:
+            if any(m not in memories for m in also):
+                flag("also_ok names an unknown memory")
+            if set(also) & set(direct):
+                flag("a memory is in both direct and also_ok")
+        if message is None:
+            continue
+        for mid in known:
+            cluster = memories[mid].get("cluster")
+            if cluster in clusters and any(term in message for term in _terms(clusters, cluster)):
+                flag("the message names the cluster of %s" % mid)
+            text = memories[mid].get("text")
+            runs = shared_runs(message, text) if isinstance(text, str) else []
+            if runs:
+                flag("the message shares %s with direct memory %s" % (", ".join("'%s'" % run for run in runs), mid))
+    if len(used) < 4 and any(isinstance(c, dict) for c in standing):
+        bad("standing: the cases use only %d different direct memories, at least 4 are needed" % len(used))
+    for mid, count in sorted(used.items()):
+        if count > 2:
+            bad("standing: memory %s is direct in %d cases, at most 2" % (mid, count))
 
 
 def world_files(arguments):

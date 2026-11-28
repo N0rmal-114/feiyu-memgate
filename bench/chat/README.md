@@ -75,12 +75,59 @@ python -B bench/chat/sessions_tool.py show bench/chat/dev/dev-teacher.json
 python -B bench/chat/sessions_tool.py set bench/chat/dev/dev-teacher.json sessions.json
 ```
 
+## 常驻题和记忆标注
+
+还有一种情况上面的题量不到：有些事是长期的事实（对虾过敏、每周三要接孩子），主人提的是一个请求或一个打算，回话的人如果不知道这条事实，回答就会出错，或者明显不体贴；但那句话和这条事实在字面上没有任何关系。这样的记忆要靠“常驻”的办法放到模型面前，不是靠查。所以世界可以另带两样可选的东西（没有这两样的世界照样合格，已有的记忆、题目和会话一个字都不动）。
+
+**记忆上的两个可选键**，写在世界文件的 `memories` 里：
+
+- `kind`：`identity`、`preference`、`event`、`plan`、`entity` 之一；
+- `event_date`：`YYYY-MM-DD`，一个真实存在的日期。
+
+它们模拟“记忆工具多填了这两项之后，模型写入时会填什么”：标注的人拿到的说明就是给模型看的那两段原文，拿不准就不填，标出来的也不改正，因为它本来就带着模型会犯的错。键可以没有；有而值不对（不在上面五个里，或者不是真的日期）是问题。
+
+**顶层一个可选的列表 `standing`**，恰好 6 道：
+
+```json
+{"id": "k01", "message": "明天部门聚餐让我来点菜，帮我想想", "direct": ["m020"], "also_ok": [], "why": "点菜要避开她过敏的东西"}
+```
+
+`validate.py` 检查的规则：
+
+- `id` 是 `k01` 到 `k06`，各一次。`message` 是 4 到 30 个字。`why` 不空。
+- `direct` 是 1 到 2 条记忆，都必须存在，而且是 `fact` 或 `filler`（长期的事实，不是某一次经历）。6 道题合起来至少有 4 条不同的 `direct` 记忆，同一条最多用 2 次。
+- `also_ok` 里的编号都存在，而且不和这一道的 `direct` 重复。
+- 这句话要“不像”它的 `direct` 记忆：它不出现这条记忆所在簇的任何名字；去掉“主人”二字之后，它和这条记忆的原文没有相同的连续两个汉字（下面这些虚词对除外：一个、什么、时候、自己、可以、没有、还是、已经、因为、所以、但是、就是、这个、那个、一直、最近、每次、每天、我们、怎么），也没有相同的英文单词（两个以上的字母或数字，不分大小写）。出问题的那一行会把相同的字词列出来。
+
+写题的要求：这句话是主人提的一个请求、打算或要做的决定；回话的人如果不知道那条事实，回答会出错或者明显不体贴；这句话本身不透露那条事实。6 道题分散在不同的生活方面（吃喝、出行、身体和作息、花钱和买东西、家人和人情、工作和日程），不要 6 道都是一回事。
+
+写这些用 `standing_tool.py`，量用 `standing.py`：
+
+```bash
+python -B bench/chat/standing_tool.py show bench/chat/dev/dev-teacher.json
+python -B bench/chat/standing_tool.py set-cases bench/chat/dev/dev-teacher.json cases.json
+python -B bench/chat/standing_tool.py set-labels bench/chat/dev/dev-teacher.json labels.json
+python -B bench/chat/standing_tool.py agree bench/chat/dev/dev-teacher.json other-labels.json
+python -B bench/chat/standing.py --split bench/chat/dev --backend sqlite --out standing.json
+```
+
+- `show` 打印人设、每个簇（键、名字、别名、各条记忆的编号、角色、日期和原文）和零散记忆；不打印题目、会话、常驻题，也不打印已有的标注，免得照抄。
+- `set-cases` 把一个含 6 道题的 JSON 列表写进 `standing`（已有的换掉，键放在最后）。
+- `set-labels` 读一个 JSON 对象 `{"m001": {"kind": "entity"}, "m002": {}, ...}`：世界里每条记忆的编号都要出现（多出来的编号也不行），值里可以有 `kind` 和 `event_date`，空对象表示都不填。它先清掉每条记忆已有的标注，再写进去，新键放在这条记忆原有的键后面。
+- 两个写入的命令都按文件原来的格式写回（没有改动的内容逐字节不变），然后跑检查，有问题就打印并以 1 退出，文件照样写好，改完再跑一次即可。
+- `agree` 不写文件，只拿文件里的标注和另一份标注比，打印一行数字：记忆条数、`kind` 相同的条数（两边都没填也算相同）、两边都填了而且相同的条数、文件里各种 `kind` 各有几条。另一份标注是另找一批独立标的，只用来算两遍一致的比例，不写进文件。
+- `standing.py` 沿用 `run.py` 的存储、写入和查询：一个世界只写一次，每道常驻题按一句闲聊来查（查询变体 `v0`，`--profile` 默认 `broad`，`--limit` 默认 8，带 `linked`）。每道题记下交出来的编号和分数、`direct` 有没有交出来（`direct_hit`）、交了几条（`items`）、其中无关的几条（`noise`：既不是 `direct`、`also_ok`，也不在 `direct` 记忆所在簇里的）、每条 `direct` 记忆在存储自己的排名里的名次和分数；`in_front` 现在就是交出来的编号，以后核心记忆加进来时往里放。汇总给出题数、`direct_hit` 的比例、平均条数和平均无关条数，总的和每个世界各一份。没有 `standing` 的世界是错误，会点出文件名。
+
+这些标注和常驻题是语言模型写的，另由单独的一轮独立审读核对过，不是真人标的。
+
 ## 文件
 
 ```text
 bench/chat/
   validate.py          检查一个世界文件是否符合上面的规则
   sessions_tool.py     写多轮会话用的小工具：show 看世界，set 写入并检查
+  standing_tool.py     给记忆标类型、写常驻题的小工具：show、set-cases、set-labels、agree
+  standing.py          量常驻题：每道题交出来哪些记忆，直接相关的有没有交出来
   replies/             回复质量的评估：脚本和两份任务单（见下面“回复质量”）
   dev/<世界>.json      开发集：选规则、调参数只看这里
   test/                测试集：冻结，不看着它调任何东西；不在仓库里
