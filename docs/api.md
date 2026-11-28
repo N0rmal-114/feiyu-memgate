@@ -361,7 +361,7 @@ Authorization: Bearer <令牌>
 
 ### `POST /v1/standing`
 
-核心记忆：宿主每次对话取一次、总是放在聊天模型面前的几条主人的记忆，不管当前这句话是什么样。网关每天按一条规则选一次（`kind` 是 `identity`、说的是主人、不超过 `item_max_chars` 字的记忆，在 `budget_chars` 的预算内，按日期从早到晚），主人可以用 [`POST /v1/standing/core`](#post-v1standingcore) 或命令行手动加上、去掉，主人的选择优先。不调用任何模型，存着的文字从不被改动。配置见 [configuration.md](configuration.md#standing核心记忆)。
+核心记忆：宿主每次对话取一次、总是放在聊天模型面前的几条主人的记忆，不管当前这句话是什么样。默认里面只有主人自己用 [`POST /v1/standing/core`](#post-v1standingcore) 或命令行手动加上的记忆（去掉的永远不选）。按规则自动挑是单独的设置 `[standing]` 的 `rule`，默认 `"none"`（关）；设成 `"identity"` 时，网关每天另外按规则选一次（`kind` 是 `identity`、说的是主人、不超过 `item_max_chars` 字的记忆，在 `budget_chars` 的预算内，按日期从早到晚），排在主人加上的后面，主人的选择优先。不调用任何模型，存着的文字从不被改动。配置见 [configuration.md](configuration.md#standing核心记忆)。
 
 ```
 Authorization: Bearer <令牌>
@@ -387,7 +387,7 @@ curl -s http://127.0.0.1:8080/v1/standing \
 - 每次回答都从存储里现读：状态文件里只记着地址和主人的标记，从不存记忆的文字；选出来之后被删掉或被遗忘的记忆，下一次回答里就没有它。
 - 每条记忆自己的受众照样检查（和召回的 `record_audience` 步骤同一个比较）：比客户端的受众窄的拿掉；没有受众或不认识的受众按 `"owner"`。
 - 文字经过这个客户端的脱敏，和召回的文字一样；脱敏之后是空的那一条不返回。
-- 日期按配置的 `utc_offset_hours` 算。选择的结果一天里只算一次，主人改了标记就重算。
+- 日期按配置的 `utc_offset_hours` 算。选择的结果一天里只算一次，主人改了标记就重算，改了 `rule` 设置也重算（缓存的选择带着它是在哪个设置下选的，设置变了就不再使用）。
 
 ```json
 {"day": "2026-11-28", "core": [{"id": "m-0007", "source": "private", "text": "住在杭州", "date": "2025-05-05"}]}
@@ -402,10 +402,11 @@ curl -s http://127.0.0.1:8080/v1/standing \
  "core": [{"id": "m-0007", "source": "private", "text": "住在杭州", "date": "2025-05-05", "how": "added"}],
  "left_out": [{"id": "m-0012", "source": "private", "text": "…", "date": "2026-01-02"}],
  "removed": [{"id": "m-0003", "source": "private", "text": "…", "date": "2025-01-01"}, {"id": "m-0009", "source": "private"}],
- "characters": 123, "budget": 800}
+ "characters": 123, "budget": 800, "rule": "none"}
 ```
 
-- `core`：和普通回答里的一样，每项多一个 `how`：`"added"`（主人手动加的）或 `"rule"`（规则选的）。
+- `core`：和普通回答里的一样，每项多一个 `how`：`"added"`（主人手动加的）或 `"rule"`（按规则选的，只有 `rule` 是 `"identity"` 时才会有）。
+- `rule`：`"none"` 或 `"identity"`，现在设的是哪一个，页面据此说明自动挑选是开着还是关着。
 - `left_out`：主人加了但放不进预算的记忆（预算是 `budget_chars`），没有 `how`。
 - `removed`：主人去掉的记忆（`remove` 标记）。这条记忆已经不存在，或这一次读不出来、过不了检查时，只有 `id` 和 `source`，没有 `text` 和 `date`（设置页借此提示主人可以清掉这条标记）。
 - `characters`：`core` 里各条存着的文字的总字数；`budget` 是预算字数。
@@ -430,7 +431,7 @@ curl -s http://127.0.0.1:8080/v1/standing \
 
 ### `POST /v1/standing/core`
 
-主人手动改核心记忆：加上一条（总是在前面）、去掉一条（永远不选），或者取消标记（让规则重新决定）。标记存在 `[standing]` 的状态文件里，只有地址，没有文字。
+主人手动改核心记忆：加上一条（总是在前面）、去掉一条（永远不选），或者取消标记（回到没有标记的样子；`rule` 是 `"identity"` 时由规则重新决定，是 `"none"` 时它就不在核心记忆里了）。标记存在 `[standing]` 的状态文件里，只有地址，没有文字。
 
 ```
 Authorization: Bearer <令牌>
@@ -620,7 +621,7 @@ explain(query, timeout=8.5, tenant_id=None, *, limit=None, context=None, speaker
 
 **`report_used(items, tenant_id=None, timeout=5.0)`**：告诉网关这次回复真正依赖了哪几条召回结果，对应 `POST /v1/used`。`items` 是召回结果（或者任何带非空字符串 `source` 和 `id` 的字典）的列表或元组，1 到 20 项，别的键不发。网关确认了（200 且 `status` 是 `ok`）返回 `True`，任何失败返回 `False`；不是列表、条数不对、某项缺 `source` 或 `id`：不发，返回 `False`。`recorded` 不在返回值里；配了遗忘才会真的记，没配时也返回 `True`。`timeout` 是整次调用的总秒数。配了遗忘和 `freshness` 时，网关自己也会在召回时给最相关的那几条记一次“用到”（`credit` 默认是 `"top"`，见 [forgetting.md](forgetting.md)），所以回报是可选的。
 
-**`standing(speaker, context=None, tenant_id=None, timeout=7.0, detail=False)`**：取核心记忆，对应 `POST /v1/standing`。`speaker` 是必须的账号（非空，最多 64 字）；`context` 是可选的平铺字典，原样发出。成功返回 `{"day": "YYYY-MM-DD", "core": [...]}`，网关给的是旧选择时多一个 `"stale": True`；`core` 里每项是网关回的字典（`id`、`source`、`text`，有日期时有 `date`），不是字典的项被丢掉。**任何失败返回 `{}`**（包括网关不让这个客户端用、网关没有 `[standing]`、`speaker` 或 `context` 不合规而没发出去），所以宿主在没有核心记忆时照常工作；对不是主人的 `speaker`，网关的回答是成功的，`core` 是空的。要分清失败和空，看返回值是不是 `{}`。`timeout` 是整次调用的总秒数。`detail=True` 要管理视图（要客户端有 `standing_edit`，只有主人本人拿得到，别人是失败，得 `{}`）：回答多 `left_out`、`removed`（字典列表）和 `characters`、`budget`（整数），网关给了才有，`core` 的每项多 `how`；网关会重新选一次并存成当天的选择。`detail` 不是布尔就不发，得 `{}`；不写或 `False` 时回答和以前一样。
+**`standing(speaker, context=None, tenant_id=None, timeout=7.0, detail=False)`**：取核心记忆，对应 `POST /v1/standing`。`speaker` 是必须的账号（非空，最多 64 字）；`context` 是可选的平铺字典，原样发出。成功返回 `{"day": "YYYY-MM-DD", "core": [...]}`，网关给的是旧选择时多一个 `"stale": True`；`core` 里每项是网关回的字典（`id`、`source`、`text`，有日期时有 `date`），不是字典的项被丢掉。**任何失败返回 `{}`**（包括网关不让这个客户端用、网关没有 `[standing]`、`speaker` 或 `context` 不合规而没发出去），所以宿主在没有核心记忆时照常工作；对不是主人的 `speaker`，网关的回答是成功的，`core` 是空的。要分清失败和空，看返回值是不是 `{}`。`timeout` 是整次调用的总秒数。`detail=True` 要管理视图（要客户端有 `standing_edit`，只有主人本人拿得到，别人是失败，得 `{}`）：回答多 `left_out`、`removed`（字典列表）和 `characters`、`budget`（整数），网关给了才有，还有 `rule`（`"none"` 或 `"identity"`，网关给的是别的值就没有），`core` 的每项多 `how`；网关会重新选一次并存成当天的选择。`detail` 不是布尔就不发，得 `{}`；不写或 `False` 时回答和以前一样。
 
 **`mark_core(speaker, entries, tenant_id=None, timeout=7.0)`**：手动改核心记忆，对应 `POST /v1/standing/core`。`entries` 是列表或元组，1 到 20 项，每项是带非空字符串 `source`、`id` 和 `mark`（`"add"`、`"remove"`、`"none"`）的字典，别的键不发。返回真的改动的标记数（0 是它们本来就是这样），**任何失败返回 `None`**，什么都没改；不合规的列表或 `speaker` 不发，返回 `None`。`timeout` 同上。
 
@@ -1317,12 +1318,12 @@ feiyu-memgate core clear  --config FILE STORE REF [REF ...]
 
 | 动作 | 说明 |
 |---|---|
-| `show` | 今天选中的记忆，按顺序一行一条：存储、地址、日期、怎么进来的（`added` 手动加的，`identity` 按规则选的）和文字（只显示前 60 字）；然后是因为放不下预算而没选上的手动加的，手动去掉的，合计字数和预算；不参与的存储和原因。这是整个命令行里唯一打印记忆文字的地方，只在主人自己的终端上用 |
-| `add` | 手动加上：总是排在规则选的前面，直到用完预算 |
+| `show` | 先一行 `挑选规则：none` 或 `挑选规则：identity`（`[standing]` 的 `rule`：按规则自动挑是关着还是开着）；今天选中的记忆，按顺序一行一条：存储、地址、日期、怎么进来的（`added` 手动加的，`identity` 按规则选的，只有 `rule = "identity"` 时才有）和文字（只显示前 60 字）；然后是因为放不下预算而没选上的手动加的，手动去掉的，合计字数和预算；不参与的存储和原因。这是整个命令行里唯一打印记忆文字的地方，只在主人自己的终端上用 |
+| `add` | 手动加上：总是排在最前面（有规则选的时排在它们前面），直到用完预算 |
 | `remove` | 手动去掉：永远不选 |
-| `clear` | 删掉标记，让规则重新决定（记忆已经被删掉的标记也能清） |
+| `clear` | 删掉标记，回到没有标记的样子（`rule = "identity"` 时由规则重新决定；记忆已经被删掉的标记也能清） |
 
-`add`、`remove`、`clear` 打印改了几条标记。没有 `[standing]` 或 `[identity]` 时打印怎么打开它，退出码 1。`feiyu-memgate check` 另有一节说明核心记忆的配置、哪些客户端用它、哪些存储参与和不参与（以及原因）。
+`add`、`remove`、`clear` 打印改了几条标记。没有 `[standing]` 或 `[identity]` 时打印怎么打开它，退出码 1。`feiyu-memgate check` 另有一节说明核心记忆的配置（包括 `挑选规则`）、哪些客户端用它、哪些存储参与和不参与（以及原因）。
 
 ## DSH 插件的接口
 

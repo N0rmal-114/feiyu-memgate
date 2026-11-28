@@ -114,6 +114,19 @@ class StandingConfigTest(unittest.TestCase):
                                          env=dict(ENV, ID_KEY="identity-key-".ljust(40, "k")), log=lambda line: None)
                 self.assertIn("standing.%s" % key, str(caught.exception))
 
+    def test_the_rule_is_none_by_default_and_identity_can_be_asked_for(self):
+        self.assertEqual(self.build(self.cfg()).standing.rule, "none")
+        for value in ("none", "identity"):
+            with self.subTest(rule=value):
+                gateway = self.build(self.cfg(standing={"state": str(self.dir / "s.db"), "rule": value}))
+                self.assertEqual(gateway.standing.rule, value)
+
+    def test_any_other_rule_is_refused(self):
+        for value in ("", "all", "Identity", "NONE", 1, True, None, ["identity"]):
+            with self.subTest(rule=value):
+                self.refuses('standing.rule must be "none" or "identity"',
+                             self.cfg(standing={"state": str(self.dir / "s.db"), "rule": value}))
+
     def test_the_section_must_be_a_table(self):
         self.refuses("[standing] must be a table", self.cfg(standing="standing.db"))
 

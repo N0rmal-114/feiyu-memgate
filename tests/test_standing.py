@@ -52,7 +52,28 @@ class AboutOwnerTest(unittest.TestCase):
 
 class ChooseTest(unittest.TestCase):
     def pick(self, records, marks=(), **kwargs):
+        kwargs.setdefault("rule", "identity")  # the rule is off unless asked for; these tests are about the rule
         return choose([("s", r) for r in records], list(marks), OWNER, **kwargs)
+
+    def test_the_rule_is_off_by_default_and_only_the_owners_marks_count(self):
+        records = [ident("a"), rec("b", kind="event"), rec("c")]
+        self.assertEqual(choose([("s", r) for r in records], [], OWNER), ([], []))
+        chosen, left = choose([("s", r) for r in records], [add("b", 1.0), remove("a")], OWNER)
+        self.assertEqual((chosen, left), ([("s", "b")], []))
+        self.assertEqual(choose([("s", r) for r in records], [], OWNER, rule="none"), ([], []))
+
+    def test_an_added_memory_is_kept_with_the_rule_off_while_an_identity_one_is_not(self):
+        records = [ident("i"), rec("e", kind="event")]
+        chosen, _ = self.pick(records, [add("e", 1.0)], rule="none")
+        self.assertEqual(refs(chosen), ["e"])
+        chosen, _ = self.pick(records, [add("e", 1.0)], rule="identity")
+        self.assertEqual(refs(chosen), ["e", "i"])
+
+    def test_an_unknown_rule_is_refused(self):
+        for value in ("", "all", "Identity", None, True):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    choose([("s", ident("a"))], [], OWNER, rule=value)
 
     def test_identity_records_about_the_owner_are_chosen(self):
         chosen, left = self.pick([ident("a"), rec("b", kind="event"), rec("c")])
@@ -123,7 +144,7 @@ class ChooseTest(unittest.TestCase):
     def test_the_rule_orders_by_date_then_store_then_ref_and_a_missing_date_sorts_first(self):
         records = [("t", ident("a", date="2026-01-01")), ("s", ident("b", date="2026-01-01")),
                    ("s", ident("a", date="2026-01-01")), ("s", ident("z", date=None)), ("s", ident("y", date="2025-12-31"))]
-        chosen, _ = choose(records, [], OWNER)
+        chosen, _ = choose(records, [], OWNER, rule="identity")
         self.assertEqual(chosen, [("s", "z"), ("s", "y"), ("s", "a"), ("s", "b"), ("t", "a")])
 
     def test_the_order_is_stable_whatever_the_input_order(self):
@@ -140,7 +161,7 @@ class ChooseTest(unittest.TestCase):
         self.assertEqual(refs(chosen), ["b", "a"])
 
     def test_a_record_without_fields_is_just_an_ordinary_record(self):
-        chosen, _ = choose([("s", {"ref": "a", "text": "x", "date": None})], [], OWNER)
+        chosen, _ = choose([("s", {"ref": "a", "text": "x", "date": None})], [], OWNER, rule="identity")
         self.assertEqual(chosen, [])
 
     def test_lengths_are_the_stored_text_lengths_in_characters(self):
@@ -303,7 +324,7 @@ class StandingServiceTest(unittest.TestCase):
         self.clock = [1_000_000.0]  # 1970-01-12
         self.state = State(":memory:", wall=lambda: self.clock[0])
         self.addCleanup(self.state.close)
-        self.standing = Standing(self.state, wall=lambda: self.clock[0])
+        self.standing = Standing(self.state, rule="identity", wall=lambda: self.clock[0])
         self.scans = []
         self.records = {"s": [ident("a", "fact a"), rec("b", "fact b"), ident("c", "fact c", date="2025-05-05")]}
 
@@ -356,7 +377,7 @@ class StandingServiceTest(unittest.TestCase):
         other = State(path, wall=lambda: self.clock[0])
         self.addCleanup(mine.close)
         self.addCleanup(other.close)
-        standing = Standing(mine, wall=lambda: self.clock[0])
+        standing = Standing(mine, rule="identity", wall=lambda: self.clock[0])
         standing.core(["s"], OWNER, self.scan)
         other.set_marks([("s", "b", "add")])
         _, chosen, _ = standing.core(["s"], OWNER, self.scan)
@@ -372,7 +393,7 @@ class StandingServiceTest(unittest.TestCase):
     def test_the_selection_is_saved_in_the_state_under_the_key(self):
         self.records["t"] = []
         self.core(["t", "s"])
-        saved = self.state.selection("s\nt")
+        saved = self.state.selection(self.standing._key(["s", "t"]))
         self.assertEqual(saved[:2], ("1970-01-12", [("s", "c"), ("s", "a")]))
 
     def test_a_raising_scan_gives_the_old_selection_stale_and_leaves_it_stored(self):
@@ -382,7 +403,7 @@ class StandingServiceTest(unittest.TestCase):
         day, chosen, stale = self.core()
         self.assertEqual((chosen, stale), (first, True))
         self.assertEqual(day, "1970-01-12")  # the day of the selection that is returned
-        self.assertEqual(self.state.selection("s")[0], "1970-01-12")  # not overwritten
+        self.assertEqual(self.state.selection(self.standing._key(["s"]))[0], "1970-01-12")  # not overwritten
 
     def test_a_raising_scan_after_a_mark_is_stale_too(self):
         _, first, _ = self.core()
@@ -394,7 +415,7 @@ class StandingServiceTest(unittest.TestCase):
     def test_a_raising_scan_with_nothing_stored_gives_an_empty_stale_answer(self):
         self.records["s"] = OSError("store down")
         self.assertEqual(self.core(), ("1970-01-12", [], True))
-        self.assertIsNone(self.state.selection("s"))
+        self.assertIsNone(self.state.selection(self.standing._key(["s"])))
 
     def test_a_scan_that_works_again_replaces_a_stale_answer(self):
         self.core()
@@ -443,11 +464,11 @@ class StandingServiceTest(unittest.TestCase):
         self.assertEqual(view["left_out"], [])
         self.assertEqual([m[:3] for m in view["marks"]], [("s", "a", "remove"), ("s", "b", "add")])  # one time: by ref
         self.assertEqual(view["characters"], len("fact b") + len("fact c"))
-        self.assertIsNone(self.state.selection("s"))
+        self.assertIsNone(self.state.selection(self.standing._key(["s"])))
 
     def test_overview_names_what_did_not_fit(self):
         self.records["s"] = [rec("a", "x" * 60), rec("b", "x" * 60)]
-        small = Standing(self.state, budget=100, wall=lambda: self.clock[0])
+        small = Standing(self.state, budget=100, rule="identity", wall=lambda: self.clock[0])
         small.mark([("s", "a", "add"), ("s", "b", "add")])
         view = small.overview(["s"], OWNER, self.scan)
         self.assertEqual((view["chosen"], view["left_out"]), ([("s", "a")], [("s", "b")]))
@@ -465,7 +486,7 @@ class StandingServiceTest(unittest.TestCase):
 
     def test_detail_saves_the_selection_so_the_next_core_call_is_the_same_without_a_scan(self):
         self.standing.detail(["s"], OWNER, self.scan)
-        saved = self.state.selection("s")
+        saved = self.state.selection(self.standing._key(["s"]))
         self.assertEqual(saved[:2], ("1970-01-12", [("s", "c"), ("s", "a")]))
         self.assertEqual(self.core(), ("1970-01-12", [("s", "c"), ("s", "a")], False))
         self.assertEqual(self.scans, ["s"])
@@ -479,7 +500,7 @@ class StandingServiceTest(unittest.TestCase):
 
     def test_detail_names_what_did_not_fit(self):
         self.records["s"] = [rec("a", "x" * 60), rec("b", "x" * 60)]
-        small = Standing(self.state, budget=100, wall=lambda: self.clock[0])
+        small = Standing(self.state, budget=100, rule="identity", wall=lambda: self.clock[0])
         small.mark([("s", "a", "add"), ("s", "b", "add")])
         view = small.detail(["s"], OWNER, self.scan)
         self.assertEqual((view["chosen"], view["left_out"], view["characters"]), ([("s", "a")], [("s", "b")], 60))
@@ -490,19 +511,49 @@ class StandingServiceTest(unittest.TestCase):
         self.records["s"] = OSError("store down")
         with self.assertRaises(OSError):
             self.standing.detail(["s"], OWNER, self.scan)
-        self.assertEqual(self.state.selection("s")[0], "1970-01-12")  # the old selection stays
+        self.assertEqual(self.state.selection(self.standing._key(["s"]))[0], "1970-01-12")  # the old selection stays
 
     def test_overview_still_does_not_write_the_cache(self):
         self.standing.overview(["s"], OWNER, self.scan)
-        self.assertIsNone(self.state.selection("s"))
+        self.assertIsNone(self.state.selection(self.standing._key(["s"])))
 
     def test_budget_and_item_max_are_used(self):
         self.records["s"] = [ident("a", "x" * 30), ident("b", "x" * 30)]
-        tight = Standing(self.state, budget=100, item_max=20, wall=lambda: self.clock[0])
+        tight = Standing(self.state, budget=100, item_max=20, rule="identity", wall=lambda: self.clock[0])
         self.assertEqual(tight.core(["s"], OWNER, self.scan)[1], [])
-        roomy = Standing(State(":memory:"), budget=100, item_max=30, wall=lambda: self.clock[0])
+        roomy = Standing(State(":memory:"), budget=100, item_max=30, rule="identity", wall=lambda: self.clock[0])
         self.addCleanup(roomy.close)
         self.assertEqual(len(roomy.core(["s"], OWNER, self.scan)[1]), 2)
+
+    def test_the_rule_is_none_by_default_and_is_kept(self):
+        self.assertEqual(Standing(self.state).rule, "none")
+        self.assertEqual(self.standing.rule, "identity")
+        with self.assertRaises(ValueError):
+            Standing(self.state, rule="all")
+
+    def test_with_the_rule_off_only_what_the_owner_added_is_in_the_core(self):
+        plain = Standing(self.state, wall=lambda: self.clock[0])
+        self.assertEqual(plain.core(["s"], OWNER, self.scan), ("1970-01-12", [], False))
+        plain.mark([("s", "b", "add")])
+        self.assertEqual(plain.core(["s"], OWNER, self.scan)[1], [("s", "b")])
+        self.assertEqual(plain.overview(["s"], OWNER, self.scan)["chosen"], [("s", "b")])
+        self.assertEqual(plain.detail(["s"], OWNER, self.scan)["chosen"], [("s", "b")])
+
+    def test_the_views_name_the_rule(self):
+        self.assertEqual(self.standing.overview(["s"], OWNER, self.scan)["rule"], "identity")
+        self.assertEqual(self.standing.detail(["s"], OWNER, self.scan)["rule"], "identity")
+        plain = Standing(self.state, wall=lambda: self.clock[0])
+        self.assertEqual(plain.overview(["s"], OWNER, self.scan)["rule"], "none")
+        self.assertEqual(plain.detail(["s"], OWNER, self.scan)["rule"], "none")
+
+    def test_a_selection_cached_under_another_rule_is_not_served_after_the_setting_changed(self):
+        self.assertEqual(self.core()[1], [("s", "c"), ("s", "a")])  # cached for the day under "identity"
+        plain = Standing(self.state, rule="none", wall=lambda: self.clock[0])  # same state file, rule switched off
+        self.assertEqual(plain.core(["s"], OWNER, self.scan), ("1970-01-12", [], False))
+        self.assertEqual(self.scans, ["s", "s"])  # computed again, not read from the cache
+        back = Standing(self.state, rule="identity", wall=lambda: self.clock[0])
+        self.assertEqual(back.core(["s"], OWNER, self.scan)[1], [("s", "c"), ("s", "a")])
+        self.assertEqual(self.scans, ["s", "s"])  # its own selection of the day is still current: kept per rule
 
     def test_close_closes_the_state(self):
         standing = Standing(State(":memory:"))

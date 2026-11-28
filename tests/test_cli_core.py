@@ -138,7 +138,7 @@ class ShowTests(CoreCase):
     def setUp(self):
         super().setUp()
         self.seed()
-        self.path = self.config()
+        self.path = self.config(extra_standing='rule = "identity"')  # picking by rule is off unless asked for
 
     def mark(self):
         self.assertEqual(run("core", "add", "--config", self.path, "private", "a1", "a2")[0], 0)
@@ -182,6 +182,21 @@ class ShowTests(CoreCase):
         self.assertEqual(code, 0)
         rows = [line for line in text.splitlines() if line.startswith("  private ")]
         self.assertEqual([r.split()[1] for r in rows], ["r1", "i1"])  # by date; r1 until it is removed
+
+    def test_show_says_which_rule_is_set(self):
+        _, text = run("core", "show", "--config", self.path)
+        self.assertIn("挑选规则：identity", text)
+        _, text = run("core", "show", "--config", self.config())
+        self.assertIn("挑选规则：none", text)
+
+    def test_with_the_rule_off_show_has_only_what_the_owner_added(self):
+        plain = self.config()  # no rule setting: "none"
+        self.assertEqual(run("core", "add", "--config", plain, "private", "a2")[0], 0)
+        code, text = run("core", "show", "--config", plain)
+        self.assertEqual(code, 0)
+        rows = [line for line in text.splitlines() if line.startswith("  private ")]
+        self.assertEqual([r.split()[1:4] for r in rows], [["a2", "2026-02-02", "added"]])
+        self.assertNotIn("IDENT-ONE", text)
 
     def test_added_ones_that_do_not_fit_are_listed_apart(self):
         path = self.config(extra_standing="budget_chars = 100")
@@ -305,6 +320,13 @@ class CheckTests(CoreCase):
         self.assertIn("可以取", section)
         self.assertIn("可以改", section)
         self.assertNotIn("ADD-", out)
+
+    def test_check_says_which_rule_is_set(self):
+        self.seed()
+        _, out = run("check", "--config", self.config())
+        self.assertIn("挑选规则：none", out[out.index("核心记忆"):])
+        _, out = run("check", "--config", self.config(extra_standing='rule = "identity"'))
+        self.assertIn("挑选规则：identity", out[out.index("核心记忆"):])
 
     def test_check_with_a_section_but_no_client_using_it(self):
         self.seed()

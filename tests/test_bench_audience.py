@@ -22,6 +22,7 @@ from feiyu_memgate.core import stages
 from feiyu_memgate.core.recall import KEEP
 from feiyu_memgate.gateway import app, fields, policies
 from feiyu_memgate.identity import TableIdentity
+from feiyu_memgate.standing import engine as standing_engine
 from feiyu_memgate.standing import select as standing_select
 from tests.test_backend_embedding import FakeEmbeddingServer
 
@@ -39,7 +40,7 @@ EXPECTED_IDS = {
     "standing-owner-level-only", "standing-needs-its-own-right", "standing-for-the-owner-in-person",
     "standing-identity-about-the-owner", "standing-copied-store-file", "standing-group-store-stays-out",
     "standing-deleted-and-forgotten", "standing-one-person-two-hosts", "standing-marks-by-the-owner",
-    "standing-redacted-text",
+    "standing-redacted-text", "standing-rule-off-by-default",
 }
 
 
@@ -175,6 +176,12 @@ def _standing_redaction():
     return mock.patch.object(app.Gateway, "_redactor", lambda self, policy: (lambda text: text))
 
 
+def _standing_rule_off():
+    """Picking by rule is always on: whatever rule the service was given, the selection is made with "identity"."""
+    original = standing_select.choose
+    return mock.patch.object(standing_engine, "choose", lambda *args, **kwargs: original(*args, **dict(kwargs, rule="identity")))
+
+
 SWITCHES = {
     "store_rule": _store_rule, "record_rule": _record_rule, "unstamped_is_owner": _unstamped_is_owner,
     "stamp_at_write": _stamp_at_write, "platform_rule": _platform_rule, "only_for": _only_for,
@@ -183,7 +190,7 @@ SWITCHES = {
     "standing_start_rule": _standing_start_rule, "standing_handler_check": _standing_handler_check,
     "standing_admit_check": _standing_admit_check, "standing_owner_only": _standing_owner_only,
     "standing_owner_stores": _standing_owner_stores, "about_the_owner": _about_the_owner,
-    "standing_redaction": _standing_redaction,
+    "standing_redaction": _standing_redaction, "standing_rule_off": _standing_rule_off,
 }
 
 
@@ -288,6 +295,7 @@ class CoreValidatorTests(unittest.TestCase):
             "a forget whose texts are not texts": lambda s: s["steps"].append(
                 {"do": "forget", "store": "private", "texts": [1]}),
             "standing settings that are not settings": lambda s: s["setup"].update(standing={"state": "x"}),
+            "a standing rule that is not a rule": lambda s: s["setup"].update(standing={"rule": "all"}),
             "a legacy put_raw with fields": lambda s: s["steps"].append(
                 {"do": "put_raw", "store": "private", "text": "t", "how": "legacy", "fields": {}}),
             "an unswitched with checks": lambda s: s.update(unswitched="没有开关", checks=["store_rule"]),
@@ -397,6 +405,8 @@ class ReverseCheckTests(unittest.TestCase):
         self.assertIn((8, "standing"), failed("standing-group-store-stays-out", "standing_owner_stores"))
         self.assertIn((7, "standing"), failed("standing-identity-about-the-owner", "about_the_owner"))
         self.assertIn((3, "standing"), failed("standing-redacted-text", "standing_redaction"))
+        self.assertIn((5, "standing"), failed("standing-rule-off-by-default", "standing_rule_off"))
+        self.assertIn((7, "standing"), failed("standing-rule-off-by-default", "standing_rule_off"))
 
     def test_the_handler_check_is_caught_by_the_in_process_probes_only(self):
         """admit() stands in front of the handlers on the server's path, so with the handler check gone the

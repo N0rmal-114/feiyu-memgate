@@ -40,6 +40,7 @@ without the suffix (`key_env = "OV_KEY"` becomes `key = <value of OV_KEY>`).
 
     [standing]                       # optional: core memory, a few memories always put in front of the chat model
     state = "standing.db"
+    # rule = "identity"              # optional: also pick the owner's "identity" memories by rule; default "none"
 
 Every setting is checked when the gateway is built: an unknown key, a wrong type or a
 value out of range is a ConfigError naming the setting, never a failure per request. A
@@ -63,6 +64,7 @@ from .gateway.app import Gateway, stderr_log, usable_token, MIN_TOKEN_CHARS
 from .model import (AUDIENCES, DEFAULT_ORIGINS, FIELDS, ORIGINS, TENANT_BINDINGS, ClientPolicy, valid_person,
                     valid_platform)
 from .standing.engine import Standing
+from .standing.select import RULES as STANDING_RULES
 from .standing.state import State as StandingState
 
 SERVER_DEFAULTS = {"host": "127.0.0.1", "port": 8080}
@@ -416,7 +418,7 @@ def _forgetting(cfg, stores, tenants, wall, audiences=None):
     return forgetting, hours
 
 
-_STANDING_KEYS = {"state", "budget_chars", "item_max_chars", "utc_offset_hours"}
+_STANDING_KEYS = {"state", "budget_chars", "item_max_chars", "utc_offset_hours", "rule"}
 
 
 def _standing(cfg, wall):
@@ -436,12 +438,15 @@ def _standing(cfg, wall):
             raise ConfigError("standing.%s must be a whole number" % key)
         values[key] = int(value)
     offset = _number("standing.utc_offset_hours", spec.get("utc_offset_hours", 0), -12, 14)
+    rule = spec.get("rule", "none")
+    if not isinstance(rule, str) or rule not in STANDING_RULES:
+        raise ConfigError('standing.rule must be "none" or "identity"')
     try:
         state = StandingState(spec["state"], wall=wall or time.time)
     except Exception as error:  # noqa: BLE001 - sqlite3.Error, OSError
         raise ConfigError("standing: cannot open the state file: %s" % type(error).__name__) from None
     return Standing(state, budget=values["budget_chars"], item_max=values["item_max_chars"], utc_offset_hours=offset,
-                    wall=wall or time.time)
+                    wall=wall or time.time, rule=rule)
 
 
 def _identity(cfg, env, clients):

@@ -67,7 +67,7 @@ DAY = 86400.0
 PROTECTIONS = ("store_rule", "record_rule", "unstamped_is_owner", "stamp_at_write", "platform_rule", "only_for",
                "code_per_store", "raw_account_gone", "explain_owner_only", "names_owner_only",
                "standing_start_rule", "standing_handler_check", "standing_admit_check", "standing_owner_only",
-               "standing_owner_stores", "about_the_owner", "standing_redaction")
+               "standing_owner_stores", "about_the_owner", "standing_redaction", "standing_rule_off")
 
 IDENTITY_KEY = "scenario-identity-key-" + "k" * 32
 CJK = re.compile("[一-鿿]")
@@ -174,9 +174,11 @@ def _validate_setup(setup):
     if unknown:
         problems.append("setup: unknown key %s" % ", ".join(sorted(unknown)))
     if "standing" in setup and not (isinstance(setup["standing"], dict) and not set(setup["standing"]) - {
-            "budget_chars", "item_max_chars", "utc_offset_hours"}):
+            "budget_chars", "item_max_chars", "utc_offset_hours", "rule"}):
         problems.append("setup.standing must be an object with only budget_chars, item_max_chars, "
-                        "utc_offset_hours (the runner sets the state file)")
+                        "utc_offset_hours, rule (the runner sets the state file)")
+    elif "standing" in setup and setup["standing"].get("rule", "none") not in ("none", "identity"):
+        problems.append('setup.standing.rule must be "none" or "identity"')
     for section, allowed in (("stores", {"audience", "file"}), ("tenants", {"audience", "ids", "create"})):
         table = setup.get(section, {})
         if not isinstance(table, dict):

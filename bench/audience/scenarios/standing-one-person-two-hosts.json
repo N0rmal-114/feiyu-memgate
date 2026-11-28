@@ -6,7 +6,7 @@
     "people": {"owner": {"owner": true, "accounts": ["dsh:local", "aiocqhttp:10001"]},
                "bob": {"accounts": ["aiocqhttp:10002"]}},
     "stores": {"private": {"audience": "owner"}},
-    "standing": {},
+    "standing": {"rule": "identity"},
     "clients": {
       "dsh_bot": {"recall": ["private"], "write": "private", "platforms": ["dsh"], "only_for": ["owner"], "standing": true},
       "chat_bot": {"recall": ["private"], "write": "private", "platforms": ["aiocqhttp"], "standing": true}

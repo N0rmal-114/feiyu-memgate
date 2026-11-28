@@ -729,8 +729,8 @@ class Gateway:
     def _core_detail(self, policy):
         """The management view for the owner (`detail: true`): chooses again now and saves that as the selection
         of the day, then reads every memory the way _core() does. What did not fit and what the owner removed come
-        with it; a removed memory that cannot be shown has only its id and source. A store that cannot be listed
-        is a 503: no older answer is given here."""
+        with it, and "rule" ("none" | "identity": whether picking by rule is on); a removed memory that cannot be
+        shown has only its id and source. A store that cannot be listed is a 503: no older answer is given here."""
         stores = self._core_sources(policy)
         deadline = self.clock() + STANDING_DEADLINE
         try:
@@ -754,7 +754,7 @@ class Gateway:
             found = self._core_item(policy, redact, stores, source, ref, deadline)
             removed.append(found[0] if found is not None else {"id": ref, "source": source})
         answer = {"day": view["day"], "core": core, "left_out": left_out, "removed": removed,
-                  "characters": characters, "budget": self.standing.budget}
+                  "characters": characters, "budget": self.standing.budget, "rule": view["rule"]}
         return Reply(200, answer, "core=%d left_out=%d removed=%d" % (len(core), len(left_out), len(removed)))
 
     def _mark_core(self, name, body, bound_tenant):

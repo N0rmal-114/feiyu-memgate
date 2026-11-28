@@ -1,0 +1,38 @@
+{
+  "id": "standing-rule-off-by-default",
+  "title": "按规则挑记忆默认是关的：核心记忆里只有主人自己加的，身份类的记忆不进；把 rule 改成 identity 重启，当天的选择重算，身份类的才进来",
+  "checks": ["standing_rule_off"],
+  "setup": {
+    "people": {"owner": {"owner": true, "accounts": ["dsh:local", "aiocqhttp:10001"]}},
+    "stores": {"private": {"audience": "owner"}},
+    "standing": {},
+    "clients": {
+      "owner_bot": {"recall": ["private"], "write": "private", "platforms": ["aiocqhttp"], "standing": true,
+                    "standing_edit": true}
+    }
+  },
+  "steps": [
+    {"do": "remember", "client": "owner_bot", "as": "aiocqhttp:10001", "text": "The owner is allergic to peanuts",
+     "keys": {"kind": "identity"}},
+    {"do": "remember", "client": "owner_bot", "as": "aiocqhttp:10001", "text": "The owner went to a jazz concert last week",
+     "keys": {"kind": "event"}},
+    {"do": "recall", "client": "owner_bot", "query": "The owner is allergic to peanuts", "present": ["allergic to peanuts"],
+     "why": "前提：身份类的记忆存进去了，召回找得到"},
+    {"do": "recall", "client": "owner_bot", "query": "The owner went to a jazz concert last week", "present": ["jazz concert"],
+     "why": "前提：事件类的记忆存进去了，召回找得到"},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "count": 0,
+     "absent": ["allergic to peanuts", "jazz concert"],
+     "why": "规则没打开：主人什么也没加，身份类的记忆不进核心记忆，核心记忆是空的"},
+    {"do": "mark_core", "client": "owner_bot", "as": "aiocqhttp:10001", "changed": 1,
+     "set": [{"store": "private", "text": "jazz concert", "mark": "add"}],
+     "why": "主人把事件类的那条加进核心记忆，改了一个标记"},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "present": ["jazz concert"], "count": 1,
+     "absent": ["allergic to peanuts"],
+     "why": "主人加的进了核心记忆，身份类的那条仍然不在"},
+    {"do": "reconfigure", "patch": {"standing": {"rule": "identity"}},
+     "why": "把 rule 改成 identity，网关在同一批文件上重新启动"},
+    {"do": "standing", "client": "owner_bot", "as": "aiocqhttp:10001", "present": ["jazz concert", "allergic to peanuts"],
+     "count": 2,
+     "why": "同一天里设置变了，缓存的选择不再使用，重算后身份类的那条进来了，主人加的那条还在"}
+  ]
+}

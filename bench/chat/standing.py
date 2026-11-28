@@ -109,7 +109,7 @@ def world_core(memories, mode):
     records = [(CORE_STORE, {"ref": mid, "text": memory["text"], "date": memory.get("date"),
                              "fields": {"kind": memory["kind"]} if memory.get("kind") else {}})
                for mid, memory in memories.items()]
-    chosen, _ = choose(records, [], CORE_OWNER)
+    chosen, _ = choose(records, [], CORE_OWNER, rule="identity")  # the rule is off by default: ask for it
     ids = [ref for _, ref in chosen]
     return ids, sum(len(memories[mid]["text"]) for mid in ids)
 

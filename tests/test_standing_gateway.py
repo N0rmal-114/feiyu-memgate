@@ -162,6 +162,7 @@ class Case(unittest.TestCase):
 
     def service(self, **kw):
         state = State(":memory:", wall=self.wall)
+        kw.setdefault("rule", "identity")  # picking by rule is off unless asked for; most tests here are about it
         service = Standing(state, wall=self.wall, **kw)
         self.addCleanup(service.close)
         return service
@@ -558,7 +559,7 @@ class RecordTests(Case):
         fields, asked = shared.call_args.args
         self.assertEqual((fields.get("kind"), asked), ("identity", "owner"))
         # and when it says yes the record is there
-        gw.standing.state.save_selection("private", "1999-01-01", [], 0)  # force a new selection next time
+        gw.standing.state.save_selection(gw.standing._key(["private"]), "1999-01-01", [], 0)  # force a new selection next time
         with mock.patch("feiyu_memgate.core.stages.record_visible", return_value=True):
             self.assertEqual(self.ids(self.core(gw)), ["i1"])
 
@@ -859,7 +860,21 @@ class DetailTests(Case):
             "core": [dict(ITEM_A, how="added")],
             "left_out": [ITEM_B],
             "removed": [{"id": "i1", "source": "private", "text": RECORDS["i1"][0], "date": "2025-05-05"}],
-            "characters": 30, "budget": 40}))
+            "characters": 30, "budget": 40, "rule": "identity"}))
+
+    def test_the_answer_names_the_rule_that_is_set(self):
+        for rule in ("identity", "none"):
+            with self.subTest(rule=rule):
+                gw = self.gateway(standing=self.service(rule=rule))
+                self.assertEqual(self.detail(gw).body["rule"], rule)
+
+    def test_with_the_rule_off_an_identity_memory_is_not_in_the_core_but_an_added_one_is(self):
+        gw = self.gateway(standing=self.service(rule="none"))
+        self.assertEqual(self.ids(self.core(gw)), [])
+        self.assertEqual(self.detail(gw).body["core"], [])
+        self.mark(gw, [{"source": "private", "id": "e1", "mark": "add"}])
+        self.assertEqual(self.ids(self.core(gw)), ["e1"])
+        self.assertEqual(self.detail(gw).body["core"], [dict(ITEM_E1, how="added")])
 
     def test_a_memory_the_rule_picked_is_how_rule_and_an_added_one_how_added(self):
         gw = self.gateway()
@@ -881,7 +896,7 @@ class DetailTests(Case):
     def test_nothing_marked_gives_empty_lists(self):
         gw = self.gateway({"private": self.sqlite(records={"e1": RECORDS["e1"]})})
         self.assertEqual(self.detail(gw).body, {"day": DAY, "core": [], "left_out": [], "removed": [],
-                                                "characters": 0, "budget": 800})
+                                                "characters": 0, "budget": 800, "rule": "identity"})
 
     def test_an_item_without_a_date_has_no_date_key(self):
         store = Fake(rows({"i1": ("IDENT no date", None, {"kind": "identity"})}))
@@ -951,7 +966,7 @@ class DetailTests(Case):
         gw = self.gateway({"private": store}, clients={"owner": owner_policy(standing_edit=False)})
         self.detail(gw)
         self.assertEqual(store.reads, 0)
-        self.assertIsNone(gw.standing.state.selection("private"))
+        self.assertIsNone(gw.standing.state.selection(gw.standing._key(["private"])))
 
     def test_a_speaker_who_is_not_the_owner_is_403_not_an_empty_answer(self):
         store = Fake(rows())
@@ -961,7 +976,7 @@ class DetailTests(Case):
                 reply = self.detail(gw, speaker)
                 self.assertEqual((reply.status, reply.body), (403, {"error": "forbidden", "code": "forbidden"}))
         self.assertEqual(store.reads, 0)
-        self.assertIsNone(gw.standing.state.selection("private"))
+        self.assertIsNone(gw.standing.state.selection(gw.standing._key(["private"])))
 
     def test_the_owners_other_account_may_ask(self):
         gw = self.gateway()
@@ -1075,7 +1090,7 @@ class HttpTests(Case, Http):
         status, body = self.post("/v1/standing", {"speaker": OWNER, "detail": True})
         self.assertEqual((status, body), (200, {"day": DAY, "core": [dict(ITEM_I1, how="rule")], "left_out": [],
                                                 "removed": [], "characters": len(RECORDS["i1"][0]),
-                                                "budget": 800}))
+                                                "budget": 800, "rule": "identity"}))
         self.assertEqual(self.post("/v1/standing", {"speaker": OWNER, "detail": "yes"})[1]["code"], "bad_detail")
         self.assertEqual(self.post("/v1/standing", {"speaker": BOB, "detail": True})[0], 403)
         self.assertEqual(self.post("/v1/standing", {"detail": True})[0], 403)
@@ -1261,7 +1276,8 @@ class ClientTests(Case, Http):
         for client in self.each():
             answer = client.standing(OWNER, detail=True)
             self.assertEqual(answer, {"day": DAY, "core": [dict(ITEM_I1, how="rule")], "left_out": [], "removed": [],
-                                      "characters": len(RECORDS["i1"][0]), "budget": 800})
+                                      "characters": len(RECORDS["i1"][0]), "budget": 800,
+                                      "rule": "identity"})
             self.assertEqual(client.standing(OWNER, detail=False), {"day": DAY, "core": [ITEM_I1]})
             self.assertEqual(client.standing(BOB, detail=True), {})  # 403 for anyone but the owner
 
@@ -1285,6 +1301,14 @@ class ClientTests(Case, Http):
             self.assertEqual(self.http.standing(OWNER, detail=True),
                              {"day": DAY, "core": [ITEM_I1], "left_out": [ITEM_E1], "removed": [{"id": "i2"}],
                               "characters": 5, "budget": 800})
+            self.assertEqual(self.http.standing(OWNER, detail=True)["day"], DAY)
+        for rule in ("none", "identity"):
+            with mock.patch.object(self.http, "_post", return_value=(dict(answer, rule=rule), "ok")):
+                self.assertEqual(self.http.standing(OWNER, detail=True)["rule"], rule)
+                self.assertNotIn("rule", self.http.standing(OWNER))
+        for rule in ("all", None, 1, True):
+            with mock.patch.object(self.http, "_post", return_value=(dict(answer, rule=rule), "ok")):
+                self.assertNotIn("rule", self.http.standing(OWNER, detail=True))
         for bad in ({"characters": "5", "budget": True, "left_out": "x", "removed": None},):
             with mock.patch.object(self.http, "_post", return_value=(dict(answer, **bad), "ok")):
                 self.assertEqual(self.http.standing(OWNER, detail=True), {"day": DAY, "core": [ITEM_I1]})

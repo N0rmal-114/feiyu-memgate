@@ -34,7 +34,7 @@ python -B -m unittest tests.test_bench_audience          # 测试：每个场景
 ```
 
 - `id` 是文件名（不带 `.json`）；`title` 是中文标题；`checks` 是这个场景要证明的保护（取自下面的名单）。一个场景讲的事没有哪项保护可以关掉来验证时，写 `"checks": []` 和 `unswitched`（一句中文，说明为什么关不掉），只有这种场景可以不声明保护（现在只有 `standing-deleted-and-forgotten`）。
-- `setup` 是装置：`standing` 是 `[standing]`（核心记忆，不写就没有这一节；可写 `budget_chars`、`item_max_chars`、`utc_offset_hours`，状态文件由 `run.py` 放在临时文件夹里，它的时钟是固定的，一次运行里始终是同一天）；`people` 是身份表（不写就没有 `[identity]`）；`stores` 每个存储一个 SQLite 文件，可以写 `audience`，也可以写 `file`（用另一个存储的文件，两个名字一个文件）；`tenants` 是目录型的租户来源（每个群一个文件，`ids` 是建好就有的群，`create` 默认 `false`）；`clients` 是客户端的策略键（`recall`、`write`、`tenants`、`audience`、`platforms`、`only_for`、`fields`、`explain`、`standing`、`standing_edit` 等，照配置文件写；令牌由 `run.py` 设，请求频率和每日写入上限也由它放宽）。
+- `setup` 是装置：`standing` 是 `[standing]`（核心记忆，不写就没有这一节；可写 `budget_chars`、`item_max_chars`、`utc_offset_hours`、`rule`（`"none"` 默认，或 `"identity"`：按规则挑身份类记忆，要靠规则的场景必须明写 `{"rule": "identity"}`），状态文件由 `run.py` 放在临时文件夹里，它的时钟是固定的，一次运行里始终是同一天）；`people` 是身份表（不写就没有 `[identity]`）；`stores` 每个存储一个 SQLite 文件，可以写 `audience`，也可以写 `file`（用另一个存储的文件，两个名字一个文件）；`tenants` 是目录型的租户来源（每个群一个文件，`ids` 是建好就有的群，`create` 默认 `false`）；`clients` 是客户端的策略键（`recall`、`write`、`tenants`、`audience`、`platforms`、`only_for`、`fields`、`explain`、`standing`、`standing_edit` 等，照配置文件写；令牌由 `run.py` 设，请求频率和每日写入上限也由它放宽）。
 - `steps` 按顺序执行。会下结论的步骤叫检查，必须有中文的 `why`，没通过时打印它。
 
 ### 步骤
@@ -115,6 +115,7 @@ python -B -m unittest tests.test_bench_audience          # 测试：每个场景
 | `standing-one-person-two-hosts` | DSH 和 QQ 上各一个 `standing` 客户端，主人在两边取到同一份；别人在 QQ 上取不到；DSH 的客户端不收 QQ 的账号 | `standing_owner_only` |
 | `standing-marks-by-the-owner` | 主人去掉的留在外面、加上的进来、取消标记后规则重新决定；别人（有名字的、没登记的）改不了标记；不存在的记忆 404 | `standing_owner_only` |
 | `standing-redacted-text` | 存储里带口令的核心记忆，取到时口令被遮住，其余文字不变 | `standing_redaction` |
+| `standing-rule-off-by-default` | 不写 `rule` 时核心记忆里没有身份类的记忆，只有主人自己加的；把 `rule` 改成 `identity` 重启，同一天的选择重算，身份类的才进来 | `standing_rule_off` |
 
 另有一个场景写成了普通测试，在 `tests/test_bench_audience.py` 里（类 `LinkedTests`）：`linked` 步骤接上来的记忆也要过受众检查。它需要测试用的假 embeddings 服务（`tests.test_backend_embedding.FakeEmbeddingServer`），放进场景文件会让 `run.py` 依赖测试包，所以没有放进来。公开存储里一条主人级的记忆只能作为邻居被接上：主人级的客户端拿到它，公开客户端拿不到。
 
@@ -141,8 +142,9 @@ python -B -m unittest tests.test_bench_audience          # 测试：每个场景
 | `standing_owner_stores` | 只有受众是主人级的共享存储参与核心记忆（`policies.standing_reason`） |
 | `about_the_owner` | 规则只选说的是主人的记忆（`standing.select.about_owner`） |
 | `standing_redaction` | 核心记忆的文字经过这个客户端的脱敏 |
+| `standing_rule_off` | 按规则挑身份类记忆默认关着（`[standing]` 的 `rule`，默认 `"none"`），打开了才挑 |
 
-光是“场景都通过”说明不了场景有用：一套什么都查不出来的场景也全部通过。所以 `tests/test_bench_audience.py` 里有反向检查：对每一项保护，用 `unittest.mock.patch` 在实现它的最小一段代码上把它关掉，要求每一个在 `checks` 里写了它的场景都失败，并且有一个有名字的检查报告失败。有三处关不到“恰好那一行”：`unstamped_is_owner`（判断写在 `record_audience` 的 `admit` 里，测试给没有受众的候选先补上 `public` 再交给原来的代码）、`only_for`（规则在网关里写了两处，测试让每个客户端策略都不带 `only_for`）、`platform_rule`（召回一侧的检查写在 `Gateway._asker` 里，没有单独的函数，测试关掉写入一侧的 `check_platform`，召回一侧的检查仍在，所以 `foreign-platform-account` 里关掉后失败的是写入的检查）。核心记忆的七项这样关：`standing_start_rule` 让 `check_standing` 什么也不查；`standing_handler_check` 让两个处理函数在一份 `standing`、`standing_edit` 都是真的策略上跑（`admit` 读的仍是真的策略，所以只有跳过 `admit` 的 `via: "process"` 检查会失败，走服务器路径的检查仍被 `admit` 拦着）；`standing_admit_check` 把 `admit` 对这两个接口的 403 改成放行（同理，这时处理函数自己的检查还在，所以抓住它的是 `via: "admit"` 的检查）；`standing_owner_only` 让 `_core_owner` 对谁都说是主人；`standing_owner_stores` 让 `standing_reason` 对每个存储都说可以参与；`about_the_owner` 让 `about_owner` 永远为真；`standing_redaction` 让网关的脱敏器什么也不改（同一个脱敏器召回也用，但声明它的场景不召回）。
+光是“场景都通过”说明不了场景有用：一套什么都查不出来的场景也全部通过。所以 `tests/test_bench_audience.py` 里有反向检查：对每一项保护，用 `unittest.mock.patch` 在实现它的最小一段代码上把它关掉，要求每一个在 `checks` 里写了它的场景都失败，并且有一个有名字的检查报告失败。有三处关不到“恰好那一行”：`unstamped_is_owner`（判断写在 `record_audience` 的 `admit` 里，测试给没有受众的候选先补上 `public` 再交给原来的代码）、`only_for`（规则在网关里写了两处，测试让每个客户端策略都不带 `only_for`）、`platform_rule`（召回一侧的检查写在 `Gateway._asker` 里，没有单独的函数，测试关掉写入一侧的 `check_platform`，召回一侧的检查仍在，所以 `foreign-platform-account` 里关掉后失败的是写入的检查）。核心记忆的八项这样关：`standing_start_rule` 让 `check_standing` 什么也不查；`standing_handler_check` 让两个处理函数在一份 `standing`、`standing_edit` 都是真的策略上跑（`admit` 读的仍是真的策略，所以只有跳过 `admit` 的 `via: "process"` 检查会失败，走服务器路径的检查仍被 `admit` 拦着）；`standing_admit_check` 把 `admit` 对这两个接口的 403 改成放行（同理，这时处理函数自己的检查还在，所以抓住它的是 `via: "admit"` 的检查）；`standing_owner_only` 让 `_core_owner` 对谁都说是主人；`standing_owner_stores` 让 `standing_reason` 对每个存储都说可以参与；`about_the_owner` 让 `about_owner` 永远为真；`standing_redaction` 让网关的脱敏器什么也不改（同一个脱敏器召回也用，但声明它的场景不召回）；`standing_rule_off` 让选择永远带着 `rule="identity"` 去做，不管服务设的是什么。
 
 核心记忆的回答每次从存储现读，状态文件只有地址（见 [../../docs/security.md](../../docs/security.md)），所以“被删掉的记忆还从缓存的副本里给出来”在现有设计下做不出来，这一环没有对应的保护名，`standing-deleted-and-forgotten` 只核对结果。
 

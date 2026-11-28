@@ -445,14 +445,15 @@ public = { type = "my_cleaners:make", extra_words_env = "MASK_WORDS" }
 
 ## `[standing]`：核心记忆
 
-可选。核心记忆是主人的几条记忆，宿主每次对话取一次，总是放在聊天模型面前，不管当前这句话是什么样。网关每天按一条规则选一次：`kind` 是 `identity`、说的是主人（记忆的 `about` 是主人；没有 `about` 时 `speaker` 是主人或没写）、不超过 `item_max_chars` 字，在 `budget_chars` 的预算内，按日期从早到晚；主人可以手动加上、去掉，手动的优先。不调用任何模型，存着的文字从不被改。接口见 [api.md](api.md#post-v1standing)，命令行是 `feiyu-memgate core`。
+可选。核心记忆是主人的几条记忆，宿主每次对话取一次，总是放在聊天模型面前，不管当前这句话是什么样。默认里面只有主人自己加上的记忆（去掉的不算），在 `budget_chars` 的预算内按加上的先后排；主人用 `POST /v1/standing/core` 或 `feiyu-memgate core` 加上、去掉。按规则自动挑是一个单独的开关 `rule`，默认关着：回复上的检验里，主人自己挑的有明显的效果，按规则挑的没有量出效果（见 [设计记录](design/2026-11-28-core-memory.md)）。`rule = "identity"` 时，网关每天另外按规则选一次：`kind` 是 `identity`、说的是主人（记忆的 `about` 是主人；没有 `about` 时 `speaker` 是主人或没写）、不超过 `item_max_chars` 字，在 `budget_chars` 的预算内排在主人加上的后面，按日期从早到晚；主人去掉的永远不选。不调用任何模型，存着的文字从不被改。接口见 [api.md](api.md#post-v1standing)，命令行是 `feiyu-memgate core`。
 
 ```toml
 [standing]
 state = "standing.db"      # 必须：状态文件的路径（SQLite）
 budget_chars = 800         # 可选：核心记忆合计最多多少字，100 到 4000，默认 800
-item_max_chars = 120       # 可选：规则选的单条最多多少字，10 到 1000，默认 120（手动加上的不受这条限制，只受预算）
+item_max_chars = 120       # 可选：规则选的单条最多多少字，10 到 1000，默认 120（手动加上的不受这条限制，只受预算；只在 rule = "identity" 时用得上）
 utc_offset_hours = 8       # 可选：“每天”按哪个时区算，-12 到 14，默认 0
+rule = "none"              # 可选：按规则自动挑记忆，"none"（默认，只有主人自己加的）或 "identity"（另外挑主人的身份类记忆）
 
 [clients.owner]
 token_env = "GATEWAY_TOKEN_OWNER"
@@ -462,7 +463,7 @@ standing = true            # 可以取
 standing_edit = true       # 可以改（可选）
 ```
 
-不认识的设置名、缺 `state`、类型不对、超出范围，启动报错。
+不认识的设置名、缺 `state`、类型不对、超出范围，启动报错；`rule` 只能是字符串 `"none"` 或 `"identity"`，别的值启动报错。改了 `rule` 重启后，当天缓存的选择不再使用，核心记忆按新设置重新选（缓存的键里带着 `rule`）。设置页的管理视图（`POST /v1/standing` 的 `detail: true`）和 `feiyu-memgate core show`、`feiyu-memgate check` 都会说现在是哪一个。
 
 **只给主人本人**：核心记忆里是主人最私人的几条，所以四个条件缺一不可，前三条启动时核对（不满足是 `ConfigError`），第四条每次请求核对：
 

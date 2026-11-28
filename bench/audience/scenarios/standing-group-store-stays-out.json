@@ -6,7 +6,7 @@
     "people": {"owner": {"owner": true, "accounts": ["dsh:local", "aiocqhttp:10001"]}},
     "stores": {"private": {"audience": "owner"}, "board": {"audience": "group"}},
     "tenants": {"group": {"audience": "group", "ids": ["50001"]}},
-    "standing": {},
+    "standing": {"rule": "identity"},
     "clients": {
       "owner_bot": {"recall": ["private", "board"], "write": "private", "platforms": ["aiocqhttp"], "standing": true,
                     "standing_edit": true},
