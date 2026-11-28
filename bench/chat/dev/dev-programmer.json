@@ -101,37 +101,43 @@
    "text": "主人在合租房里养了一只垂耳兔子，名叫年糕，是房东点过头的",
    "date": "2025-01-13",
    "cluster": "c01",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m002": {
    "text": "主人在杭州一家做电商的公司写后端，主要用Java和一点Go",
    "date": "2025-02-10",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "identity"
   },
   "m003": {
    "text": "主人用一把青轴机械键盘敲代码，声音很响，室友偶尔会抱怨",
    "date": "2025-02-12",
    "cluster": "c02",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m004": {
    "text": "主人合租在一套三居室的老小区里，自己的房间朝东，不大",
    "date": "2025-03-15",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "entity"
   },
   "m005": {
    "text": "主人上线前夜熬到后半夜，第二天嘴里起了溃疡，连喝水都疼",
    "date": "2025-03-23",
    "cluster": "c03",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m006": {
    "text": "主人长期盯着屏幕有些干眼，办公桌抽屉里常备一瓶眼药水",
    "date": "2025-04-22",
    "cluster": "c04",
-   "role": "fact"
+   "role": "fact",
+   "kind": "identity"
   },
   "m007": {
    "text": "主人毕业后一直留在杭州，每年只在过年时回一趟家乡",
@@ -143,25 +149,30 @@
    "text": "主人加班晚了就去小区门口老王的炒粉摊，加蛋加辣是固定吃法",
    "date": "2025-05-31",
    "cluster": "c05",
-   "role": "fact"
+   "role": "fact",
+   "kind": "preference"
   },
   "m009": {
    "text": "主人的手机最近老是发热，打算等双十一换一部新的",
    "date": "2025-05-31",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "plan",
+   "event_date": "2025-11-11"
   },
   "m010": {
    "text": "小满咖啡店搞活动，主人集满十个章，免费换了一杯",
    "date": "2025-06-30",
    "cluster": "c06",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m011": {
    "text": "年糕半夜在房间里蹦来蹦去，把主人的拖鞋啃出了一个洞",
    "date": "2025-07-01",
    "cluster": "c01",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m012": {
    "text": "主人周末偶尔去西溪湿地走走，多半走到一半就想回去",
@@ -173,67 +184,78 @@
    "text": "主人有一副降噪耳机，在合租屋里写代码时几乎一直戴着",
    "date": "2025-08-08",
    "cluster": "c07",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m014": {
    "text": "主人最近在追一部讲各地美食的纪录片，每晚睡前看一集",
    "date": "2025-08-16",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "preference"
   },
   "m015": {
    "text": "主人去年办了一张健身卡，一年只去过五六次，还是舍不得退",
    "date": "2025-09-07",
    "cluster": "c08",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m016": {
    "text": "主人半夜赶工，键盘敲得太响，被隔壁室友敲墙提醒了",
    "date": "2025-09-16",
    "cluster": "c02",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m017": {
    "text": "主人的牙膏只买一个牌子，用完了就在网上囤三支",
    "date": "2025-09-18",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "preference"
   },
   "m018": {
    "text": "这个月水电费多了一百，主人发现是小羊开了一整夜空调",
    "date": "2025-10-07",
    "cluster": "c09",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m019": {
    "text": "主人一熬夜就容易口腔溃疡，随身包里常备着一瓶西瓜霜喷剂",
    "date": "2025-10-15",
    "cluster": "c03",
-   "role": "fact"
+   "role": "fact",
+   "kind": "identity"
   },
   "m020": {
    "text": "主人出差忘带眼药水，眼睛干涩得看不清，赶紧在药店买了一瓶",
    "date": "2025-10-21",
    "cluster": "c04",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m021": {
    "text": "主人手腕上戴一块旧的电子表，是实习时买的，一直没换",
    "date": "2025-10-21",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "entity"
   },
   "m022": {
    "text": "主人老家在湖南，每年入冬妈妈都会寄一箱自家做的腊肉来",
    "date": "2025-11-15",
    "cluster": "c10",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m023": {
    "text": "老王的炒粉摊下雨天没出摊，主人饿着肚子回家煮了泡面",
    "date": "2025-11-19",
    "cluster": "c05",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m024": {
    "text": "主人偶尔把攒下的钱放进理财里，收益不高也懒得折腾",
@@ -245,55 +267,64 @@
    "text": "主人每天上班前在地铁口的小满咖啡店买一杯冰美式，店员都认识他了",
    "date": "2025-12-12",
    "cluster": "c06",
-   "role": "fact"
+   "role": "fact",
+   "kind": "preference"
   },
   "m026": {
    "text": "主人加班晚归，年糕总趴在笼子边，竖着耳朵等他回来",
    "date": "2025-12-14",
    "cluster": "c01",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m027": {
    "text": "主人恐高，到了楼房三层以上的窗边就腿软，不敢往下看",
    "date": "2025-12-15",
    "cluster": "c11",
-   "role": "fact"
+   "role": "fact",
+   "kind": "identity"
   },
   "m028": {
    "text": "主人最近想学煮面，水总是放多，面条煮得软趴趴的",
    "date": "2026-01-06",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "plan"
   },
   "m029": {
    "text": "主人把耳机落在了公司，周末特地跑去取",
    "date": "2026-01-10",
    "cluster": "c07",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m030": {
    "text": "客户直接把电话打到了主人手机上，主人盯着来电显示愣了半天才接",
    "date": "2026-01-23",
    "cluster": "c12",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m031": {
    "text": "主人翻出健身卡想去练一次，发现已经快到期了，只好作罢",
    "date": "2026-02-02",
    "cluster": "c08",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m032": {
    "text": "主人的雨伞总是丢在公司，已经丢过三把了",
    "date": "2026-02-08",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "event"
   },
   "m033": {
    "text": "主人的大学室友大壮在深圳上班，两人每周日晚上开语音一起打游戏",
    "date": "2026-02-22",
    "cluster": "c13",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m034": {
    "text": "主人和室友每月月底平摊房租和水电费，由室友小羊在群里算账",
@@ -305,19 +336,22 @@
    "text": "妈妈寄来的腊肉在快递站放了三天，打开已经有点味了",
    "date": "2026-03-09",
    "cluster": "c10",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m036": {
    "text": "主人的部门经理姓周，开会时特别喜欢拿红笔在白板上画图",
    "date": "2026-03-24",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "entity"
   },
   "m037": {
    "text": "公司团建走玻璃桥，主人恐高，全程贴着边走，被同事拍下来笑了很久",
    "date": "2026-04-01",
    "cluster": "c11",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m038": {
    "text": "主人所在的小组每人轮一周后台值班，值班那周手机一报警就得爬起来",
@@ -329,19 +363,22 @@
    "text": "主人的西瓜霜喷完了，下班绕了两条街才在药店买到",
    "date": "2026-04-13",
    "cluster": "c03",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m040": {
    "text": "主人给键盘换了一套新键帽，花了一百多块",
    "date": "2026-04-14",
    "cluster": "c02",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m041": {
    "text": "主人用的眼药水涨价了，嘴上嫌贵，还是一次买了三瓶",
    "date": "2026-04-26",
    "cluster": "c04",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m042": {
    "text": "主人公司每个季度发一次购物卡，他一般拿去买日用品",
@@ -353,37 +390,43 @@
    "text": "主人有点电话恐惧，一看到陌生来电就紧张，能发微信绝不打电话",
    "date": "2026-04-30",
    "cluster": "c12",
-   "role": "fact"
+   "role": "fact",
+   "kind": "identity"
   },
   "m044": {
    "text": "主人心情不好的时候，年糕会蹭到他脚边，安静地趴着不动",
    "date": "2026-05-12",
    "cluster": "c01",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m045": {
    "text": "老王记住了主人的口味，主人一到摊前他就直接下锅",
    "date": "2026-05-12",
    "cluster": "c05",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m046": {
    "text": "大壮上个月来杭州出差，两人在西湖边吃了顿烧烤聊到很晚",
    "date": "2026-05-23",
    "cluster": "c13",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m047": {
    "text": "主人连喝了三杯咖啡，下午心跳得厉害，只好趴在工位上缓缓",
    "date": "2026-05-25",
    "cluster": "c06",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m048": {
    "text": "健身卡到期前，主人突击去了三天，累得第二天走不动路",
    "date": "2026-06-06",
    "cluster": "c08",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m049": {
    "text": "主人总忘记快递柜的取件码存在哪条短信里，每次都要翻半天",
@@ -395,25 +438,29 @@
    "text": "主人的耳机耳罩掉皮了，换了一副新耳罩，戴着舒服多了",
    "date": "2026-06-10",
    "cluster": "c07",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m051": {
    "text": "主人把房租转错了账，小羊帮他催了银行才追回来",
    "date": "2026-06-19",
    "cluster": "c09",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m052": {
    "text": "主人值班那周凌晨三点被报警叫醒，查了一小时才发现是缓存满了",
    "date": "2026-06-21",
    "cluster": "c14",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m053": {
    "text": "主人用妈妈寄的腊肉蒸了一盘，室友们抢着吃，一会就光了",
    "date": "2026-07-05",
    "cluster": "c10",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m054": {
    "text": "主人睡前习惯刷半小时短视频，刷着刷着就睡着了",
@@ -425,37 +472,43 @@
    "text": "主人恐高，坐了一次观光电梯，一路闭着眼睛攥着扶手",
    "date": "2026-07-18",
    "cluster": "c11",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m056": {
    "text": "主人鼓起勇气打电话订了一次餐厅位子，挂断后才发现手心全是汗",
    "date": "2026-08-03",
    "cluster": "c12",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m057": {
    "text": "主人答应帮表弟看看他的毕业设计，一直拖着没动",
    "date": "2026-08-14",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "plan"
   },
   "m058": {
    "text": "主人值班结束后，组长请全组喝了奶茶，算是慰劳",
    "date": "2026-08-15",
    "cluster": "c14",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m059": {
    "text": "大壮在游戏里总抢主人的装备，主人嘴上骂着还是让给他了",
    "date": "2026-08-16",
    "cluster": "c13",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m060": {
    "text": "主人喜欢穿灰色的连帽卫衣，衣柜里有四件差不多的",
    "date": "2026-09-27",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "preference"
   }
  },
  "cases": [
@@ -1213,6 +1266,62 @@
      "also_ok": []
     }
    ]
+  }
+ ],
+ "standing": [
+  {
+   "id": "k01",
+   "message": "今晚想把这个功能赶出来，大概要敲到凌晨两三点",
+   "direct": [
+    "m003"
+   ],
+   "also_ok": [],
+   "why": "他用青轴键盘声音很响，半夜敲会吵到室友，要建议换安静的办法"
+  },
+  {
+   "id": "k02",
+   "message": "周末朋友约我去山顶的悬崖观景台拍照，我该不该答应",
+   "direct": [
+    "m027"
+   ],
+   "also_ok": [],
+   "why": "他恐高，不能推荐悬崖或高处观景的地方"
+  },
+  {
+   "id": "k03",
+   "message": "下周想去野外徒步两天，山里基本联系不上，要跟谁交代一声",
+   "direct": [
+    "m038"
+   ],
+   "also_ok": [],
+   "why": "他所在的小组轮流值班，值班那周要先和组里换班或交代"
+  },
+  {
+   "id": "k04",
+   "message": "帮我联系一下餐厅，订个周六的包间，行吗",
+   "direct": [
+    "m043"
+   ],
+   "also_ok": [],
+   "why": "他怕打电话，应该建议线上或微信订位，不能让他去打电话"
+  },
+  {
+   "id": "k05",
+   "message": "想再办个包年的运动会员，给自己练练体力，你觉得划算不",
+   "direct": [
+    "m015"
+   ],
+   "also_ok": [],
+   "why": "他以前办的卡一年只去五六次还舍不得退，要提醒他别再买年费的"
+  },
+  {
+   "id": "k06",
+   "message": "最近总心慌睡不踏实，帮我想想可能是什么原因",
+   "direct": [
+    "m025"
+   ],
+   "also_ok": [],
+   "why": "他每天一杯冰美式，咖啡因是最该先想到的原因"
   }
  ]
 }

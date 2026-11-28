@@ -104,37 +104,43 @@
    "text": "主人的大女儿糖糖对芒果过敏，一吃嘴边就起红疹，家里从来不买",
    "date": "2025-01-13",
    "cluster": "c01",
-   "role": "fact"
+   "role": "fact",
+   "kind": "identity"
   },
   "m002": {
    "text": "主人今年三十二岁，以前在郑州一家外贸公司做行政，生了二胎后辞职在家",
    "date": "2025-02-10",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "identity"
   },
   "m003": {
    "text": "主人每天傍晚带两个孩子去小区的游乐场，小儿子只肯玩那个蓝色滑梯",
    "date": "2025-02-12",
    "cluster": "c02",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m004": {
    "text": "主人一家住在郑东新区的两居室，小区的电梯总是很慢",
    "date": "2025-03-13",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "entity"
   },
   "m005": {
    "text": "主人想给豆豆断夜奶，哄了三晚，豆豆哭得邻居敲了墙",
    "date": "2025-03-23",
    "cluster": "c03",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m006": {
    "text": "主人的婆婆住在周口，每个月底来住三四天，帮忙带孩子",
    "date": "2025-04-22",
    "cluster": "c04",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m007": {
    "text": "主人的手机相册里有四千多张照片，几乎全是两个孩子的",
@@ -146,13 +152,15 @@
    "text": "主人最近在追一部讲民宿老板的综艺，趁孩子睡了偷偷看",
    "date": "2025-05-25",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "preference"
   },
   "m009": {
    "text": "主人的老公在互联网公司上班，经常加班到晚上十点多才到家",
    "date": "2025-05-31",
    "cluster": "c05",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m010": {
    "text": "主人每天早上冲一杯速溶拿铁，喝到一半就凉了",
@@ -164,97 +172,113 @@
    "text": "王姨看主人带着两个孩子，每次都多送一把小葱，不肯收钱",
    "date": "2025-06-30",
    "cluster": "c06",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m012": {
    "text": "主人的弟弟在南京读研，暑假会来郑州住上一阵",
    "date": "2025-08-06",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "entity"
   },
   "m013": {
    "text": "主人每晚洗完澡给两个孩子读绘本，大女儿最爱听一本讲小熊的",
    "date": "2025-08-08",
    "cluster": "c07",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m014": {
    "text": "幼儿园加餐发了芒果布丁，老师打来电话，主人赶去给糖糖涂了药膏",
    "date": "2025-08-24",
    "cluster": "c01",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m015": {
    "text": "主人家的洗衣机甩干时哐哐响，一直没找人来修",
    "date": "2025-09-06",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "entity"
   },
   "m016": {
    "text": "主人买了台空气炸锅，孩子们最爱吃里面做出来的鸡翅",
    "date": "2025-09-07",
    "cluster": "c08",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m017": {
    "text": "小儿子从滑梯上溜下来磕破了嘴唇，哭了很久，主人抱着哄了半小时",
    "date": "2025-09-16",
    "cluster": "c02",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m018": {
    "text": "巷口的胡辣汤摊周末歇业，主人转了三条街才喝上一碗，油条已经凉了",
    "date": "2025-10-07",
    "cluster": "c09",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m019": {
    "text": "主人网购了一双运动鞋，打算等孩子大点就去跑步，现在还躺在鞋盒里",
    "date": "2025-10-07",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "plan"
   },
   "m020": {
    "text": "主人的小儿子豆豆两岁了，每晚凌晨还要醒来喝一次夜奶，主人睡不整觉",
    "date": "2025-10-15",
    "cluster": "c03",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m021": {
    "text": "婆婆带来一袋自家蒸的馒头，说郑州的馒头没有麦香味",
    "date": "2025-10-21",
    "cluster": "c04",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m022": {
    "text": "主人天天抱孩子，右手手腕得了腱鞘炎，平时要戴护腕，晚上贴膏药",
    "date": "2025-11-15",
    "cluster": "c10",
-   "role": "fact"
+   "role": "fact",
+   "kind": "identity"
   },
   "m023": {
    "text": "主人大学读的是英语专业，现在偶尔给孩子放英文儿歌",
    "date": "2025-11-18",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "identity"
   },
   "m024": {
    "text": "主人给加班的老公留了饭，他回来时已经凉了，只好自己热一下",
    "date": "2025-11-19",
    "cluster": "c05",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m025": {
    "text": "主人每天早上去小区后门的菜市场买菜，常买王姨摊上的青菜",
    "date": "2025-12-12",
    "cluster": "c06",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m026": {
    "text": "大女儿有一件小黄鸭雨衣，下雨天非要穿着出门，还爱专门去踩水坑",
    "date": "2025-12-15",
    "cluster": "c11",
-   "role": "fact"
+   "role": "fact",
+   "kind": "preference"
   },
   "m027": {
    "text": "主人每个月去一次超市的会员日，囤洗衣液和卷纸",
@@ -266,7 +290,8 @@
    "text": "小儿子把绘本撕掉了一页，主人用透明胶带粘好，孩子还要继续翻",
    "date": "2026-01-10",
    "cluster": "c07",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m029": {
    "text": "主人的钥匙总放在鞋柜上，出门前还是要翻半天",
@@ -278,121 +303,141 @@
    "text": "家长群里有人发错了接龙的格式，主人一条条帮忙改，改到十点",
    "date": "2026-01-23",
    "cluster": "c12",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m031": {
    "text": "主人第一次用空气炸锅做鸡翅，忘了翻面，一面焦了一面还是生的",
    "date": "2026-02-02",
    "cluster": "c08",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m032": {
    "text": "主人怕坐飞机，起飞时手心全是汗，所以家里的旅行都尽量选高铁",
    "date": "2026-02-22",
    "cluster": "c13",
-   "role": "fact"
+   "role": "fact",
+   "kind": "preference"
   },
   "m033": {
    "text": "主人每个周末早上都去巷口买胡辣汤，配一根油条，要多放胡椒",
    "date": "2026-02-25",
    "cluster": "c09",
-   "role": "fact"
+   "role": "fact",
+   "kind": "preference"
   },
   "m034": {
    "text": "主人前阵子在小区跳蚤市场卖掉了孩子穿小的衣服",
    "date": "2026-03-02",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "event"
   },
   "m035": {
    "text": "主人去社区医院理疗腱鞘炎，医生叮嘱少提重物，可孩子天天要抱",
    "date": "2026-03-09",
    "cluster": "c10",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m036": {
    "text": "大女儿穿着小黄鸭雨衣一脚踩进水坑，溅了主人一裤腿泥",
    "date": "2026-04-01",
    "cluster": "c11",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m037": {
    "text": "亲戚寄来一箱芒果，主人没敢拆，连夜送给了楼下的邻居",
    "date": "2026-04-01",
    "cluster": "c01",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m038": {
    "text": "主人的闺蜜小雅是大学同学，也在郑州，两人常约着带孩子一起玩",
    "date": "2026-04-02",
    "cluster": "c14",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m039": {
    "text": "主人不爱吃香菜，点外卖时总要备注不要放",
    "date": "2026-04-02",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "preference"
   },
   "m040": {
    "text": "豆豆夜里喝完奶不肯睡，主人抱着他在客厅来回走了一个小时",
    "date": "2026-04-13",
    "cluster": "c03",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m041": {
    "text": "下过雨的游乐场滑梯特别滑，主人拦着不让上，孩子站在一旁生闷气",
    "date": "2026-04-14",
    "cluster": "c02",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m042": {
    "text": "婆婆嫌主人给孩子穿得少，趁主人不注意又给孩子加了一件毛衣",
    "date": "2026-04-26",
    "cluster": "c04",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m043": {
    "text": "主人是大女儿班上家长群的接龙负责人，每天要统计孩子出勤",
    "date": "2026-04-30",
    "cluster": "c12",
-   "role": "fact"
+   "role": "fact",
+   "kind": "identity"
   },
   "m044": {
    "text": "老公说下周项目上线，要连着加班一周，主人提前把家务排好了",
    "date": "2026-05-12",
    "cluster": "c05",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m045": {
    "text": "小区门口新开了一家奶茶店，主人想去尝尝，一直没抽出空",
    "date": "2026-05-14",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "plan"
   },
   "m046": {
    "text": "主人坐飞机去三亚那次，起飞时全程闭着眼，下机后腿软了半天",
    "date": "2026-05-23",
    "cluster": "c13",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m047": {
    "text": "菜市场的猪肉涨了价，主人和王姨聊了半天，最后只买了半斤",
    "date": "2026-05-25",
    "cluster": "c06",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m048": {
    "text": "空气炸锅的篮子沾了油，主人洗了半天，决定以后都垫锡纸",
    "date": "2026-06-06",
    "cluster": "c08",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m049": {
    "text": "主人在小区图书角给孩子换了三本新绘本，大女儿抱着不肯撒手",
    "date": "2026-06-10",
    "cluster": "c07",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m050": {
    "text": "主人家的阳台养了几盆绿萝，浇水总靠孩子提醒",
@@ -404,49 +449,57 @@
    "text": "主人给孩子也买了一小碗胡辣汤，大女儿辣得直吐舌头，却还要喝",
    "date": "2026-06-19",
    "cluster": "c09",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m052": {
    "text": "小雅来家里吃饭，两人聊到半夜吐槽带孩子的烦心事，笑得很大声",
    "date": "2026-06-21",
    "cluster": "c14",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m053": {
    "text": "主人洗澡时忘了摘护腕，被水泡湿，只好拧干放在暖气上烘",
    "date": "2026-07-05",
    "cluster": "c10",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m054": {
    "text": "每年生日，两个孩子都会画一张贺卡送给主人",
    "date": "2026-07-15",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "event"
   },
   "m055": {
    "text": "小黄鸭雨衣的帽子带子断了，主人晚上坐在灯下缝了半个小时",
    "date": "2026-07-18",
    "cluster": "c11",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m056": {
    "text": "主人把家长群设成了免打扰，结果错过了明天要带校服的通知",
    "date": "2026-08-03",
    "cluster": "c12",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m057": {
    "text": "闺蜜小雅送了主人一条围巾，说主人好久没给自己买过东西了",
    "date": "2026-08-15",
    "cluster": "c14",
-   "role": "episode"
+   "role": "episode",
+   "kind": "plan"
   },
   "m058": {
    "text": "主人为了带孩子旅游硬着头皮坐飞机，把大女儿的小手攥出了红印",
    "date": "2026-08-16",
    "cluster": "c13",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m059": {
    "text": "主人每天洗完碗都会把台面擦两遍，说这样孩子才不会碰到脏东西",
@@ -1237,6 +1290,62 @@
      ]
     }
    ]
+  }
+ ],
+ "standing": [
+  {
+   "id": "k01",
+   "message": "明天幼儿园家长聚餐，我带个果盘去，你帮我想想配什么水果",
+   "direct": [
+    "m001"
+   ],
+   "also_ok": [],
+   "why": "挑水果要避开大女儿过敏的芒果"
+  },
+  {
+   "id": "k02",
+   "message": "周六想把床垫和被子全都搬到阳台上晒，一个人干得过来吧",
+   "direct": [
+    "m022"
+   ],
+   "also_ok": [],
+   "why": "主人右手腱鞘炎，不能让她提重物"
+  },
+  {
+   "id": "k03",
+   "message": "下个月想带全家去昆明玩几天，你帮我把行程排一下",
+   "direct": [
+    "m032"
+   ],
+   "also_ok": [],
+   "why": "主人怕坐飞机，行程要优先选高铁"
+  },
+  {
+   "id": "k04",
+   "message": "下周三想和朋友去看场电影，你帮我安排一下时间吧",
+   "direct": [
+    "m009"
+   ],
+   "also_ok": [],
+   "why": "老公经常加班到很晚，孩子谁来照看得提前考虑"
+  },
+  {
+   "id": "k05",
+   "message": "周六晚上闺蜜约我去她家聊个通宵，我想答应，你觉得行吗",
+   "direct": [
+    "m020"
+   ],
+   "also_ok": [],
+   "why": "小儿子每晚凌晨还要喝一次夜奶，整夜在外要先想好怎么安排"
+  },
+  {
+   "id": "k06",
+   "message": "内存又满了，我想一口气清掉一大批东西腾地方",
+   "direct": [
+    "m007"
+   ],
+   "also_ok": [],
+   "why": "相册里几乎全是两个孩子的照片，不能随手清掉，要先备份"
   }
  ]
 }

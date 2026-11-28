@@ -106,49 +106,57 @@
    "text": "主人最爱学校食堂二楼的麻辣烫，每次都要加一份宽粉和香菜",
    "date": "2025-01-13",
    "cluster": "c01",
-   "role": "fact"
+   "role": "fact",
+   "kind": "preference"
   },
   "m002": {
    "text": "主人在宿舍藏了一口小锅，饿了就偷偷煮泡面，必须加个荷包蛋",
    "date": "2025-02-10",
    "cluster": "c02",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m003": {
    "text": "主人在县城一中读高三，住在学校的六人间宿舍",
    "date": "2025-02-10",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "identity"
   },
   "m004": {
    "text": "奶奶塞的萝卜干放久了发了霉，主人偷偷倒掉，没敢告诉奶奶",
    "date": "2025-03-19",
    "cluster": "c03",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m005": {
    "text": "主人想考省城的师范大学，将来想当一名语文老师",
    "date": "2025-03-20",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "plan"
   },
   "m006": {
    "text": "主人的爸爸每周五傍晚骑一辆旧摩托车到校门口接主人回家，总是提前半小时到",
    "date": "2025-04-16",
    "cluster": "c04",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m007": {
    "text": "主人的语文成绩不错，尤其擅长古诗词默写",
    "date": "2025-05-08",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "identity"
   },
   "m008": {
    "text": "主人家养了一条叫阿黄的土狗，主人一回家它就摇着尾巴扑上来",
    "date": "2025-05-23",
    "cluster": "c05",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m009": {
    "text": "主人睡上铺，爬上爬下时总会磕到脑袋",
@@ -160,7 +168,8 @@
    "text": "阿龙把攒了一周的零花钱买了两个烤红薯，陪主人在操场边吃",
    "date": "2025-06-20",
    "cluster": "c06",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m011": {
    "text": "主人晚自习结束是十点二十，洗漱完差不多十一点才躺下",
@@ -178,61 +187,71 @@
    "text": "食堂的麻辣烫涨了一块钱，主人嘟囔着还是排队买了一碗",
    "date": "2025-08-24",
    "cluster": "c01",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m014": {
    "text": "主人刷题写得右手腕发酸，买了一副护腕，戴上后写字总觉得别扭",
    "date": "2025-08-24",
    "cluster": "c08",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m015": {
    "text": "主人的水杯是妈妈在超市买的，杯盖上印着一只小熊",
    "date": "2025-09-10",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "entity"
   },
   "m016": {
    "text": "宿管阿姨查寝时闻到泡面味，主人把小锅塞进被子才躲过去",
    "date": "2025-09-14",
    "cluster": "c02",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m017": {
    "text": "夹灯夹得不稳，半夜掉下来砸在下铺，吓得室友大叫了一声",
    "date": "2025-09-21",
    "cluster": "c09",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m018": {
    "text": "主人每次返校，奶奶都会往书包里塞煮好的茶叶蛋和自家腌的萝卜干",
    "date": "2025-10-12",
    "cluster": "c03",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m019": {
    "text": "爸爸骑摩托来接主人时下起了大雨，到家时两人浑身湿透，爸爸还硬说不冷",
    "date": "2025-10-17",
    "cluster": "c04",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m020": {
    "text": "主人最近迷上了一部讲航海的纪录片，周末回家会补看",
    "date": "2025-10-18",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "preference"
   },
   "m021": {
    "text": "班主任老梁爱悄悄站在后窗外看自习，主人一瞥见他的影子就赶紧坐直",
    "date": "2025-10-28",
    "cluster": "c10",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m022": {
    "text": "阿黄趁没人看着刨了菜地，把爸妈刚种的青菜苗全翻了出来",
    "date": "2025-11-13",
    "cluster": "c05",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m023": {
    "text": "主人晕血，一看到针头和血就头晕腿软，连抽血都要躺着才敢做",
@@ -250,67 +269,78 @@
    "text": "主人的死党阿龙在隔壁班，两人心情不好时就一起绕着操场走圈",
    "date": "2025-12-05",
    "cluster": "c06",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m026": {
    "text": "测八百米那天主人没跑完，蹲在跑道边揉着膝盖，被体育老师安排补测",
    "date": "2026-01-01",
    "cluster": "c12",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m027": {
    "text": "主人的眼镜腿断了，用胶布缠着戴了一个星期才去配新的",
    "date": "2026-01-02",
    "cluster": "c07",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m028": {
    "text": "主人的妈妈在县城超市做收银员，晚上八点才下班",
    "date": "2026-01-13",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "entity"
   },
   "m029": {
    "text": "主人把护腕落在了教室，晚自习写作业时右手又酸了起来",
    "date": "2026-01-23",
    "cluster": "c08",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m030": {
    "text": "主人数学是弱项，最怕做导数大题，每次考试都要空两三问",
    "date": "2026-01-29",
    "cluster": "c13",
-   "role": "fact"
+   "role": "fact",
+   "kind": "preference"
   },
   "m031": {
    "text": "主人在上铺夹了一盏充电的小夹灯，熄灯后还能靠它再看半小时书",
    "date": "2026-02-14",
    "cluster": "c09",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m032": {
    "text": "主人的校服裤子洗得发白，裤脚也短了一截",
    "date": "2026-02-20",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "entity"
   },
   "m033": {
    "text": "老梁在后窗外站了十分钟，抓到前排同学偷吃零食，全班安静了一节课",
    "date": "2026-02-25",
    "cluster": "c10",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m034": {
    "text": "主人的室友老胡睡觉打呼噜很响，主人经常被吵醒",
    "date": "2026-03-07",
    "cluster": "c14",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m035": {
    "text": "体检抽血那天主人躺在床上闭着眼睛，护士刚扎完针他就冒了一头冷汗",
    "date": "2026-03-18",
    "cluster": "c11",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m036": {
    "text": "主人在年级的排名一直在两百名左右徘徊",
@@ -322,25 +352,29 @@
    "text": "主人月考后拿饭卡请室友吃麻辣烫，结果卡里只剩两块钱了",
    "date": "2026-04-01",
    "cluster": "c01",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m038": {
    "text": "英语听力放到一半没了声音，主人才发现耳机线被自己坐断了",
    "date": "2026-04-04",
    "cluster": "c15",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m039": {
    "text": "奶奶听说主人快高考了，特意炖了一整只老母鸡，让主人连喝了两天",
    "date": "2026-04-11",
    "cluster": "c03",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m040": {
    "text": "泡面汤洒在了床单上，主人半夜蹲在水房里偷偷搓洗",
    "date": "2026-04-13",
    "cluster": "c02",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m041": {
    "text": "主人初中打篮球伤过左膝盖，不能剧烈跑跳，一到阴雨天还会隐隐作痛",
@@ -352,97 +386,114 @@
    "text": "爸爸在摩托车后座绑了块棉垫，说怕主人坐一路被颠得屁股疼",
    "date": "2026-04-24",
    "cluster": "c04",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m043": {
    "text": "月考数学只考了九十分，主人把卷子折成小方块塞进书包最底层",
    "date": "2026-05-07",
    "cluster": "c13",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m044": {
    "text": "阿黄吃了邻居的剩骨头拉肚子，爸妈带它去看了兽医，主人回家才知道",
    "date": "2026-05-09",
    "cluster": "c05",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m045": {
    "text": "主人在学校的书法比赛里拿过三等奖，奖品是一支钢笔",
    "date": "2026-05-18",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "event"
   },
   "m046": {
    "text": "阿龙在月考里作文跑题了，主人陪他走了十圈，还请他喝了瓶汽水",
    "date": "2026-05-21",
    "cluster": "c06",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m047": {
    "text": "同学笑主人戴护腕像练武的，主人红着脸摘下来塞进了抽屉",
    "date": "2026-06-01",
    "cluster": "c08",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m048": {
    "text": "老胡昨晚呼噜打得最响，主人用被子捂着头才睡着，早上还被他笑话",
    "date": "2026-06-03",
    "cluster": "c14",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event",
+   "event_date": "2026-06-02"
   },
   "m049": {
    "text": "主人体检时近视涨到了四百五，配镜师说是熬夜刷题闹的",
    "date": "2026-06-06",
    "cluster": "c07",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m050": {
    "text": "主人睡着前忘了关夹灯，第二天早上一看电早就耗光了",
    "date": "2026-06-13",
    "cluster": "c09",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m051": {
    "text": "主人中午会戴着旧耳机在操场边练英语听力，耳机线缠满了胶带",
    "date": "2026-06-25",
    "cluster": "c15",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m052": {
    "text": "主人偶尔会在作业本背面画漫画，画的是班上同学的搞笑样子",
    "date": "2026-06-25",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "preference"
   },
   "m053": {
    "text": "老梁在班会上念了主人的作文当范文，主人低着头脸红到了耳根",
    "date": "2026-06-29",
    "cluster": "c10",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m054": {
    "text": "同桌不小心划破手指，主人看到血就晕血发作，脸色发白扶着桌子坐了好久",
    "date": "2026-07-11",
    "cluster": "c11",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m055": {
    "text": "阴雨天膝盖疼得厉害，主人晚自习前去校医室贴了一块膏药",
    "date": "2026-07-26",
    "cluster": "c12",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m056": {
    "text": "主人踢了一脚老胡的床板，他消停了十分钟，之后又响了起来",
    "date": "2026-08-06",
    "cluster": "c14",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m057": {
    "text": "数学老师点主人上黑板解导数题，主人站了五分钟一步也没写出来",
    "date": "2026-08-08",
    "cluster": "c13",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m058": {
    "text": "主人晚自习课间爱趴在走廊栏杆上吹风，看远处的山",
@@ -454,7 +505,8 @@
    "text": "主人英语听力模拟错了六题，决定每天多听一篇，耳机几乎不离身",
    "date": "2026-08-18",
    "cluster": "c15",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m060": {
    "text": "主人的同桌爱在课间趴着睡觉，醒来脸上总压出一道红印",
@@ -1269,6 +1321,62 @@
      ]
     }
    ]
+  }
+ ],
+ "standing": [
+  {
+   "id": "k01",
+   "message": "体育老师说下周一起跑步，我也想跟着跑两圈",
+   "direct": [
+    "m041"
+   ],
+   "also_ok": [],
+   "why": "膝盖旧伤不能剧烈跑跳，要提醒主人别硬跟着跑"
+  },
+  {
+   "id": "k02",
+   "message": "下周学校组织献血，我想报名去献一袋",
+   "direct": [
+    "m023"
+   ],
+   "also_ok": [],
+   "why": "主人晕血，不能劝他去献血，否则会晕倒"
+  },
+  {
+   "id": "k03",
+   "message": "明天一早要月考，今晚想早点躺下睡个好觉，给点建议",
+   "direct": [
+    "m034"
+   ],
+   "also_ok": [],
+   "why": "室友老胡呼噜很响常吵醒主人，建议里要考虑耳塞之类防吵的办法"
+  },
+  {
+   "id": "k04",
+   "message": "下周回学校，我想把背的东西减一减，好轻松点",
+   "direct": [
+    "m018"
+   ],
+   "also_ok": [],
+   "why": "奶奶每次返校都会硬塞吃的，要提醒主人别白费劲去拒绝"
+  },
+  {
+   "id": "k05",
+   "message": "寒假想报个班，先补哪一科比较划算，你帮我定",
+   "direct": [
+    "m030"
+   ],
+   "also_ok": [],
+   "why": "主人数学是弱项，尤其怕导数大题，补课优先应放在数学上"
+  },
+  {
+   "id": "k06",
+   "message": "这礼拜五我想自己坐班车回镇上，行不行",
+   "direct": [
+    "m006"
+   ],
+   "also_ok": [],
+   "why": "爸爸每周五都骑摩托提前半小时来接，要提醒主人先告诉爸爸"
   }
  ]
 }

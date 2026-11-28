@@ -109,361 +109,421 @@
    "text": "主人的小组作业搭档Priya是印度来的，做事爱拖，总要等到截止前一天才交自己那部分",
    "date": "2025-01-13",
    "cluster": "c01",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m002": {
    "text": "室友志豪是马来西亚来的金融系男生，爱半夜打游戏，键盘敲得很响",
    "date": "2025-02-10",
    "cluster": "c02",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m003": {
    "text": "主人在墨尔本一所大学读教育技术的硕士，今年是第二年",
    "date": "2025-02-10",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "identity"
   },
   "m004": {
    "text": "团子趁主人开着门钻进衣柜睡着了，主人找了半天才发现",
    "date": "2025-03-19",
    "cluster": "c03",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m005": {
    "text": "主人二十五岁，出国前在国内一家公司做过两年运营",
    "date": "2025-03-20",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "identity"
   },
   "m006": {
    "text": "主人每天坐86路电车去学校，要在车厢里站四十分钟",
    "date": "2025-04-16",
    "cluster": "c04",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m007": {
    "text": "主人和两位室友合租一栋老房子的三居室，房租每周分摊",
    "date": "2025-05-08",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "identity"
   },
   "m008": {
    "text": "主人每周六在唐人街一家火锅店兼职，负责端菜和收盘子",
    "date": "2025-05-23",
    "cluster": "c05",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m009": {
    "text": "主人的鼠标滚轮失灵了，一直在用触控板凑合",
    "date": "2025-06-15",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "entity"
   },
   "m010": {
    "text": "Wilson看完主人的论文初稿，在第二章画满了红圈",
    "date": "2025-06-20",
    "cluster": "c06",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m011": {
    "text": "主人上个月弄丢了一把家门钥匙，向房东补配了一把",
    "date": "2025-07-23",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "event"
   },
   "m012": {
    "text": "主人的姐姐在悉尼做护士，主人每次有好消息，她都会转来一个红包当奖励",
    "date": "2025-07-27",
    "cluster": "c07",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m013": {
    "text": "Priya在截止前一晚才发来自己写的部分，主人熬到半夜帮她改格式",
    "date": "2025-08-24",
    "cluster": "c01",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m014": {
    "text": "主人是武汉人，想家的时候最想吃一碗加了芝麻酱的热干面",
    "date": "2025-08-24",
    "cluster": "c08",
-   "role": "fact"
+   "role": "fact",
+   "kind": "preference"
   },
   "m015": {
    "text": "主人的银行卡是在国内开的，转账总要等两天才到账",
    "date": "2025-09-10",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "entity"
   },
   "m016": {
    "text": "志豪半夜开着外放打游戏，主人在隔壁房间用枕头捂着耳朵也睡不着",
    "date": "2025-09-14",
    "cluster": "c02",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m017": {
    "text": "主人排了二十分钟队，轮到时云朵铺的茉莉奶茶刚好卖完了",
    "date": "2025-09-21",
    "cluster": "c09",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m018": {
    "text": "室友Chloe养了一只橘猫，名叫团子，总爱溜进主人的房间睡觉",
    "date": "2025-10-12",
    "cluster": "c03",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m019": {
    "text": "主人在电车上看书看入了迷，坐过了站，多走了十分钟的路",
    "date": "2025-10-17",
    "cluster": "c04",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m020": {
    "text": "主人在新生活动上领了一个帆布袋，现在天天背着它",
    "date": "2025-10-18",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "entity"
   },
   "m021": {
    "text": "主人是个旱鸭子，不会游泳，去海边只敢在浅水里踩水",
    "date": "2025-10-28",
    "cluster": "c10",
-   "role": "fact"
+   "role": "fact",
+   "kind": "identity"
   },
   "m022": {
    "text": "火锅店老板发工资时，多给了主人五十块当小费",
    "date": "2025-11-13",
    "cluster": "c05",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m023": {
    "text": "主人特别怕蜘蛛，一进堆杂物的车库就浑身发毛",
    "date": "2025-11-25",
    "cluster": "c11",
-   "role": "fact"
+   "role": "fact",
+   "kind": "preference"
   },
   "m024": {
    "text": "主人在社团展上报了摄影小组，一直没去参加活动",
    "date": "2025-11-25",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "event"
   },
   "m025": {
    "text": "主人的导师Wilson每周四下午和他碰面，讨论论文进度",
    "date": "2025-12-05",
    "cluster": "c06",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m026": {
    "text": "主人在公园被花粉呛到，眼睛肿得像核桃，回家吃了药",
    "date": "2026-01-01",
    "cluster": "c12",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m027": {
    "text": "姐姐听说主人拿了奖学金，转来的红包大得主人不敢收",
    "date": "2026-01-02",
    "cluster": "c07",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m028": {
    "text": "主人下载了背单词的软件，已经连续打卡三十天",
    "date": "2026-01-13",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "event"
   },
   "m029": {
    "text": "主人在亚洲超市里翻了半天，只找到一包味道不对的热干面",
    "date": "2026-01-23",
    "cluster": "c08",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m030": {
    "text": "主人的房间没有暖气，冬天靠一只暖水袋和一台小电暖器过夜",
    "date": "2026-01-29",
    "cluster": "c13",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m031": {
    "text": "主人每周都要去大学街的云朵铺买一杯三分糖的茉莉奶茶",
    "date": "2026-02-14",
    "cluster": "c09",
-   "role": "fact"
+   "role": "fact",
+   "kind": "preference"
   },
   "m032": {
    "text": "主人最近迷上了一档讲历史的播客，做家务时会听",
    "date": "2026-02-20",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "preference"
   },
   "m033": {
    "text": "同学拉主人去学游泳，主人在浅水区扶着池边泡了一小时",
    "date": "2026-02-25",
    "cluster": "c10",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m034": {
    "text": "主人每个周日早上去两站外的露天早市买菜，蔬菜比超市便宜一半",
    "date": "2026-03-07",
    "cluster": "c14",
-   "role": "fact"
+   "role": "fact",
+   "kind": "entity"
   },
   "m035": {
    "text": "主人在浴室墙角看到一只蜘蛛，吓得不敢洗澡，等了一个多小时",
    "date": "2026-03-18",
    "cluster": "c11",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m036": {
    "text": "主人去参加过一次英语角，认识了两位本地朋友",
    "date": "2026-03-30",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "event"
   },
   "m037": {
    "text": "Priya把小组作业的封面做成了粉红色，主人看了半天才勉强接受",
    "date": "2026-04-01",
    "cluster": "c01",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m038": {
    "text": "小周打球时拍子脱手飞了出去，砸中了旁边场地的栏杆",
    "date": "2026-04-04",
    "cluster": "c15",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m039": {
    "text": "主人写论文到半夜，团子跳上键盘趴着不肯走",
    "date": "2026-04-11",
    "cluster": "c03",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m040": {
    "text": "志豪煮了一大锅叻沙分给主人，主人吃得满头大汗还要再添一碗",
    "date": "2026-04-13",
    "cluster": "c02",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m041": {
    "text": "主人对花粉过敏，一到春天眼睛发痒，常年带着抗过敏药",
    "date": "2026-04-15",
    "cluster": "c12",
-   "role": "fact"
+   "role": "fact",
+   "kind": "identity"
   },
   "m042": {
    "text": "电车上突然有人查票，主人的交通卡里正好没钱，被罚了一笔款",
    "date": "2026-04-24",
    "cluster": "c04",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m043": {
    "text": "暖水袋的塞子没拧紧，漏湿了半张床，主人半夜起来换床单",
    "date": "2026-05-07",
    "cluster": "c13",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m044": {
    "text": "主人在火锅店兼职时端错了桌，客人笑着说没关系",
    "date": "2026-05-09",
    "cluster": "c05",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m045": {
    "text": "主人睡前爱刷十分钟朋友圈，经常刷得忘了时间",
    "date": "2026-05-18",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "preference"
   },
   "m046": {
    "text": "导师临时要开会，把碰面推迟了，主人白跑了一趟学院楼",
    "date": "2026-05-21",
    "cluster": "c06",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m047": {
    "text": "同学从国内带来两包热干面，主人当晚就煮了一包",
    "date": "2026-06-01",
    "cluster": "c08",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m048": {
    "text": "早市的摊主多送了主人一把香菜，说他是熟客",
    "date": "2026-06-03",
    "cluster": "c14",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m049": {
    "text": "姐姐休假来墨尔本，请主人和两位室友吃了一顿烤肉",
    "date": "2026-06-06",
    "cluster": "c07",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m050": {
    "text": "主人把云朵铺的集点卡盖满了章，换了一杯免费的奶茶",
    "date": "2026-06-13",
    "cluster": "c09",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m051": {
    "text": "主人每周三晚上和同学小周在学校体育馆打羽毛球",
    "date": "2026-06-25",
    "cluster": "c15",
-   "role": "fact"
+   "role": "fact",
+   "kind": "preference"
   },
   "m052": {
    "text": "主人左手腕戴着一条红绳，是出国前外婆给的",
    "date": "2026-06-25",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "entity"
   },
   "m053": {
    "text": "室友们在海里游泳，主人只敢在沙滩上帮大家看包",
    "date": "2026-06-29",
    "cluster": "c10",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m054": {
    "text": "主人在后院的椅子上看到蜘蛛网，吓得扔掉了手里的书",
    "date": "2026-07-11",
    "cluster": "c11",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m055": {
    "text": "主人在书包里备了过敏药，上课时偷偷吃了一片，没被老师发现",
    "date": "2026-07-26",
    "cluster": "c12",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m056": {
    "text": "主人在早市拎了太多菜，塑料袋勒得手指发红，一路歇了三次",
    "date": "2026-08-06",
    "cluster": "c14",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m057": {
    "text": "电暖器让整栋房子跳了闸，主人摸黑去找电箱，撞到了膝盖",
    "date": "2026-08-08",
    "cluster": "c13",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m058": {
    "text": "主人的英语口语有点紧张，开口前总要在心里打一遍草稿",
    "date": "2026-08-13",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "identity"
   },
   "m059": {
    "text": "主人打了两小时羽毛球，第二天手臂酸得连筷子都拿不稳",
    "date": "2026-08-18",
    "cluster": "c15",
-   "role": "episode"
+   "role": "episode",
+   "kind": "event"
   },
   "m060": {
    "text": "主人对澳洲的物价很敏感，买东西前总要换算成人民币",
    "date": "2026-09-20",
    "cluster": null,
-   "role": "filler"
+   "role": "filler",
+   "kind": "identity"
   }
  },
  "cases": [
@@ -1230,6 +1290,62 @@
      "also_ok": []
     }
    ]
+  }
+ ],
+ "standing": [
+  {
+   "id": "k01",
+   "message": "周末同学约去湖边玩水上项目，我报不报名？",
+   "direct": [
+    "m021"
+   ],
+   "also_ok": [],
+   "why": "主人不会游泳，水上项目不能替他报名"
+  },
+  {
+   "id": "k02",
+   "message": "这周赶论文压力大，今晚想早点躺下睡个踏实觉，帮我想个招。",
+   "direct": [
+    "m002"
+   ],
+   "also_ok": [],
+   "why": "主人的室友夜里打游戏，睡前要先想到耳塞或请对方小声"
+  },
+  {
+   "id": "k03",
+   "message": "今天得给人家打一笔钱，你帮我算算今晚前能不能到。",
+   "direct": [
+    "m015"
+   ],
+   "also_ok": [],
+   "why": "主人的银行卡转账要等两天才到账，不能按当天到账说"
+  },
+  {
+   "id": "k04",
+   "message": "房东让我周末把储藏间里的旧东西清一清，帮我排个步骤。",
+   "direct": [
+    "m023"
+   ],
+   "also_ok": [],
+   "why": "主人特别怕蜘蛛，清杂物的房间要先想到这点，不能让他独自硬上"
+  },
+  {
+   "id": "k05",
+   "message": "下周五交报告，我先把我那段写完，剩下的等对方给我。",
+   "direct": [
+    "m001"
+   ],
+   "also_ok": [],
+   "why": "搭档总是截止前一天才交，不能指望她早交"
+  },
+  {
+   "id": "k06",
+   "message": "这个礼拜六晚上同学约去吃串，你帮我看看去不去。",
+   "direct": [
+    "m008"
+   ],
+   "also_ok": [],
+   "why": "主人每周六在火锅店兼职，周六晚上走不开"
   }
  ]
 }
