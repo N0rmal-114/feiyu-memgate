@@ -223,6 +223,12 @@ class ClientPolicy:
                 none. Needs an identity table (see identity.py).
     only_for    names of people in the identity table: when set, every request this client makes is on behalf
                 of one of them (every user message, every recall names a speaker who is one of them).
+    standing    True when this client may fetch the core memories (POST /v1/standing): a few of the owner's
+                memories a host always puts in front of the chat model. Off by default. Only for an
+                owner-level client of a gateway that has a [standing] section and an identity table, and
+                that lists platforms; a request whose speaker is not the owner gets no core memories.
+    standing_edit  True when this client may also add and remove core memories by hand
+                (POST /v1/standing/core). Off by default; needs standing.
     """
     name: str
     recall: tuple | None = None
@@ -240,6 +246,8 @@ class ClientPolicy:
     explain: bool = False
     origins: tuple = DEFAULT_ORIGINS
     fields: tuple = ()
+    standing: bool = False
+    standing_edit: bool = False
     platforms: tuple = ()
     only_for: tuple = ()
 

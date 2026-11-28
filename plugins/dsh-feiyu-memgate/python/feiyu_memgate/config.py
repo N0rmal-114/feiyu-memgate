@@ -38,6 +38,9 @@ without the suffix (`key_env = "OV_KEY"` becomes `key = <value of OV_KEY>`).
     archive = "forgotten.db"
     stores = ["private"]
 
+    [standing]                       # optional: core memory, a few memories always put in front of the chat model
+    state = "standing.db"
+
 Every setting is checked when the gateway is built: an unknown key, a wrong type or a
 value out of range is a ConfigError naming the setting, never a failure per request. A
 client setting that no configured piece enforces (daily_writes without a daily cap
@@ -59,12 +62,15 @@ from .gateway import policies
 from .gateway.app import Gateway, stderr_log, usable_token, MIN_TOKEN_CHARS
 from .model import (AUDIENCES, DEFAULT_ORIGINS, FIELDS, ORIGINS, TENANT_BINDINGS, ClientPolicy, valid_person,
                     valid_platform)
+from .standing.engine import Standing
+from .standing.state import State as StandingState
 
 SERVER_DEFAULTS = {"host": "127.0.0.1", "port": 8080}
 _POLICY_KEYS = {"token_env", "recall", "write", "tenants", "public", "daily_writes", "daily_writes_total",
                 "rate_limit", "rate_limit_total", "pin_writes", "tenant_binding", "tenant_token_generation",
-                "audience", "explain", "origins", "fields", "platforms", "only_for"}
-_TOP_KEYS = {"server", "stores", "tenants", "clients", "recall", "write", "redaction", "forgetting", "identity"}
+                "audience", "explain", "origins", "fields", "platforms", "only_for", "standing", "standing_edit"}
+_TOP_KEYS = {"server", "stores", "tenants", "clients", "recall", "write", "redaction", "forgetting", "identity",
+             "standing"}
 _IDENTITY_KEYS = {"type", "hash_key_env", "people"}
 
 # What each fixed section may hold: key -> checker(where, value). "stages"/"guards" are piece lists.
@@ -216,7 +222,8 @@ def client_policy(name, spec):
         if not isinstance(recall, list) or not all(isinstance(s, str) for s in recall):
             raise ConfigError("%s.recall must be a list of store names" % where)
         recall = tuple(recall)
-    for key, kind in (("write", str), ("tenants", str), ("public", bool), ("pin_writes", bool), ("explain", bool)):
+    for key, kind in (("write", str), ("tenants", str), ("public", bool), ("pin_writes", bool), ("explain", bool),
+                      ("standing", bool), ("standing_edit", bool)):
         value = spec.get(key)
         if value is not None and not isinstance(value, kind):
             raise ConfigError("%s.%s must be %s" % (where, key, kind.__name__))
@@ -255,7 +262,8 @@ def client_policy(name, spec):
         rate_limit_total=spec.get("rate_limit_total"), pin_writes=spec.get("pin_writes", False),
         explain=spec.get("explain", False), tenant_binding=binding,
         tenant_token_generation=spec.get("tenant_token_generation", 1), origins=origins, fields=fields,
-        platforms=platforms, only_for=only_for,
+        platforms=platforms, only_for=only_for, standing=spec.get("standing", False),
+        standing_edit=spec.get("standing_edit", False),
     )
 
 
@@ -408,6 +416,34 @@ def _forgetting(cfg, stores, tenants, wall, audiences=None):
     return forgetting, hours
 
 
+_STANDING_KEYS = {"state", "budget_chars", "item_max_chars", "utc_offset_hours"}
+
+
+def _standing(cfg, wall):
+    """The Standing service from [standing], or None when there is no such section."""
+    if "standing" not in cfg:
+        return None
+    spec = _table(cfg, "standing")
+    unknown = set(spec) - _STANDING_KEYS
+    if unknown:
+        raise ConfigError("standing: unknown setting %s" % ", ".join(sorted(unknown)))
+    if not isinstance(spec.get("state"), str) or not spec["state"]:
+        raise ConfigError("standing.state must be a file path")
+    values = {}
+    for key, low, high, default in (("budget_chars", 100, 4000, 800), ("item_max_chars", 10, 1000, 120)):
+        value = _number("standing.%s" % key, spec.get(key, default), low, high)
+        if int(value) != value:
+            raise ConfigError("standing.%s must be a whole number" % key)
+        values[key] = int(value)
+    offset = _number("standing.utc_offset_hours", spec.get("utc_offset_hours", 0), -12, 14)
+    try:
+        state = StandingState(spec["state"], wall=wall or time.time)
+    except Exception as error:  # noqa: BLE001 - sqlite3.Error, OSError
+        raise ConfigError("standing: cannot open the state file: %s" % type(error).__name__) from None
+    return Standing(state, budget=values["budget_chars"], item_max=values["item_max_chars"], utc_offset_hours=offset,
+                    wall=wall or time.time)
+
+
 def _identity(cfg, env, clients):
     """The identity provider from [identity], or None when there is no such section.
 
@@ -448,7 +484,7 @@ def _close_all(pieces):
 
 def build_gateway(cfg, env=None, log=stderr_log, wall=None, **overrides):
     """A Gateway wired as the configuration says. `overrides` go to Gateway() as they are
-    (tests pass a clock this way); `wall` is the wall clock of the forgetting service."""
+    (tests pass a clock this way); `wall` is the wall clock of the forgetting and standing services."""
     env = os.environ if env is None else env
     if not isinstance(cfg, dict):
         raise ConfigError("the configuration must be a table")
@@ -507,6 +543,9 @@ def build_gateway(cfg, env=None, log=stderr_log, wall=None, **overrides):
         forgetting, sweep_hours = _forgetting(cfg, stores, tenants, wall, levels)
         if forgetting is not None:
             opened.append(forgetting)
+        standing = _standing(cfg, wall)
+        if standing is not None:
+            opened.append(standing)
         services = {"forgetting": forgetting}
         stages = _pieces("recall_stage", _with_profile(recall_cfg.get("stages"), recall_cfg.get("profile")), env,
                          "recall.stages",
@@ -532,6 +571,8 @@ def build_gateway(cfg, env=None, log=stderr_log, wall=None, **overrides):
         if forgetting is not None:
             options["forgetting"] = forgetting
             options["sweep_every_hours"] = sweep_hours
+        if standing is not None:
+            options["standing"] = standing
         for key, source, setting in (
             ("recall_deadline", recall_cfg, "deadline"), ("cold_recall_deadline", recall_cfg, "cold_deadline"),
             ("cold_after", recall_cfg, "cold_after"), ("remember_deadline", write_cfg, "deadline"),

@@ -1,5 +1,5 @@
 """The HTTP face of the gateway: POST /v1/recall, POST /v1/remember, POST /v1/used,
-POST /v1/explain and GET /healthz.
+POST /v1/explain, POST /v1/standing, POST /v1/standing/core and GET /healthz.
 
 Standard library only. The server is built to stay answerable: a connection cap, a
 wall-clock deadline for reading a request, bounded bodies, and an access log that
@@ -21,7 +21,8 @@ MAX_BODY = 64 * 1024
 MAX_CONNECTIONS = 32
 READ_DEADLINE = 10.0
 ROUTES = {("GET", "/healthz"): None, ("POST", "/v1/recall"): "recall", ("POST", "/v1/remember"): "remember",
-          ("POST", "/v1/used"): "used", ("POST", "/v1/explain"): "explain"}
+          ("POST", "/v1/used"): "used", ("POST", "/v1/explain"): "explain",
+          ("POST", "/v1/standing"): "standing", ("POST", "/v1/standing/core"): "core"}
 ROUTE_PATHS = {path for _, path in ROUTES}
 BUSY_BODY = json.dumps({"error": "busy", "code": "busy"}).encode("utf-8")
 
@@ -185,8 +186,8 @@ class Handler(BaseHTTPRequestHandler):
         body = self._read_json()
         if body is None:
             return name
-        reply = {"recall": gw.recall, "remember": gw.remember, "used": gw.used,
-                 "explain": gw.explain}[action](name, body, bound_tenant)
+        reply = {"recall": gw.recall, "remember": gw.remember, "used": gw.used, "explain": gw.explain,
+                 "standing": gw.read_core, "core": gw.mark_core}[action](name, body, bound_tenant)
         self._note = reply.note
         self._reply(reply.status, reply.body)
         return name

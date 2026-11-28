@@ -122,6 +122,46 @@ def check_identity(clients, identity):
                           "required, at least %d characters and not the placeholder" % MIN_TOKEN_CHARS)
 
 
+def check_standing(clients, identity, standing):
+    """The core memory settings of every client. `standing` is the Standing service (None when the gateway has no
+    [standing] section). A client with `standing` is an owner-level one, the gateway has an identity table and a
+    [standing] section, and the client lists platforms, otherwise it could never name a speaker; `standing_edit`
+    needs `standing`. (That the speaker is the owner is checked per request.)"""
+    for name, policy in clients.items():
+        where = "clients.%s" % name
+        if policy.standing_edit and not policy.standing:
+            raise ConfigError("%s.standing_edit needs standing = true" % where)
+        if not policy.standing:
+            continue
+        if policy.reach != "owner":
+            raise ConfigError("%s.standing is for owner-level clients: core memories are the owner's own "
+                              "(the client's audience is \"%s\")" % (where, policy.reach))
+        if standing is None:
+            raise ConfigError("%s.standing needs a [standing] section" % where)
+        if identity is None:
+            raise ConfigError("%s.standing needs an [identity] section: without one nobody could be named as the "
+                              "owner" % where)
+        if not policy.platforms:
+            raise ConfigError("%s.standing needs platforms: without one the client could never name a speaker"
+                              % where)
+
+
+STANDING_REASONS = ("not_owner", "no_fields", "no_records")
+
+
+def standing_reason(store, level):
+    """Why a shared store cannot take part in core memory, or None when it can: "not_owner" (its audience
+    `level` is not "owner"), "no_fields" (it keeps no record fields), "no_records" (it has no records() or
+    record())."""
+    if level != "owner":
+        return "not_owner"
+    if getattr(store, "stores_fields", False) is not True:
+        return "no_fields"
+    if not callable(getattr(store, "records", None)) or not callable(getattr(store, "record", None)):
+        return "no_records"
+    return None
+
+
 def check_binding(where, policy):
     if policy.tenant_binding not in TENANT_BINDINGS:
         raise ConfigError("%s.tenant_binding must be \"request\" or \"token\"" % where)

@@ -496,6 +496,18 @@ class Linked(RecallStage):
         return out
 
 
+def record_visible(fields, asked="owner"):
+    """True when a memory with these `fields` may be shown at audience `asked`: its own audience is at least
+    as wide. A missing or unknown level of the memory counts as "owner", an unknown `asked` as "owner". The one
+    comparison of the `record_audience` stage and of everything else that checks a record's audience."""
+    level = fields.get("audience") if isinstance(fields, dict) else None
+    if level not in AUDIENCES:
+        level = "owner"
+    if asked not in AUDIENCES:
+        asked = "owner"
+    return AUDIENCES.index(level) >= AUDIENCES.index(asked)
+
+
 @register("recall_stage", "record_audience")
 class RecordAudience(RecallStage):
     """Leave out a memory whose own audience is narrower than the client's: the second check, beside the
@@ -517,13 +529,8 @@ class RecordAudience(RecallStage):
     def admit(self, candidate, ctx):
         if getattr(candidate.store, "checks_audience", False) is not True:
             return KEEP
-        level = candidate.fields.get("audience") if isinstance(candidate.fields, dict) else None
-        if level not in AUDIENCES:
-            level = "owner"
-        asked = getattr(ctx, "audience", "owner")
-        if asked not in AUDIENCES:
-            asked = "owner"
-        return DROP if AUDIENCES.index(level) < AUDIENCES.index(asked) else KEEP
+        fields = candidate.fields if isinstance(candidate.fields, dict) else {}
+        return KEEP if record_visible(fields, getattr(ctx, "audience", "owner")) else DROP
 
 
 def misplaced(stages):

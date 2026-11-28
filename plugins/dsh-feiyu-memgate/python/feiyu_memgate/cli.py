@@ -22,6 +22,7 @@ from typing import Any
 from . import config, registry
 from .core.stages import Linked
 from .errors import ConfigError
+from .gateway import policies
 from .model import TENANT_STORE
 from .forgetting.engine import DAY, REQUIRED as FORGETTING_REQUIRED, date_to_epoch, supports
 
@@ -172,6 +173,8 @@ def cmd_check(args):
         for line in describe(gateway) + stage_reminders(gateway):
             print(line)
         for line in describe_forgetting(gateway, cfg):
+            print(line)
+        for line in describe_standing(gateway):
             print(line)
     finally:
         gateway.close()
@@ -689,6 +692,145 @@ def cmd_forget(args):
         gateway.close()
 
 
+# ---------------------------------------------------------------- core memory
+
+STANDING_NOT_CONFIGURED = (
+    "没有配置核心记忆。在配置文件里加一节 [standing] 就能打开，最小的写法：\n"
+    "  [standing]\n"
+    "  state = \"standing.db\"\n"
+    "核心记忆只给主人本人：还需要 [identity]（里面标出主人），以及一个设了 standing = true 的客户端。")
+STANDING_NO_IDENTITY = "核心记忆需要 [identity]：没有身份表就不知道谁是主人。"
+_STANDING_REASON_TEXT = {"not_owner": "不是主人级", "no_fields": "不记录字段", "no_records": "不能列出记录"}
+SHOW_TEXT_CHARS = 60
+
+
+def standing_reasons(gateway):
+    """{store: reason} for every shared store that cannot take part in core memory (policies.standing_reason)."""
+    out = {}
+    for name, store in gateway.stores.items():
+        reason = policies.standing_reason(store, gateway.audience_of(name))
+        if reason is not None:
+            out[name] = reason
+    return out
+
+
+def describe_standing(gateway):
+    """The core memory part of `check` as lines of text; nothing when there is no [standing] section."""
+    if gateway.standing is None:
+        return []
+    s = gateway.standing
+    lines = ["核心记忆：已配置；预算 %d 字，单条最多 %d 字，日期按 UTC%+g 算" % (
+        s.budget, s.item_max, s.utc_offset_hours)]
+    for setting, label in (("standing", "可以取"), ("standing_edit", "可以改")):
+        names = [name for name, policy in gateway.clients.items() if getattr(policy, setting)]
+        lines.append("  %s的客户端：%s" % (label, "、".join(names) or "（没有）"))
+    lines.append("  参与的存储：%s" % ("、".join(gateway.standing_stores()) or "（没有）"))
+    for name, reason in standing_reasons(gateway).items():
+        lines.append("  不能参与：%s：%s" % (name, _STANDING_REASON_TEXT[reason]))
+    return lines
+
+
+def _standing_scan(gateway):
+    """scan(name) for the Standing service: the store's records as a list, read once per name."""
+    cache = {}
+
+    def scan(name):
+        if name not in cache:
+            cache[name] = list(gateway.stores[name].records())
+        return cache[name]
+    return scan
+
+
+def _core_show(gateway, args):
+    standing, owner = gateway.standing, gateway.identity.owner
+    scan = _standing_scan(gateway)
+    view = standing.overview(gateway.standing_stores(), owner, scan)
+    added = {(store, ref) for store, ref, mark, _ in view["marks"] if mark == "add"}
+    texts = {}
+    for name in gateway.standing_stores():
+        for record in scan(name):
+            texts[(name, record["ref"])] = record
+
+    def row(pair, how=None):
+        record = texts[pair]
+        text = " ".join(record["text"][:SHOW_TEXT_CHARS].split())
+        return "  %s %s %s %s%s" % (pair[0], pair[1], record.get("date") or "-", how + "  " if how else "", text)
+
+    print("主人：%s；今天 %s" % (owner, view["day"]))
+    print("核心记忆 %d 条（按顺序）：" % len(view["chosen"]))
+    for pair in view["chosen"]:
+        print(row(pair, "added" if pair in added else "identity"))
+    if not view["chosen"]:
+        print("  （没有）")
+    if view["left_out"]:
+        print("主人手动加入、但预算放不下的 %d 条：" % len(view["left_out"]))
+        for pair in view["left_out"]:
+            print(row(pair))
+    removed = [(store, ref) for store, ref, mark, _ in view["marks"] if mark == "remove"]
+    if removed:
+        print("手动去掉的 %d 条：" % len(removed))
+        for store, ref in removed:
+            print("  %s %s" % (store, ref))
+    print("合计 %d 字，预算 %d 字" % (view["characters"], standing.budget))
+    for name, reason in standing_reasons(gateway).items():
+        print("不能参与：%s：%s" % (name, _STANDING_REASON_TEXT[reason]))
+    return 0
+
+
+def _core_edit(gateway, args):
+    """add, remove and clear: every store and ref is checked first, and nothing is written when one is wrong."""
+    store_name = args.store
+    if store_name not in gateway.stores:
+        print("错误：没有这个存储：%s" % store_name)
+        return 1
+    if store_name not in gateway.standing_stores():
+        reason = policies.standing_reason(gateway.stores[store_name], gateway.audience_of(store_name))
+        print("错误：存储 %s 不能参与核心记忆：%s" % (store_name, _STANDING_REASON_TEXT.get(reason, reason)))
+        return 1
+    store = gateway.stores[store_name]
+    mark = {"add": "add", "remove": "remove", "clear": None}[args.action]
+    marked = {ref for _, ref, _, _ in gateway.standing.marks([store_name])}
+    unknown = []
+    for ref in args.refs:
+        try:
+            exists = store.record(ref) is not None
+        except KeyError:
+            exists = False
+        # A mark whose memory is gone can still be cleared: it would otherwise stay for good.
+        if not exists and not (mark is None and ref in marked):
+            unknown.append(ref)
+    if unknown:
+        print("错误：存储 %s 里没有这些记忆：%s（什么都没有改）" % (store_name, "、".join(unknown)))
+        return 1
+    changed = gateway.standing.mark([(store_name, ref, mark) for ref in args.refs])
+    print("已改 %d 条标记" % changed)
+    return 0
+
+
+CORE_ACTIONS = {"show": _core_show, "add": _core_edit, "remove": _core_edit, "clear": _core_edit}
+
+
+def cmd_core(args):
+    """Build the gateway objects from the configuration without serving, run one sub-command, close them. Works on
+    the state file directly: no running gateway is needed, and one that runs sees the change by itself."""
+    cfg = config.load(args.config)
+    gateway = config.build_gateway(cfg, wall=_wall, log=lambda line: None)
+    try:
+        if gateway.standing is None:
+            print(STANDING_NOT_CONFIGURED)
+            return 1
+        if gateway.identity is None:
+            print(STANDING_NO_IDENTITY)
+            return 1
+        try:
+            return CORE_ACTIONS[args.action](gateway, args)
+        except Exception as error:  # noqa: BLE001 - a store or file failure is a message, never a traceback
+            print("错误：%s" % type(error).__name__)
+            return 1
+    finally:
+        gateway.close()
+
+
 # ---------------------------------------------------------------- restamp
 
 def _restamp_store(gateway, args):
@@ -794,6 +936,22 @@ def build_parser():
     p.add_argument("--tenant", metavar="ID",
                    help="租户编号（token 用）：只在标准输出打印一个绑定这个租户的令牌，铸造密钥从客户端的 token_env 读")
     p.set_defaults(func=cmd_tenants)
+
+    p = sub.add_parser("core", help="核心记忆：看今天放在前面的记忆，手动加入、去掉（输出只有 show 会显示记忆正文）")
+    csub = p.add_subparsers(dest="action", required=True)
+
+    def core_parser(name, help_text, refs=True):
+        s = csub.add_parser(name, help=help_text)
+        s.add_argument("--config", required=True, metavar="FILE", help="TOML 配置文件")
+        if refs:
+            s.add_argument("store", metavar="STORE", help="共享存储的名字（主人级、记录字段、能列出记录的存储）")
+            s.add_argument("refs", nargs="+", metavar="REF", help="记忆的地址")
+        s.set_defaults(func=cmd_core)
+
+    core_parser("show", "今天的核心记忆（顺序、来源、日期、前 60 个字）、放不下的、去掉的、字数和预算", refs=False)
+    core_parser("add", "手动加入：排在规则选出的前面，优先于规则")
+    core_parser("remove", "手动去掉：一定不会被选中")
+    core_parser("clear", "清掉这些记忆上的手动标记")
 
     p = sub.add_parser("restamp", help="给存储里的记忆重新打上配置里声明的受众（输出只有数字）")
     p.add_argument("--config", required=True, metavar="FILE", help="TOML 配置文件")
