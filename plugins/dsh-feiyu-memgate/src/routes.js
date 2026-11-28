@@ -267,7 +267,7 @@ export function createRoutes({ service, log, status, setup, settings, client, cl
             clearCoreCache()
             return send(200, {
               ok: true, day: answer.day, core: list(answer.core), leftOut: list(answer.leftOut), removed: list(answer.removed),
-              characters: count(answer.characters), budget: count(answer.budget),
+              characters: count(answer.characters), budget: count(answer.budget), rule: answer.rule === 'identity' ? 'identity' : 'none',
             })
           }
           const result = await c.markCore([entry], { speaker })

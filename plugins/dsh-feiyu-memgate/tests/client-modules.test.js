@@ -516,7 +516,7 @@ test('layout: core memory has its own section on the Retrieval tab, after the mo
   const retrieval = TABS.find((tab) => tab.id === 'retrieval')
   assert.deepEqual(retrieval.sections.map((section) => section.id), ['tier', 'models', 'core', 'trial'])
   const core = retrieval.sections.find((section) => section.id === 'core')
-  assert.deepEqual(core.fields, ['advanced.coreMemory'])
+  assert.deepEqual(core.fields, ['advanced.coreMemory', 'advanced.coreAutoPick'])
   assert.equal(core.panel, 'core', 'the panel under the switch lists what the model is given')
   assert.deepEqual(core.label, { en: 'Core memory', zh: '核心记忆' })
 })

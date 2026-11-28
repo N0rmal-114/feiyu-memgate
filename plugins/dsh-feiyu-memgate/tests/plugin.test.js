@@ -2834,6 +2834,25 @@ test('core memory: the setting is part of what the managed gateway is built from
   assert.equal(await change({ coreMemory: false }), 3)
 })
 
+test('core memory: the second switch (advanced.coreAutoPick) restarts the managed gateway too', async () => {
+  const host = createFakeHost()
+  const managers = fakeManagers()
+  const advanced = volatile({ coreMemory: true })
+  const plugin = applyPlugin(host.ctx, { gateway: volatile({}), advanced }, { createClient: fakeClients().createClient, createGatewayManager: managers.createGatewayManager, importHost: false })
+  await plugin.settled()
+  const change = async (values) => {
+    advanced.set(values)
+    host.emit('loader/volatile-update', [['advanced']])
+    await plugin.settled()
+    return managers.created.length
+  }
+  const before = managers.created.length
+  assert.equal(await change({ coreMemory: true, coreAutoPick: true }), before + 1)
+  assert.equal(managers.created.at(-1).options.settings.advanced.coreAutoPick, true)
+  assert.equal(await change({ coreMemory: true, coreAutoPick: true, recallLimit: 5 }), before + 1)
+  assert.equal(await change({ coreMemory: true, coreAutoPick: false }), before + 2)
+})
+
 test('core memory: a failed fetch gives no block and is asked again on the next planned turn; a slow one is given up at the recall time limit', async () => {
   let n = 0
   const handlers = { standing: async () => (++n === 1 ? { ok: false, code: 'failed' } : { ok: true, day: '2026-11-28', core: [C_NAME] }), recall: async () => found(M_OOLONG) }

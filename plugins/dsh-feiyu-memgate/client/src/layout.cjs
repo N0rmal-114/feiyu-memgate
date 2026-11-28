@@ -80,7 +80,7 @@ const TABS = [
           zh: '每次对话一开始就交给模型的几条关于你的记忆。',
         },
         panel: 'core',
-        fields: ['advanced.coreMemory'],
+        fields: ['advanced.coreMemory', 'advanced.coreAutoPick'],
       },
       {
         id: 'trial',

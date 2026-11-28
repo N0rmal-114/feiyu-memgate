@@ -704,6 +704,7 @@ test('standing: a stale answer says so; the detail keys appear only when asked a
         removed: [{ id: 'm6', source: 'memories', text: 'taken out', date: '2026-02-03' }, { id: 'm7', source: 'memories' }, { id: 'm8', source: 'memories', text: 9 }, 'not an object'],
         characters: 61,
         budget: 800,
+        rule: 'identity',
       }
     : { day: '2026-11-28', core: [CORE_ITEM], stale: true, left_out: [CORE_ITEM], characters: 5 }), async (client) => {
     assert.deepEqual(await client.standing({ speaker: 'dsh:local' }), { ok: true, day: '2026-11-28', core: [CORE_ITEM], stale: true }, 'the detail keys of an answer nobody asked them of are left out')
@@ -715,7 +716,17 @@ test('standing: a stale answer says so; the detail keys appear only when asked a
       removed: [{ id: 'm6', source: 'memories', text: 'taken out', date: '2026-02-03' }, { id: 'm7', source: 'memories' }, { id: 'm8', source: 'memories' }],
       characters: 61,
       budget: 800,
+      rule: 'identity',
     })
+  }))
+
+test('standing: the rule comes through in the detail answer when it is none or identity, and not otherwise', () =>
+  withServer((req, res, entry) => json(res, 200, { day: '2026-11-28', core: [], rule: entry.json.speaker === 'dsh:none' ? 'none' : entry.json.speaker === 'dsh:odd' ? 'Everything' : entry.json.speaker === 'dsh:num' ? 3 : 'identity' }), async (client) => {
+    assert.equal((await client.standing({ speaker: 'dsh:local', detail: true })).rule, 'identity')
+    assert.equal((await client.standing({ speaker: 'dsh:none', detail: true })).rule, 'none')
+    assert.equal('rule' in (await client.standing({ speaker: 'dsh:odd', detail: true })), false)
+    assert.equal('rule' in (await client.standing({ speaker: 'dsh:num', detail: true })), false)
+    assert.equal('rule' in (await client.standing({ speaker: 'dsh:local' })), false, 'only with detail')
   }))
 
 test('standing: items without a text, an id or a source are dropped, dates and numbers must be well formed, and the lists are capped at 100', () => {

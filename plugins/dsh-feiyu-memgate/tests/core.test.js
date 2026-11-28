@@ -33,7 +33,7 @@ const ANSWER = {
   characters: 45,
   budget: 800,
 }
-const EMPTY = { ok: true, day: '2026-11-28', core: [], leftOut: [], removed: [], characters: 0, budget: 800 }
+const EMPTY = { ok: true, day: '2026-11-28', core: [], leftOut: [], removed: [], characters: 0, budget: 800, rule: 'none' }
 
 // ------------------------------------------------------------------ model/core.cjs
 
@@ -410,16 +410,34 @@ test('CorePanel: the summary is singular for one memory, and the lists that are 
   assert.ok(!textOf(gone.tree).includes(gone.t('core.empty')), 'something taken out is not an empty page')
 })
 
-test('CorePanel: nothing at all says how to get a first core memory', () => {
+test('CorePanel: nothing at all says how to get a first core memory, and mentions the type only when the rule is on', () => {
+  const NONE = '现在还没有核心记忆。在下面“试一下召回”里找到想让它一直记得的那一条，点“加入核心记忆”。'
+  const RULE = '保存时类型是“身份”的记忆也会自动选进来；类型要打开“记忆工具多填两项”才有。'
   for (const lang of LANGS) {
-    const { tree, t } = renderPanel({ lang, state: done(EMPTY) })
-    assert.equal(textOf(withRole(tree, 'status')[0]), t('core.empty'))
-    assert.equal(rowsIn(tree).length, 0)
-    assert.equal(buttonsOf(tree).length, 0)
-    assert.equal(withClass(tree, 'fmg-group').length, 0)
+    for (const answer of [EMPTY, { ...EMPTY, rule: undefined }, { ...EMPTY, rule: 'something-new' }]) {
+      const { tree, t } = renderPanel({ lang, state: done(answer) })
+      assert.equal(textOf(withRole(tree, 'status')[0]), t('core.empty'))
+      assert.equal(rowsIn(tree).length, 0)
+      assert.equal(buttonsOf(tree).length, 0)
+      assert.equal(withClass(tree, 'fmg-group').length, 0)
+    }
+    const { tree, t } = renderPanel({ lang, state: done({ ...EMPTY, rule: 'identity' }) })
+    assert.equal(textOf(withRole(tree, 'status')[0]), t('core.emptyIdentity'))
+    assert.ok(t('core.emptyIdentity').startsWith(t('core.empty')), 'the rule text is the plain one and one more sentence')
+    for (const bad of ['undefined', '[object Object]', '{']) assert.ok(!t('core.emptyIdentity').includes(bad), bad)
+    assert.ok(!t('core.empty').includes('automatic') && !t('core.empty').includes('自动'), 'no promise of automatic picking')
   }
   const zh = renderPanel({ lang: 'zh', state: done(EMPTY) })
-  assert.equal(zh.t('core.empty'), '现在还没有核心记忆。在下面“试一下召回”里找到想让它一直记得的那一条，点“加入核心记忆”。保存时类型是“身份”的记忆会自动选进来；类型要打开“记忆工具多填两项”才有。')
+  assert.equal(zh.t('core.empty'), NONE)
+  assert.equal(zh.t('core.emptyIdentity'), NONE + RULE)
+  const en = renderPanel({ lang: 'en', state: done(EMPTY) })
+  assert.ok(en.t('core.emptyIdentity').includes('identity'))
+  assert.ok(!en.t('core.empty').includes('identity'))
+})
+
+test('model/core emptyKey: the longer text only for the rule identity', () => {
+  assert.equal(core.emptyKey({ rule: 'identity' }), 'core.emptyIdentity')
+  for (const answer of [{ rule: 'none' }, {}, null, undefined, { rule: 'x' }]) assert.equal(core.emptyKey(answer), 'core.empty')
 })
 
 test('CorePanel: each button sends the mark of its row: none for one added or left out or taken out, remove for one picked by a rule', () => {
@@ -568,11 +586,11 @@ test('the page: the section of core memory holds the switch and then the panel, 
     assert.ok(section, 'the section is there')
     const kinds = section.props.children.flat(Infinity).filter(Boolean)
     const switches = findAll(section, (n) => n.props.role === 'switch')
-    assert.equal(switches.length, 1)
+    assert.equal(switches.length, 2, 'core memory, then pick by type too')
     assert.equal(withClass(section, 'fmg-core').length, 1)
     assert.ok(kinds.length >= 3)
     const order = findAll(section, (n) => n.props.role === 'switch' || (typeof n.props.className === 'string' && n.props.className.split(' ').includes('fmg-core')))
-    assert.deepEqual(order.map((n) => n.props.role || 'panel'), ['switch', 'panel'], 'the switch row comes first')
+    assert.deepEqual(order.map((n) => n.props.role || 'panel'), ['switch', 'switch', 'panel'], 'the switch rows come first')
     assert.ok(textOf(section).includes(t('core.summary', { count: 2, characters: 45, budget: 800 })))
     assert.equal(withClass(tree, 'fmg-core__row').length, 5)
     // The trial's rows share the state: the same answer decides its buttons.
@@ -589,7 +607,7 @@ test('the page: the panel and the trial are given the one core state that the pa
   assert.ok(page.includes('core.refreshSoon()'), 'read again after a save, which restarts the gateway')
   const section = plain(shared.internals.TABS.find((tab) => tab.id === 'retrieval').sections.find((s) => s.id === 'core'))
   assert.equal(section.panel, 'core')
-  assert.deepEqual(section.fields, ['advanced.coreMemory'])
+  assert.deepEqual(section.fields, ['advanced.coreMemory', 'advanced.coreAutoPick'])
 })
 
 test('the page: with the panel in place the first state of a page that has not read yet says it is reading', () => {
@@ -600,15 +618,18 @@ test('the page: with the panel in place the first state of a page that has not r
 
 // ------------------------------------------------------------------ the preview's made-up answers
 
-test('the preview has the six modes, and each answer is one the panel can draw, in both languages', () => {
-  assert.deepEqual(CORE_MODES, ['off', 'empty', 'some', 'leftout', 'unsupported', 'failed'])
+test('the preview has the seven modes, and each answer is one the panel can draw, in both languages', () => {
+  assert.deepEqual(CORE_MODES, ['off', 'empty', 'some', 'leftout', 'own', 'unsupported', 'failed'])
   assert.deepEqual(coreFor('off').body, { ok: false, code: 'off' })
   assert.deepEqual(coreFor('unsupported').body, { ok: false, code: 'unsupported' })
   assert.deepEqual(coreFor('failed').body, { ok: false, code: 'failed' })
   assert.equal(coreFor('failed').status, 200, 'a failed read is the route’s own answer, not an HTTP error')
   const empty = coreFor('empty').body
+  assert.equal(empty.rule, 'none')
   assert.equal(core.isEmpty(empty), true)
   const some = coreFor('some').body
+  assert.equal(some.rule, 'identity')
+  assert.equal(coreFor('leftout').body.rule, 'identity')
   const rows = core.rows(some)
   assert.deepEqual([rows.core.filter((r) => r.how === 'rule').length, rows.core.filter((r) => r.how === 'added').length], [3, 2])
   assert.deepEqual([rows.removed.filter((r) => r.text !== null).length, rows.removed.filter((r) => r.text === null).length], [1, 1])
@@ -617,6 +638,12 @@ test('the preview has the six modes, and each answer is one the panel can draw, 
   const left = coreFor('leftout').body
   assert.ok(core.rows(left).leftOut.length >= 1)
   assert.ok(left.characters <= left.budget)
+  const own = coreFor('own').body
+  assert.equal(own.rule, 'none')
+  const ownRows = core.rows(own)
+  assert.ok(ownRows.core.length >= 1 && ownRows.core.every((r) => r.how === 'added'), 'only rows the owner added')
+  assert.deepEqual([ownRows.leftOut.length, ownRows.removed.length], [0, 0])
+  assert.equal(own.characters, ownRows.core.reduce((sum, row) => sum + Array.from(row.text).length, 0))
   assert.equal(coreFor('anything else').body.ok, true, 'some is the default')
   // One memory of the preview's trial answer is in the core, so that the "already in" tag can be seen.
   const trialIds = new Set(plain(shared.internals.trial.rows(trialFor('found').body)).map((row) => row.id))

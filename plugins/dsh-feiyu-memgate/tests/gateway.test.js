@@ -163,6 +163,7 @@ test('the gateway accepts every generated configuration', { skip }, async (t) =>
     [{ advanced: { newerFirst: false, linkedRecall: true } }],
     // Core memory: [standing] and the client's two keys; the gateway checks the audience, the identity table and the platforms.
     [{ advanced: { coreMemory: true } }],
+    [{ advanced: { coreMemory: true, coreAutoPick: true } }],
     [{ advanced: { coreMemory: true, dailyWrites: 0, redaction: false, forgetting: true } }],
     [{ retrieval: { tier: 'endpoint', hybrid: true, url: 'http://127.0.0.1:9/v1', model: 'bge-m3' }, advanced: { coreMemory: true } }],
     [{ retrieval: { tier: 'endpoint', hybrid: true, url: 'http://127.0.0.1:9/v1', model: 'bge-m3' }, advanced: { newerFirst: false, forgetting: true } }],
@@ -609,6 +610,18 @@ test('core memory on: [standing] with the state file and the day offset only, an
   assert.ok(!text.includes('budget_chars') && !text.includes('item_max_chars'), "the gateway's defaults apply")
 })
 
+test('core memory on: rule = "identity" only with advanced.coreAutoPick, no rule key otherwise', () => {
+  const picked = coreConfig(true, { coreAutoPick: true })
+  assert.deepEqual(sectionOf(picked, 'standing'), [`state = ${tomlString(path.join(CORE_DIR, 'standing.db'))}`, 'utc_offset_hours = 8', 'rule = "identity"'])
+  for (const text of [coreConfig(true), coreConfig(true, { coreAutoPick: false })]) {
+    assert.ok(!sectionOf(text, 'standing').some((line) => line.startsWith('rule')), 'the gateway default is "none"')
+  }
+  assert.equal(coreConfig(true, { coreAutoPick: false }), coreConfig(true))
+  // Core memory off: the second switch changes nothing.
+  assert.equal(coreConfig(false, { coreAutoPick: true }), coreConfig(false))
+  assert.ok(!coreConfig(false, { coreAutoPick: true }).includes('rule ='))
+})
+
 test('the standing file is one for every store tier', () => {
   const embed = readEmbed({ version: 1, state: 'ready', url: 'http://127.0.0.1:9/v1', key: 'k', model: 'bge-m3', dimensions: 8, fingerprint: 'bge-m3|f16|0123456789ab', calibration: null, models: [] })
   const settings = readConfig({ retrieval: { tier: 'local' }, advanced: { coreMemory: true } })
@@ -790,9 +803,9 @@ test('the real gateway takes the generated configuration: a write and a recall f
   assert.equal(fs.readFileSync(path.join(dataDir, IDENTITY_KEY_FILE), 'utf8'), planted)
 })
 
-test('the real gateway with core memory on: a memory of the kind identity comes back from standing, one of another kind does not, and the owner can mark', { skip, timeout: 60000 }, async (t) => {
+test('the real gateway with core memory and coreAutoPick on: a memory of the kind identity comes back from standing, one of another kind does not, and the owner can mark', { skip, timeout: 60000 }, async (t) => {
   const dataDir = tempDir(t)
-  const { m, warnings } = manager(t, dataDir, { advanced: { coreMemory: true } })
+  const { m, warnings } = manager(t, dataDir, { advanced: { coreMemory: true, coreAutoPick: true } })
   m.start()
   assert.equal(await m.ready(), 'running')
   const { url, token } = m.endpoint()
@@ -803,6 +816,7 @@ test('the real gateway with core memory on: a memory of the kind identity comes 
   const answer = await client.standing({ speaker, context: { channel: 'dsh', via: 'core' } })
   assert.equal(answer.ok, true, JSON.stringify(answer))
   assert.deepEqual(answer.core.map((item) => item.text), ['The user is called Fish and lives in Hangzhou'])
+  assert.equal((await client.standing({ speaker, detail: true })).rule, 'identity')
   assert.equal(typeof answer.core[0].id, 'string')
   assert.equal(answer.core[0].source, 'memories')
   assert.match(answer.day, /^\d{4}-\d{2}-\d{2}$/)
@@ -813,6 +827,25 @@ test('the real gateway with core memory on: a memory of the kind identity comes 
   const tea = (await client.recallDetail('oolong tea', { speaker })).results.find((r) => r.text.includes('oolong'))
   assert.deepEqual(await client.markCore([{ source: tea.source, id: tea.id, mark: 'add' }], { speaker }), { ok: true, changed: 1 })
   assert.deepEqual(await client.markCore([{ source: tea.source, id: 'no-such-id', mark: 'add' }], { speaker }), { ok: false, code: 'unknown' })
+  await m.stop()
+})
+
+test('the real gateway with core memory on and coreAutoPick off: nothing is picked by type, the rule is none, and the owner can still add', { skip, timeout: 60000 }, async (t) => {
+  const dataDir = tempDir(t)
+  const { m, warnings } = manager(t, dataDir, { advanced: { coreMemory: true } })
+  m.start()
+  assert.equal(await m.ready(), 'running')
+  const { url, token } = m.endpoint()
+  const client = createClient({ url, token, logger: { warn: (w) => warnings.push(w) } })
+  const speaker = 'dsh:local'
+  assert.equal(await client.rememberStatus('The user is called Fish and lives in Hangzhou', { speaker, origin: 'tool', kind: 'identity' }), 'saved')
+  const empty = await client.standing({ speaker, detail: true })
+  assert.equal(empty.ok, true, JSON.stringify(empty))
+  assert.deepEqual([empty.core, empty.rule], [[], 'none'])
+  const fish = (await client.recallDetail('Fish Hangzhou', { speaker })).results.find((r) => r.text.includes('Fish'))
+  assert.deepEqual(await client.markCore([{ source: fish.source, id: fish.id, mark: 'add' }], { speaker }), { ok: true, changed: 1 })
+  const added = await client.standing({ speaker, detail: true })
+  assert.deepEqual(added.core.map((item) => [item.text, item.how]), [['The user is called Fish and lives in Hangzhou', 'added']])
   await m.stop()
 })
 

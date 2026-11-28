@@ -1102,10 +1102,30 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
               "zh": "核心记忆"
             },
             "help": {
-              "en": "Experimental. A few memories about you are given to the model at the start of every conversation, whatever your first message is about. You choose them on this page. Memories saved with the type \"identity\" are picked automatically; a memory has a type only while \"Kind and event date on the memory tool\" (advanced.toolFields) is on. Needs modules.autoRecall. Off by default. Changing it restarts the gateway the plugin runs.",
-              "zh": "实验性功能。每次对话一开始，不管你的第一条消息在说什么，都会把几条关于你的记忆交给模型。这几条由你在本页挑选；保存时类型为“身份”（identity）的记忆会被自动选中。只有开启“记忆工具可填写类型和日期”（advanced.toolFields）后，记忆才有类型。需要 modules.autoRecall。默认关闭。修改本项会重启插件运行的网关。"
+              "en": "Experimental. A few memories about you are given to the model at the start of every conversation, whatever your first message is about. You choose them on this page. The model is given the memories you choose on this page, and nothing else unless \"Pick by type too\" (advanced.coreAutoPick) is on. Needs modules.autoRecall. Off by default. Changing it restarts the gateway the plugin runs.",
+              "zh": "实验性功能。每次对话一开始，不管你的第一条消息在说什么，都会把几条关于你的记忆交给模型。交给模型的是你在本页挑选的记忆；只有打开“按类型自动选”（advanced.coreAutoPick），才会再加上别的。需要 modules.autoRecall。默认关闭。修改本项会重启插件运行的网关。"
             },
             "experimental": true
+          },
+          {
+            "key": "coreAutoPick",
+            "kind": "boolean",
+            "default": false,
+            "label": {
+              "en": "Pick by type too",
+              "zh": "按类型自动选"
+            },
+            "help": {
+              "en": "Experimental. When on, memories saved with the type \"identity\" are also put into core memory, without you choosing them. A memory has a type only while \"Kind and event date on the memory tool\" (advanced.toolFields) is on. Off by default: in the project's own test it did not make replies better, and small talk brought up memories more often. Changing it restarts the gateway the plugin runs.",
+              "zh": "实验性功能。打开后，保存时类型为“身份”（identity）的记忆也会自动放进核心记忆，不用你来选。只有开启“记忆工具可填写类型和日期”（advanced.toolFields）后，记忆才有类型。默认关闭：在项目自己的测试里，它没有让回复变好，闲聊时还更常提起记忆。修改本项会重启插件运行的网关。"
+            },
+            "experimental": true,
+            "needs": {
+              "key": "advanced.coreMemory",
+              "in": [
+                true
+              ]
+            }
           }
         ]
       }
@@ -1645,7 +1665,8 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         'core.retry': 'Try again',
         'core.summary': 'Today: {count} memories, {characters} of {budget} characters',
         'core.summaryOne': 'Today: 1 memory, {characters} of {budget} characters',
-        'core.empty': 'There is no core memory yet. Find the one you want it to always remember under “Try a recall” below, and press “Add to core memory”. Memories saved with the type “identity” are picked automatically; types only exist while “the memory tool’s two extra fields” is on.',
+        'core.empty': 'There is no core memory yet. Find the one you want it to always remember under “Try a recall” below, and press “Add to core memory”.',
+        'core.emptyIdentity': 'There is no core memory yet. Find the one you want it to always remember under “Try a recall” below, and press “Add to core memory”. Memories saved with the type “identity” are also picked in automatically; types only exist while “the memory tool’s two extra fields” is on.',
         'core.how.added': 'Added by you',
         'core.how.rule': 'Picked automatically',
         'core.takeOut': 'Take out',
@@ -1872,7 +1893,8 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         'core.retry': '再试一次',
         'core.summary': '今天 {count} 条，共 {characters} / {budget} 字',
         'core.summaryOne': '今天 1 条，共 {characters} / {budget} 字',
-        'core.empty': '现在还没有核心记忆。在下面“试一下召回”里找到想让它一直记得的那一条，点“加入核心记忆”。保存时类型是“身份”的记忆会自动选进来；类型要打开“记忆工具多填两项”才有。',
+        'core.empty': '现在还没有核心记忆。在下面“试一下召回”里找到想让它一直记得的那一条，点“加入核心记忆”。',
+        'core.emptyIdentity': '现在还没有核心记忆。在下面“试一下召回”里找到想让它一直记得的那一条，点“加入核心记忆”。保存时类型是“身份”的记忆也会自动选进来；类型要打开“记忆工具多填两项”才有。',
         'core.how.added': '你加的',
         'core.how.rule': '自动选的',
         'core.takeOut': '移出',
@@ -2437,7 +2459,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
               zh: '每次对话一开始就交给模型的几条关于你的记忆。',
             },
             panel: 'core',
-            fields: ['advanced.coreMemory'],
+            fields: ['advanced.coreMemory', 'advanced.coreAutoPick'],
           },
           {
             id: 'trial',
@@ -2548,7 +2570,8 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
   define("model/core.cjs", function (require, module, exports) {
     'use strict'
     // Core memory (Retrieval tab): the answer of the host half's core route turned into what the panel shows.
-    // Pure. The answer is { ok: true, day, core, leftOut, removed, characters, budget } (src/routes.js): `core`
+    // Pure. The answer is { ok: true, day, core, leftOut, removed, characters, budget, rule } (src/routes.js; `rule`
+    // is 'identity' when the gateway also picks by type, else 'none'): `core`
     // holds { source, id, text, date?, how } with how 'added' (the owner added it) or 'rule' (picked by the
     // type "identity"), `leftOut` the memories the owner added that did not fit the budget, `removed` the ones the
     // owner took out (the text is missing when the memory no longer exists). A button sends a mark for one row:
@@ -2639,12 +2662,17 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
       return Boolean(row) && typeof row.text === 'string' && row.text !== '' && typeof row.id === 'string' && row.id !== '' && typeof row.source === 'string' && row.source !== ''
     }
 
+    /** The key of the text of an empty panel: the longer one only when the gateway picks by type (`rule` is "identity"). */
+    function emptyKey(answer) {
+      return answer && typeof answer === 'object' && answer.rule === 'identity' ? 'core.emptyIdentity' : 'core.empty'
+    }
+
     /** The key of the tag text of a core row, or null for a row that carries no known way in. */
     function howKey(how) {
       return Object.prototype.hasOwnProperty.call(HOW, how) ? HOW[how] : null
     }
 
-    module.exports = { errorKey, rowErrorKey, keyOf, rows, summary, isEmpty, holds, canAdd, howKey }
+    module.exports = { errorKey, rowErrorKey, keyOf, rows, summary, isEmpty, holds, canAdd, howKey, emptyKey }
   })
 
   // model/feedback.cjs
@@ -3591,7 +3619,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     // memory to it too; this file only draws them and passes the presses on. It changes nothing by itself.
 
     const { h } = require('../react.cjs')
-    const { errorKey, howKey, isEmpty, rowErrorKey, rows, summary } = require('../model/core.cjs')
+    const { emptyKey, errorKey, howKey, isEmpty, rowErrorKey, rows, summary } = require('../model/core.cjs')
     const { Button, Tag } = require('../kit/controls.cjs')
     const { Group, Notice } = require('../kit/layout.cjs')
 
@@ -3633,7 +3661,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         else if (core.code === 'unsupported') body = h(Notice, { role: 'status' }, h('p', null, t(errorKey('unsupported'))))
         else body = h(Notice, { tone: 'warn', role: 'alert' }, h('p', null, t(errorKey('failed'))), retry('retry'))
       } else if (isEmpty(core.answer)) {
-        body = h('p', { className: 'fmg-note', role: 'status' }, t('core.empty'))
+        body = h('p', { className: 'fmg-note', role: 'status' }, t(emptyKey(core.answer)))
       } else {
         const list = rows(core.answer)
         const count = summary(core.answer)

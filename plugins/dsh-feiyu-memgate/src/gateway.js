@@ -261,7 +261,10 @@ export function gatewayConfig({ port, dataDir, settings, facts = {}, utcOffsetHo
   // when a memory is copied to another tier. It is not deleted when the setting goes off (it holds the
   // owner's own choices). The gateway's defaults apply to the budget and the lengths.
   if (policy.coreMemory) {
-    lines.push(...table('standing', { state: path.join(dataDir, STANDING_FILE), utc_offset_hours: utcOffsetHours }))
+    // The rule that picks memories by type is its own switch (advanced.coreAutoPick); the gateway's default is "none".
+    const standing = { state: path.join(dataDir, STANDING_FILE), utc_offset_hours: utcOffsetHours }
+    if (policy.coreAutoPick) standing.rule = 'identity'
+    lines.push(...table('standing', standing))
   }
   if (policy.forgetting) {
     // The gateway's documented defaults (config.py:328-341, docs/forgetting.md:45-55), written out so

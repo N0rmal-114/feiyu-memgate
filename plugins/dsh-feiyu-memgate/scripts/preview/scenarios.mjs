@@ -127,8 +127,9 @@ export function trialFor(mode) {
   }
 }
 
-/** The core memory modes of the preview (address option core=): off, empty, some, leftout, unsupported, failed. */
-export const CORE_MODES = ['off', 'empty', 'some', 'leftout', 'unsupported', 'failed']
+/** The core memory modes of the preview (address option core=): off, empty, some, leftout, own, unsupported, failed.
+ * `some` and `leftout` answer rule "identity" (rows picked by the rule are shown); `empty` and `own` answer rule "none". */
+export const CORE_MODES = ['off', 'empty', 'some', 'leftout', 'own', 'unsupported', 'failed']
 
 const memory = (id, text, extra = {}) => ({ source: 'memories', id, text, ...extra })
 // Three that the gateway picks by itself (the type "identity"), two that the owner added (one of them is also
@@ -161,7 +162,9 @@ const length = (text) => Array.from(text).length
 export function coreFor(mode, marks = {}) {
   if (mode === 'off' || mode === 'unsupported' || mode === 'failed') return { status: 200, body: { ok: false, code: mode } }
   const day = '2026-11-28'
-  if (mode === 'empty') return { status: 200, body: { ok: true, day, core: [], leftOut: [], removed: [], characters: 0, budget: 800 } }
+  if (mode === 'empty') return { status: 200, body: { ok: true, day, core: [], leftOut: [], removed: [], characters: 0, budget: 800, rule: 'none' } }
+  // `own`: the rule is off, so nothing is picked by it and only what the owner added is there.
+  const byRule = mode !== 'own'
   const picked = []
   const added = []
   const removed = []
@@ -169,8 +172,9 @@ export function coreFor(mode, marks = {}) {
   const gone = (entry) => ({ source: entry.source, id: entry.id, ...(entry.text === undefined ? {} : { text: entry.text }), ...(entry.date ? { date: entry.date } : {}) })
   for (const entry of PICKED) {
     const mark = marks[entry.id]
-    if (mark === 'remove') removed.push(gone(entry))
-    else if (mark === 'add') added.push({ ...entry, how: 'added' })
+    if (mark === 'add') added.push({ ...entry, how: 'added' })
+    else if (!byRule) continue
+    else if (mark === 'remove') removed.push(gone(entry))
     else picked.push({ ...entry, how: 'rule' })
   }
   for (const entry of ADDED) {
@@ -179,6 +183,7 @@ export function coreFor(mode, marks = {}) {
     else if (mark !== 'none') added.push({ ...entry, how: 'added' })
   }
   for (const entry of TAKEN) {
+    if (!byRule) continue
     const mark = marks[entry.id]
     if (entry.text === undefined) {
       if (mark !== 'none') removed.push(gone(entry))
@@ -204,7 +209,7 @@ export function coreFor(mode, marks = {}) {
   // In the mode that shows what did not fit, the budget is just above what the first lists use.
   const baseCharacters = [...PICKED, ...ADDED].reduce((sum, entry) => sum + length(entry.text), 0)
   const budget = mode === 'leftout' ? Math.max(baseCharacters + 10, characters) : 800
-  return { status: 200, body: { ok: true, day, core, leftOut, removed, characters, budget } }
+  return { status: 200, body: { ok: true, day, core, leftOut, removed, characters, budget, rule: byRule ? 'identity' : 'none' } }
 }
 
 /** One mark posted to the preview's core route: remembered in `marks` when the memory is one of the made-up ones. */

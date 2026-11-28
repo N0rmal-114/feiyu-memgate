@@ -16,7 +16,7 @@ test('defaults', () => {
     advanced: {
       recallLimit: 8, recallTimeoutMs: 4000, language: 'auto', skipRepeats: true, linkedRecall: true, showAge: true, failureNote: true, captureMinChars: 4, blockTone: 'normal', maxNewPerTurn: 0, relevanceCheck: false, relevanceProvider: '', relevanceModel: '', relevanceTimeoutMs: 3000,
       afterthought: false, afterthoughtMax: 2, conversationPool: false, poolSize: 3, recentPool: false, recentSize: 3, recentDays: 7,
-      profile: 'broad', dailyWrites: 50, redaction: true, newerFirst: true, forgetting: false, speakerAccount: 'dsh:local', toolFields: false, coreMemory: false,
+      profile: 'broad', dailyWrites: 50, redaction: true, newerFirst: true, forgetting: false, speakerAccount: 'dsh:local', toolFields: false, coreMemory: false, coreAutoPick: false,
     },
   })
   assert.ok(Object.isFrozen(DEFAULTS.modules))
@@ -167,7 +167,7 @@ test('the chat settings: three switches that are on and a character count of 4, 
   assert.deepEqual(group.fields.map((f) => f.key), [
     'recallLimit', 'recallTimeoutMs', 'language', 'skipRepeats', 'linkedRecall', 'showAge', 'failureNote', 'captureMinChars', 'blockTone', 'maxNewPerTurn', 'relevanceCheck', 'relevanceProvider', 'relevanceModel', 'relevanceTimeoutMs',
     'afterthought', 'afterthoughtMax', 'conversationPool', 'poolSize', 'recentPool', 'recentSize', 'recentDays',
-    'profile', 'dailyWrites', 'redaction', 'newerFirst', 'forgetting', 'speakerAccount', 'toolFields', 'coreMemory',
+    'profile', 'dailyWrites', 'redaction', 'newerFirst', 'forgetting', 'speakerAccount', 'toolFields', 'coreMemory', 'coreAutoPick',
   ])
   for (const key of ['advanced.skipRepeats', 'advanced.showAge', 'advanced.failureNote']) {
     const field = SETTING_KEYS[key]
@@ -374,7 +374,7 @@ test('needs: every field that depends on another names a real setting, a value i
       seen.add(next)
     }
   }
-  assert.equal(count, 20, 'the fields that depend on another one')
+  assert.equal(count, 21, 'the fields that depend on another one')
   const needs = (name) => SETTING_KEYS[name].needs
   assert.deepEqual(needs('retrieval.hybrid'), { key: 'retrieval.tier', in: ['auto', 'endpoint', 'local'] })
   assert.deepEqual(needs('retrieval.apiKey'), { key: 'retrieval.tier', in: ['endpoint'] })
@@ -384,7 +384,7 @@ test('needs: every field that depends on another names a real setting, a value i
   assert.equal(needs('advanced.recallLimit'), undefined)
 })
 
-test('unit is a word in both languages on integer fields only; experimental marks five boolean switches', () => {
+test('unit is a word in both languages on integer fields only; experimental marks six boolean switches', () => {
   const units = {}
   for (const [name, field] of Object.entries(SETTING_KEYS)) {
     if (field.unit !== undefined) {
@@ -400,7 +400,7 @@ test('unit is a word in both languages on integer fields only; experimental mark
   })
   const experimental = Object.entries(SETTING_KEYS).filter(([, field]) => field.experimental !== undefined)
   for (const [name, field] of experimental) assert.deepEqual([name, field.kind, field.experimental], [name, 'boolean', true])
-  assert.deepEqual(experimental.map(([name]) => name), ['advanced.relevanceCheck', 'advanced.afterthought', 'advanced.conversationPool', 'advanced.recentPool', 'advanced.coreMemory'])
+  assert.deepEqual(experimental.map(([name]) => name), ['advanced.relevanceCheck', 'advanced.afterthought', 'advanced.conversationPool', 'advanced.recentPool', 'advanced.coreMemory', 'advanced.coreAutoPick'])
 })
 
 test('advanced.coreMemory: an experimental switch, off by default, with plain texts in both languages', () => {
@@ -413,8 +413,8 @@ test('advanced.coreMemory: an experimental switch, off by default, with plain te
   for (const lang of ['en', 'zh']) {
     const help = field.help[lang]
     assert.ok(help.includes('modules.autoRecall'), `${lang}: names the switch it needs`)
-    assert.ok(help.includes('identity') || help.includes('身份'), `${lang}: says what is picked automatically`)
-    assert.ok(help.includes('advanced.toolFields'), `${lang}: names the setting that gives memories a type`)
+    assert.ok(!help.includes('identity') && !help.includes('身份'), `${lang}: no longer says memories are picked by type`)
+    assert.ok(!help.includes('advanced.toolFields'), `${lang}: the type belongs to the switch below`)
     assert.ok(!help.includes(String.fromCharCode(0x2014)), `${lang}: no em dash`)
   }
   assert.match(field.help.en, /restart/i)
@@ -425,6 +425,32 @@ test('advanced.coreMemory: an experimental switch, off by default, with plain te
   assert.equal(readConfig({ advanced: { coreMemory: 'yes' } }).advanced.coreMemory, false)
   assert.deepEqual(parseSetting(field, 'on'), { ok: true, value: true })
   assert.ok(buildConfigSchema(recordingSchema()).dict.advanced.dict.coreMemory)
+})
+
+test('advanced.coreAutoPick: an experimental switch right after core memory, off by default, that needs core memory', () => {
+  const field = SETTING_KEYS['advanced.coreAutoPick']
+  assert.deepEqual([field.kind, field.default, field.experimental], ['boolean', false, true])
+  assert.deepEqual(field.label, { en: 'Pick by type too', zh: '按类型自动选' })
+  assert.deepEqual(field.needs, { key: 'advanced.coreMemory', in: [true] })
+  const keys = FIELDS.find((g) => g.group === 'advanced').fields.map((f) => f.key)
+  assert.equal(keys.indexOf('coreAutoPick'), keys.indexOf('coreMemory') + 1)
+  for (const lang of ['en', 'zh']) {
+    const help = field.help[lang]
+    assert.ok(help.includes('identity') || help.includes('身份'), `${lang}: says which type is picked`)
+    assert.ok(help.includes('advanced.toolFields'), `${lang}: names the setting that gives memories a type`)
+    assert.ok(!help.includes(String.fromCharCode(0x2014)), `${lang}: no em dash`)
+  }
+  assert.match(field.help.en, /off by default/i)
+  assert.match(field.help.zh, /默认关闭/)
+  assert.match(field.help.en, /not make replies better|did not make/i)
+  assert.match(field.help.en, /small talk/i)
+  assert.match(field.help.zh, /闲聊/)
+  assert.match(field.help.en, /restart/i)
+  assert.match(field.help.zh, /重启/)
+  assert.match(SETTING_KEYS['advanced.coreMemory'].help.en, /you choose|you chose|chose on this page/i)
+  assert.equal(readConfig({ advanced: { coreAutoPick: true } }).advanced.coreAutoPick, true)
+  assert.equal(readConfig({ advanced: { coreAutoPick: 'yes' } }).advanced.coreAutoPick, false)
+  assert.ok(buildConfigSchema(recordingSchema()).dict.advanced.dict.coreAutoPick)
 })
 
 test('the schema does not carry the page-only attributes of a field', () => {

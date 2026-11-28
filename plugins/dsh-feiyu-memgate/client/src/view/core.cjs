@@ -6,7 +6,7 @@
 // memory to it too; this file only draws them and passes the presses on. It changes nothing by itself.
 
 const { h } = require('../react.cjs')
-const { errorKey, howKey, isEmpty, rowErrorKey, rows, summary } = require('../model/core.cjs')
+const { emptyKey, errorKey, howKey, isEmpty, rowErrorKey, rows, summary } = require('../model/core.cjs')
 const { Button, Tag } = require('../kit/controls.cjs')
 const { Group, Notice } = require('../kit/layout.cjs')
 
@@ -48,7 +48,7 @@ function CorePanel(props) {
     else if (core.code === 'unsupported') body = h(Notice, { role: 'status' }, h('p', null, t(errorKey('unsupported'))))
     else body = h(Notice, { tone: 'warn', role: 'alert' }, h('p', null, t(errorKey('failed'))), retry('retry'))
   } else if (isEmpty(core.answer)) {
-    body = h('p', { className: 'fmg-note', role: 'status' }, t('core.empty'))
+    body = h('p', { className: 'fmg-note', role: 'status' }, t(emptyKey(core.answer)))
   } else {
     const list = rows(core.answer)
     const count = summary(core.answer)

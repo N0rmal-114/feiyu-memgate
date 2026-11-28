@@ -1,6 +1,7 @@
 'use strict'
 // Core memory (Retrieval tab): the answer of the host half's core route turned into what the panel shows.
-// Pure. The answer is { ok: true, day, core, leftOut, removed, characters, budget } (src/routes.js): `core`
+// Pure. The answer is { ok: true, day, core, leftOut, removed, characters, budget, rule } (src/routes.js; `rule`
+// is 'identity' when the gateway also picks by type, else 'none'): `core`
 // holds { source, id, text, date?, how } with how 'added' (the owner added it) or 'rule' (picked by the
 // type "identity"), `leftOut` the memories the owner added that did not fit the budget, `removed` the ones the
 // owner took out (the text is missing when the memory no longer exists). A button sends a mark for one row:
@@ -91,9 +92,14 @@ function canAdd(row) {
   return Boolean(row) && typeof row.text === 'string' && row.text !== '' && typeof row.id === 'string' && row.id !== '' && typeof row.source === 'string' && row.source !== ''
 }
 
+/** The key of the text of an empty panel: the longer one only when the gateway picks by type (`rule` is "identity"). */
+function emptyKey(answer) {
+  return answer && typeof answer === 'object' && answer.rule === 'identity' ? 'core.emptyIdentity' : 'core.empty'
+}
+
 /** The key of the tag text of a core row, or null for a row that carries no known way in. */
 function howKey(how) {
   return Object.prototype.hasOwnProperty.call(HOW, how) ? HOW[how] : null
 }
 
-module.exports = { errorKey, rowErrorKey, keyOf, rows, summary, isEmpty, holds, canAdd, howKey }
+module.exports = { errorKey, rowErrorKey, keyOf, rows, summary, isEmpty, holds, canAdd, howKey, emptyKey }

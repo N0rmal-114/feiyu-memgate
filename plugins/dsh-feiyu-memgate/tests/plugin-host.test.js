@@ -471,6 +471,7 @@ const CORE_DETAIL = {
   removed: [{ id: 'm-4', source: 'memories', text: 'Likes green tea after lunch' }, { id: 'm-5', source: 'memories' }],
   characters: 49,
   budget: 800,
+  rule: 'identity',
 }
 
 function coreSetup({ handlers, values } = {}) {
@@ -523,7 +524,14 @@ test('the core route: GET asks the gateway for the management view and passes th
 
 test('the core route: missing lists read as empty and missing numbers as 0', async () => {
   const { route } = coreSetup({ handlers: { standing: async () => ({ ok: true, day: '2026-11-28', core: [] }) } })
-  assert.deepEqual(JSON.parse((await getCore(route)).body), { ok: true, day: '2026-11-28', core: [], leftOut: [], removed: [], characters: 0, budget: 0 })
+  assert.deepEqual(JSON.parse((await getCore(route)).body), { ok: true, day: '2026-11-28', core: [], leftOut: [], removed: [], characters: 0, budget: 0, rule: 'none' })
+})
+
+test('the core route: the rule is passed on, and reads as none when the gateway did not say (or said something else)', async () => {
+  for (const [given, expected] of [['none', 'none'], ['identity', 'identity'], [undefined, 'none'], ['other', 'none']]) {
+    const { route } = coreSetup({ handlers: { standing: async () => ({ ok: true, day: '2026-11-28', core: [], ...(given === undefined ? {} : { rule: given }) }) } })
+    assert.equal(JSON.parse((await getCore(route)).body).rule, expected, String(given))
+  }
 })
 
 test('the core route: off while the setting or automatic recall is off, and the gateway is not called', async () => {

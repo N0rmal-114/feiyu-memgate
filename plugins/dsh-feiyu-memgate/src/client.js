@@ -472,6 +472,7 @@ export function createClient({ url, token, fetch: fetchImpl = globalThis.fetch, 
         if (Array.isArray(data.removed)) out.removed = cleanCoreList(data.removed, { textOptional: true })
         if (Number.isInteger(data.characters) && data.characters >= 0) out.characters = data.characters
         if (Number.isInteger(data.budget) && data.budget >= 0) out.budget = data.budget
+        if (data.rule === 'none' || data.rule === 'identity') out.rule = data.rule
       }
       return out
     } catch {

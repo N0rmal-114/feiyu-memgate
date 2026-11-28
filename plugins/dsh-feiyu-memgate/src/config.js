@@ -282,9 +282,14 @@ const GROUPS = [
       // is said in the help, as the other experimental switches do: a `needs` entry must sit in the same page
       // section as the setting it needs, and this one has a section of its own.
       bool('coreMemory', false, { en: 'Core memory', zh: '核心记忆' }, {
-        en: 'Experimental. A few memories about you are given to the model at the start of every conversation, whatever your first message is about. You choose them on this page. Memories saved with the type "identity" are picked automatically; a memory has a type only while "Kind and event date on the memory tool" (advanced.toolFields) is on. Needs modules.autoRecall. Off by default. Changing it restarts the gateway the plugin runs.',
-        zh: '实验性功能。每次对话一开始，不管你的第一条消息在说什么，都会把几条关于你的记忆交给模型。这几条由你在本页挑选；保存时类型为“身份”（identity）的记忆会被自动选中。只有开启“记忆工具可填写类型和日期”（advanced.toolFields）后，记忆才有类型。需要 modules.autoRecall。默认关闭。修改本项会重启插件运行的网关。',
+        en: 'Experimental. A few memories about you are given to the model at the start of every conversation, whatever your first message is about. You choose them on this page. The model is given the memories you choose on this page, and nothing else unless "Pick by type too" (advanced.coreAutoPick) is on. Needs modules.autoRecall. Off by default. Changing it restarts the gateway the plugin runs.',
+        zh: '实验性功能。每次对话一开始，不管你的第一条消息在说什么，都会把几条关于你的记忆交给模型。交给模型的是你在本页挑选的记忆；只有打开“按类型自动选”（advanced.coreAutoPick），才会再加上别的。需要 modules.autoRecall。默认关闭。修改本项会重启插件运行的网关。',
       }, { experimental: true }),
+      // The second switch of core memory: the gateway's own rule. Same page section as coreMemory, so `needs` is allowed.
+      bool('coreAutoPick', false, { en: 'Pick by type too', zh: '按类型自动选' }, {
+        en: 'Experimental. When on, memories saved with the type "identity" are also put into core memory, without you choosing them. A memory has a type only while "Kind and event date on the memory tool" (advanced.toolFields) is on. Off by default: in the project\'s own test it did not make replies better, and small talk brought up memories more often. Changing it restarts the gateway the plugin runs.',
+        zh: '实验性功能。打开后，保存时类型为“身份”（identity）的记忆也会自动放进核心记忆，不用你来选。只有开启“记忆工具可填写类型和日期”（advanced.toolFields）后，记忆才有类型。默认关闭：在项目自己的测试里，它没有让回复变好，闲聊时还更常提起记忆。修改本项会重启插件运行的网关。',
+      }, { experimental: true, needs: { key: 'advanced.coreMemory', in: [true] } }),
     ],
   },
 ]
