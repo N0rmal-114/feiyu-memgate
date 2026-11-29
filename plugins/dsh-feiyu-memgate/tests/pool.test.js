@@ -3,7 +3,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  DECAY, MAX_ITEMS, MAX_SESSIONS, PICK_FROM, RECENT_FROM, RECENT_MAX_ITEMS, RECENT_VERSION, advance, carry, parseSaved, planSave, snapshot, createPool, enter, mentions, offer, pick, reinforce, takePending,
+  DECAY, MAX_ITEMS, MAX_SESSIONS, PICK_FROM, RECENT_FROM, RECENT_MAX_ITEMS, RECENT_VERSION, advance, carry, noteExcerpt, parseSaved, planSave, snapshot, createPool, enter, memoryOf, mentions, offer, pick, reinforce, repeatsExcerpt, takePending,
 } from '../src/pool.js'
 
 const memory = (text, extra = {}) => ({ text, ...extra })
@@ -335,4 +335,105 @@ test('carry: expires after the days, and a file dated more than a day ahead is n
   assert.equal(n(at(NOW + DAY_MS)), 1, 'a day ahead is a clock difference')
   assert.equal(n(at(NOW + DAY_MS + 1)), 0)
   assert.equal(n(at(NOW + 400 * DAY_MS)), 0)
+})
+
+// ---------------------------------------------------------------- excerpts of long memories
+
+const piece = (start, end, extra = {}) => ({ text: `piece ${start}-${end}`, source: 'memories', id: 'long-1', excerpt: { start, end, of: 4000 }, ...extra })
+
+test('memoryOf keeps the id and an excerpt of three non-negative integers, and drops a malformed excerpt', () => {
+  assert.deepEqual(memoryOf(piece(0, 600)), { text: 'piece 0-600', source: 'memories', id: 'long-1', excerpt: { start: 0, end: 600, of: 4000 } })
+  assert.deepEqual(memoryOf({ text: 'whole', source: 'memories' }), { text: 'whole', source: 'memories' })
+  for (const excerpt of [null, 5, 'x', [], {}, { start: 0, end: 600 }, { start: -1, end: 600, of: 4000 }, { start: 0, end: 1.5, of: 4000 }, { start: '0', end: 6, of: 9 }]) {
+    assert.ok(!('excerpt' in memoryOf({ text: 'a', excerpt })), JSON.stringify(excerpt))
+  }
+})
+
+test('the pool gives an excerpted memory back with its excerpt, and one given whole without', () => {
+  const state = fresh()
+  advance(state, { decay: true })
+  enter(state, [piece(600, 1200), memory('whole one')])
+  const picked = pick(state, { limit: 5 })
+  assert.deepEqual(picked.find((m) => m.text === 'piece 600-1200').excerpt, { start: 600, end: 1200, of: 4000 })
+  assert.ok(!('excerpt' in picked.find((m) => m.text === 'whole one')) || picked.find((m) => m.text === 'whole one').excerpt === undefined)
+})
+
+test('a second lookup that found an excerpt keeps it for the next turn', () => {
+  const state = fresh()
+  advance(state, {})
+  assert.ok(offer(state, [piece(0, 600)], 2))
+  advance(state, {})
+  assert.deepEqual(takePending(state)[0].excerpt, { start: 0, end: 600, of: 4000 })
+})
+
+test('repeatsExcerpt: nothing is a repeat until a span of that memory was noted', () => {
+  const state = fresh()
+  assert.equal(repeatsExcerpt(state, piece(0, 600)), false)
+  noteExcerpt(state, piece(0, 600))
+  assert.equal(repeatsExcerpt(state, piece(0, 600)), true, 'the same span again')
+  assert.equal(repeatsExcerpt(state, piece(0, 300)), true, 'inside a span given')
+  assert.equal(repeatsExcerpt(state, piece(600, 1200)), false, 'the next piece is new information')
+})
+
+test('repeatsExcerpt: at least half of the characters inside spans already given is a repeat; less is not', () => {
+  const state = fresh()
+  noteExcerpt(state, piece(0, 600))
+  assert.equal(repeatsExcerpt(state, piece(300, 900)), true, 'exactly half')
+  assert.equal(repeatsExcerpt(state, piece(301, 901)), false, 'one character under half')
+  assert.equal(repeatsExcerpt(state, piece(540, 1140)), false, 'a tenth')
+  // Several spans count together.
+  noteExcerpt(state, piece(900, 1200))
+  assert.equal(repeatsExcerpt(state, piece(500, 1000)), false, '100 + 100 of 500')
+  assert.equal(repeatsExcerpt(state, piece(400, 1100)), true, '200 + 200 of 700')
+  assert.equal(repeatsExcerpt(state, piece(550, 1000)), false, '50 + 100 of 450')
+})
+
+test('repeatsExcerpt: only the same memory (source and id) counts; a memory without an id or a malformed excerpt is never a repeat and is not noted', () => {
+  const state = fresh()
+  noteExcerpt(state, piece(0, 600))
+  assert.equal(repeatsExcerpt(state, piece(0, 600, { id: 'long-2' })), false)
+  assert.equal(repeatsExcerpt(state, piece(0, 600, { source: 'other' })), false)
+  const anonymous = { text: 'x', excerpt: { start: 0, end: 600, of: 4000 } }
+  noteExcerpt(state, anonymous)
+  assert.equal(repeatsExcerpt(state, anonymous), false)
+  const bad = { text: 'x', source: 'memories', id: 'long-9', excerpt: { start: 0, end: 600 } }
+  noteExcerpt(state, bad)
+  assert.equal(repeatsExcerpt(state, bad), false)
+  assert.equal(repeatsExcerpt(state, { text: 'whole', source: 'memories', id: 'long-1' }), false, 'a whole memory is not an excerpt')
+})
+
+test('repeatsExcerpt: the spans live in one conversation only, and go with its state', () => {
+  const pools = createPool()
+  noteExcerpt(pools.touch('a'), piece(0, 600))
+  assert.equal(repeatsExcerpt(pools.touch('a'), piece(0, 600)), true)
+  assert.equal(repeatsExcerpt(pools.touch('b'), piece(0, 600)), false, 'another conversation')
+  pools.drop('a')
+  assert.equal(repeatsExcerpt(pools.touch('a'), piece(0, 600)), false, 'dropped with the state')
+  noteExcerpt(pools.touch('c'), piece(0, 600))
+  pools.clear()
+  assert.equal(repeatsExcerpt(pools.touch('c'), piece(0, 600)), false, 'cleared with the pool')
+})
+
+test('repeatsExcerpt: the notes are bounded per conversation', () => {
+  const state = fresh()
+  for (let i = 0; i < 500; i++) noteExcerpt(state, piece(0, 600, { id: `m${i}` }))
+  assert.ok(state.excerpts.size <= 200)
+  assert.equal(repeatsExcerpt(state, piece(0, 600, { id: 'm499' })), true, 'the newest are kept')
+})
+
+test('the recent pool saves and carries the excerpt of a piece, and parseSaved drops a malformed one', () => {
+  const state = fresh()
+  advance(state, { decay: true })
+  enter(state, [piece(0, 600), memory('whole one')])
+  const snap = snapshot(state, { session: 'chat-a', now: NOW })
+  assert.deepEqual(snap.items.find((i) => i.text === 'piece 0-600').excerpt, { start: 0, end: 600, of: 4000 })
+  assert.ok(!('excerpt' in snap.items.find((i) => i.text === 'whole one')))
+  assert.ok(!('id' in snap.items[0]), 'the id is not saved')
+  const saved = parseSaved(JSON.parse(JSON.stringify(snap)))
+  assert.deepEqual(saved.items.find((i) => i.text === 'piece 0-600').excerpt, { start: 0, end: 600, of: 4000 })
+  const carried = carry(saved, { session: 'chat-b', now: NOW, days: 7, size: 5 })
+  assert.deepEqual(carried.find((m) => m.text === 'piece 0-600').excerpt, { start: 0, end: 600, of: 4000 })
+  const broken = { ...JSON.parse(JSON.stringify(snap)) }
+  broken.items[0].excerpt = { start: 0, end: 'x', of: 4 }
+  assert.ok(!('excerpt' in parseSaved(broken).items[0]))
 })

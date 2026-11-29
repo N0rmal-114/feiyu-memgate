@@ -52,12 +52,12 @@ const NOW_TIME = `2026-11-17T20:15:03${offsetText(NOW)}`
 
 test('registers every default module and nothing for autoCapture', () => {
   const { host, plugin } = setup()
-  assert.deepEqual(plugin.activeModules().sort(), ['autoRecall', 'commands', 'promptSection', 'rememberTool', 'searchTool'])
+  assert.deepEqual(plugin.activeModules().sort(), ['autoRecall', 'commands', 'promptSection', 'recallState', 'rememberTool', 'searchTool'])
   assert.equal(host.commands.size, 0, 'no chat command while the host has no command registry')
   assert.equal(host.count('agent/pre-step'), 1)
   assert.deepEqual([...host.tools.keys()].sort(), [TOOL_REMEMBER, TOOL_SEARCH])
   assert.equal(host.sections.size, 1)
-  assert.equal(host.count('session/event'), 0)
+  assert.equal(host.count('session/event'), 1, 'the end of a turn is read: the spans of excerpts are kept per conversation (skipRepeats and excerpts are on)')
   assert.equal(host.count('loader/volatile-update'), 1)
 })
 
@@ -389,7 +389,7 @@ test('memgate_remember describes the three rules of a good memory, in English', 
 })
 
 test('autoCapture sends the user messages of a turn after it ends, stripped, and only when on', async () => {
-  const { host, clients } = setup({ config: { modules: { autoCapture: true } }, now: () => NOW })
+  const { host, clients } = setup({ config: { modules: { autoCapture: true }, advanced: { language: 'en', excerpts: false } }, now: () => NOW })
   assert.equal(host.count('session/event'), 1)
   const session = fakeSession()
   const child = fakeSession({ id: 'child', header: { origin: 'subagent', delegationDepth: 1 } })
@@ -403,7 +403,7 @@ test('autoCapture sends the user messages of a turn after it ends, stripped, and
   assert.equal(clients.calls.rememberMessages.length, 1)
   assert.deepEqual(clients.calls.rememberMessages[0].messages, [{ role: 'user', content: 'I moved to Hangzhou', time: NOW_TIME, speaker: 'dsh:local', origin: 'said' }])
 
-  const off = setup()
+  const off = setup({ config: { advanced: { language: 'en', excerpts: false } } })
   assert.equal(off.host.count('session/event'), 0)
 })
 
@@ -922,7 +922,7 @@ const on = (advanced = {}, extra = {}) => ({ advanced: { language: 'en', afterth
 const pooled = (advanced = {}) => ({ advanced: { language: 'en', conversationPool: true, ...advanced } })
 
 test('both settings off: nothing is registered, nothing is read at the end of a turn, no second lookup', async () => {
-  const { host, clients, plugin } = setup({ handlers: { recall: async () => found(M_OOLONG) } })
+  const { host, clients, plugin } = setup({ config: { advanced: { language: 'en', excerpts: false } }, handlers: { recall: async () => found(M_OOLONG) } })
   assert.deepEqual(plugin.activeModules().sort(), ['autoRecall', 'commands', 'promptSection', 'rememberTool', 'searchTool'])
   assert.equal(host.count('session/event'), 0)
   assert.equal(host.count('session/disposed'), 0)
@@ -936,25 +936,25 @@ test('both settings off: nothing is registered, nothing is read at the end of a 
 
 test('the second lookup registers its listeners with autoRecall and afterthought, without autoCapture, and removes them live', () => {
   const modules = volatile({ autoRecall: true, rememberTool: false, searchTool: false, promptSection: false, autoCapture: false, commands: false })
-  const advanced = volatile({ language: 'en', afterthought: false, conversationPool: false })
+  const advanced = volatile({ language: 'en', excerpts: false, afterthought: false, conversationPool: false })
   const { host, plugin } = setup({ config: { modules, advanced } })
   assert.equal(host.count('session/event'), 0)
   assert.equal(host.count('session/disposed'), 0)
-  advanced.set({ language: 'en', afterthought: true, conversationPool: false })
+  advanced.set({ language: 'en', excerpts: false, afterthought: true, conversationPool: false })
   plugin.reconcile()
   assert.equal(host.count('session/event'), 1)
   assert.equal(host.count('session/disposed'), 1)
   assert.deepEqual(plugin.activeModules().sort(), ['autoRecall', 'recallState'])
   plugin.reconcile()
   assert.equal(host.count('session/event'), 1, 'a second reconcile registers nothing twice')
-  advanced.set({ language: 'en', afterthought: false, conversationPool: true })
+  advanced.set({ language: 'en', excerpts: false, afterthought: false, conversationPool: true })
   plugin.reconcile()
   assert.equal(host.count('session/event'), 1, 'the pool alone reads the end of a turn: it strengthens what the reply used')
   assert.equal(host.count('session/disposed'), 1, 'and drops a conversation with its session')
-  advanced.set({ language: 'en', afterthought: false, conversationPool: false })
+  advanced.set({ language: 'en', excerpts: false, afterthought: false, conversationPool: false })
   plugin.reconcile()
   assert.equal(host.count('session/event') + host.count('session/disposed'), 0)
-  advanced.set({ language: 'en', afterthought: true, conversationPool: true })
+  advanced.set({ language: 'en', excerpts: false, afterthought: true, conversationPool: true })
   plugin.reconcile()
   assert.equal(host.count('session/event'), 1)
   modules.set({ autoRecall: false, rememberTool: false, searchTool: false, promptSection: false, autoCapture: false, commands: false })
@@ -964,13 +964,13 @@ test('the second lookup registers its listeners with autoRecall and afterthought
 
 test('the second lookup and automatic capture keep their own listeners', () => {
   const modules = volatile({ autoRecall: true, rememberTool: false, searchTool: false, promptSection: false, autoCapture: true, commands: false })
-  const advanced = volatile({ language: 'en', afterthought: false })
+  const advanced = volatile({ language: 'en', excerpts: false, afterthought: false })
   const { host, plugin } = setup({ config: { modules, advanced } })
   assert.equal(host.count('session/event'), 1)
-  advanced.set({ language: 'en', afterthought: true })
+  advanced.set({ language: 'en', excerpts: false, afterthought: true })
   plugin.reconcile()
   assert.equal(host.count('session/event'), 2)
-  advanced.set({ language: 'en', afterthought: false })
+  advanced.set({ language: 'en', excerpts: false, afterthought: false })
   plugin.reconcile()
   assert.equal(host.count('session/event'), 1, 'capture stays')
 })
@@ -1350,7 +1350,7 @@ test('the conversation pool: a reply is read only for a turn that was planned an
 
 test('both settings off: a reply that uses a memory changes nothing, and no session listener exists', async () => {
   const handlers = { recall: async (query) => (query.startsWith('Tell me') ? found(M_CAT) : noneFound()) }
-  const { host, clients } = setup({ handlers })
+  const { host, clients } = setup({ config: { advanced: { language: 'en', excerpts: false } }, handlers })
   assert.equal(host.count('session/event'), 0)
   const talk = conversation(host)
   await talk.turn('Tell me something', 'Biscuit the cat is adorable.')
@@ -1433,16 +1433,16 @@ test('the conversation pool: sessions have their own pool, and disposal drops it
 
 test('the conversation pool: switching it off forgets the pool, and with it on again nothing old returns', async () => {
   const handlers = { recall: async (query) => (query.startsWith('Tell me') ? found(M_OOLONG) : noneFound()) }
-  const advanced = volatile({ language: 'en', conversationPool: true })
+  const advanced = volatile({ language: 'en', excerpts: false, conversationPool: true })
   const { host, plugin } = setup({ config: { advanced }, handlers })
   const talk = conversation(host)
   await talk.turn('Tell me about oolong')
   await talk.turn('More oolong')
-  advanced.set({ language: 'en', conversationPool: false })
+  advanced.set({ language: 'en', excerpts: false, conversationPool: false })
   plugin.reconcile()
   assert.equal(host.count('session/disposed'), 0)
   await talk.turn('Even more oolong')
-  advanced.set({ language: 'en', conversationPool: true })
+  advanced.set({ language: 'en', excerpts: false, conversationPool: true })
   plugin.reconcile()
   talk.compact()
   const back = await talk.turn('Oolong, oolong')
@@ -1659,7 +1659,7 @@ test('recent pool: with everything off nothing is written, read or deleted', asy
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'memgate-recent-'))
   const file = path.join(folder, 'recent-pool.json')
   fs.writeFileSync(file, '{"left":"alone"}')
-  const { host, plugin } = setup({ config: { gateway: { mode: 'external', dataDir: folder }, external: EXTERNAL }, handlers: { recall: async () => found(M_CAT) } })
+  const { host, plugin } = setup({ config: { advanced: { language: 'en', excerpts: false }, gateway: { mode: 'external', dataDir: folder }, external: EXTERNAL }, handlers: { recall: async () => found(M_CAT) } })
   assert.equal(host.count('session/event'), 0)
   await conversation(host, { id: 'a' }).turn('Tell me something about the cat', 'Biscuit the cat is adorable.')
   const next = await conversation(host, { id: 'b' }).turn('And now something else?')
@@ -2923,4 +2923,129 @@ test('core memory: the plugin hands the settings page what it needs: the client 
   const { plugin } = setup({ config: coreConfig() })
   assert.equal(typeof plugin.clearCoreCache, 'function')
   assert.equal(plugin.clearCoreCache(), undefined)
+})
+
+// ------------------------------------------------------------------ excerpts of long memories
+
+const SPAN_OF = (start, end) => ({ start, end, of: 4000 })
+const PIECE_TEXT = (start, end) => `A long diary entry, characters ${start} to ${end}`
+const piece = (start, end, extra = {}) => ({ text: PIECE_TEXT(start, end), source: 'memories', id: 'diary-1', excerpt: SPAN_OF(start, end), ...extra })
+const piecesAnswer = (...results) => async () => ({ results, more: 0, failed: 0, busy: 0 })
+
+test('an excerpt is labelled in the memory block, with its date, in both languages', async () => {
+  for (const [language, label] of [['en', '(memory, 2026-03-09, excerpt)'], ['zh', '（记忆，2026-03-09，节选）']]) {
+    const { host } = setup({ config: toned({ language }), handlers: { recall: piecesAnswer(piece(0, 600, { date: '2026-03-09' }), { text: 'A whole one', source: 'memories', id: 'w' }) } })
+    const decision = await host.preStep(preStepPayload())
+    const lines = itemLines(mainOf(decision))
+    assert.ok(lines[0].startsWith(`- ${label}`), lines[0])
+    assert.ok(!/excerpt|节选/.test(lines[1]), 'a memory given whole is not labelled')
+  }
+})
+
+test('an excerpt is labelled in the answer of memgate_search too', async () => {
+  const { host } = setup({ config: toned(), handlers: { recall: piecesAnswer(piece(600, 1200)) } })
+  const answer = await host.tools.get(TOOL_SEARCH).execute({ query: 'diary' }, {})
+  assert.equal(answer.status, 'found')
+  assert.ok(answer.text.includes(`- (memory, excerpt) ${PIECE_TEXT(600, 1200)}`), answer.text)
+})
+
+test('the relevance check keeps the excerpt of the memories it keeps', async () => {
+  const llm = fakeLlm({ answer: '2' })
+  const { host } = setup({ config: checked(), handlers: { recall: piecesAnswer({ text: M_VIOLIN, source: 'memories', id: 'v' }, piece(0, 600)) } })
+  host.provide('llm', llm)
+  const decision = await host.preStep(preStepPayload({ text: TEA }))
+  assert.deepEqual(itemLines(mainOf(decision)), [`- (memory, excerpt) ${PIECE_TEXT(0, 600)}`])
+})
+
+test('the cap per turn keeps the excerpt of the memories it keeps', async () => {
+  const answers = [[{ text: M_VIOLIN, source: 'memories', id: 'v' }], [piece(0, 600), { text: M_CAT, source: 'memories', id: 'c' }]]
+  const turns = await chat(answers, { config: { advanced: { language: 'en', showAge: false, maxNewPerTurn: 1 } } })
+  assert.equal(itemsOf(turns[1][0]).length, 1)
+  assert.ok(itemsOf(turns[1][0])[0].startsWith('- (memory, excerpt) '))
+})
+
+test('the conversation pool brings an excerpt back as an excerpt', async () => {
+  const handlers = { recall: async (query) => (query.startsWith('Tell me') ? { results: [piece(0, 600)], more: 0, failed: 0, busy: 0 } : noneFound()) }
+  const { host } = setup({ config: pooled({ showAge: false }), handlers })
+  const talk = conversation(host)
+  await talk.turn('Tell me about the diary')
+  talk.compact()
+  const back = await talk.turn('What was in there?')
+  const extra = secondOf(back)
+  assert.ok(extra, 'the pool gave the piece back after the compaction')
+  assert.deepEqual(itemLines(extra), [`- (memory, excerpt) ${PIECE_TEXT(0, 600)}`])
+})
+
+test('the second lookup keeps the excerpt of what it found', async () => {
+  const handlers = { recall: async (query) => (query.includes('diary') ? { results: [piece(600, 1200)], more: 0, failed: 0, busy: 0 } : noneFound()) }
+  const { host } = setup({ config: on({ showAge: false }), handlers })
+  const talk = conversation(host)
+  await talk.turn('Tell me something', 'Your diary has a long entry about the lake.')
+  const next = await talk.turn('What else?')
+  assert.deepEqual(itemLines(secondOf(next)), [`- (memory, excerpt) ${PIECE_TEXT(600, 1200)}`])
+})
+
+// The repeat rule: with skipRepeats on, the same piece of a long memory is not given twice in a conversation.
+function excerptChat({ advanced = {}, answers, more = 0 }) {
+  const queue = [...answers]
+  return setup({ config: { advanced: { language: 'en', showAge: false, ...advanced } }, handlers: { recall: async () => ({ results: queue.shift() ?? [], more, failed: 0, busy: 0 }) } })
+}
+// The text differs from turn to turn on purpose: the text rule of skipRepeats must not be what leaves it out.
+const again = (start, end, extra = {}) => piece(start, end, { text: `${PIECE_TEXT(start, end)} (cut a little differently)`, ...extra })
+
+test('excerpt repeats: the same span of the same memory is left out, whatever its text, with skipRepeats on', async () => {
+  const { host } = excerptChat({ answers: [[piece(0, 600)], [again(0, 600)], [again(100, 500)]] })
+  const talk = conversation(host)
+  assert.equal(itemLines(mainOf(await talk.turn('First question about the diary'))).length, 1)
+  assert.equal(mainOf(await talk.turn('Second question about the diary')), undefined, 'the same span again')
+  assert.equal(mainOf(await talk.turn('Third question about the diary')), undefined, 'a span inside the one given')
+})
+
+test('excerpt repeats: a span that overlaps by less than half is given, and remembered', async () => {
+  const { host } = excerptChat({ answers: [[piece(0, 600)], [again(540, 1140)], [again(560, 1100)], [again(1000, 1600)]] })
+  const talk = conversation(host)
+  await talk.turn('First question about the diary')
+  assert.equal(itemLines(mainOf(await talk.turn('Second question about the diary'))).length, 1, 'a tenth of it was given: new information')
+  assert.equal(mainOf(await talk.turn('Third question about the diary')), undefined, 'now inside what was given')
+  assert.equal(itemLines(mainOf(await talk.turn('Fourth question about the diary'))).length, 1, 'the part past the end is new')
+})
+
+test('excerpt repeats: only the same memory counts', async () => {
+  const { host } = excerptChat({ answers: [[piece(0, 600)], [again(0, 600, { id: 'diary-2' })]] })
+  const talk = conversation(host)
+  await talk.turn('First question about the diary')
+  assert.equal(itemLines(mainOf(await talk.turn('Second question about the diary'))).length, 1, 'another memory, the same span')
+})
+
+test('excerpt repeats: another conversation is given the piece', async () => {
+  const { host } = excerptChat({ answers: [[piece(0, 600)], [again(0, 600)]] })
+  const one = conversation(host, { id: 'chat-one' })
+  const two = conversation(host, { id: 'chat-two' })
+  await one.turn('First question about the diary')
+  assert.equal(itemLines(mainOf(await two.turn('First question about the diary'))).length, 1)
+})
+
+test('excerpt repeats: skipRepeats off gives the piece again', async () => {
+  const { host } = excerptChat({ advanced: { skipRepeats: false }, answers: [[piece(0, 600)], [again(0, 600)]] })
+  const talk = conversation(host)
+  await talk.turn('First question about the diary')
+  assert.equal(itemLines(mainOf(await talk.turn('Second question about the diary'))).length, 1)
+})
+
+test('excerpt repeats: the state goes with the conversation, in memory only', async () => {
+  const { host } = excerptChat({ answers: [[piece(0, 600)], [again(0, 600)], [again(0, 600)]] })
+  const talk = conversation(host)
+  await talk.turn('First question about the diary')
+  assert.equal(mainOf(await talk.turn('Second question about the diary')), undefined)
+  host.emit('session/disposed', talk.session)
+  assert.equal(itemLines(mainOf(await talk.turn('Third question about the diary'))).length, 1, 'the conversation was closed: its state is gone')
+})
+
+test('excerpt repeats: a memory given whole follows the text rule only, and more is passed on', async () => {
+  const { host } = excerptChat({ answers: [[piece(0, 600)], [again(0, 600), { text: 'A new whole memory', source: 'memories', id: 'n' }]], more: 4 })
+  const talk = conversation(host)
+  await talk.turn('First question about the diary')
+  const next = await talk.turn('Second question about the diary')
+  assert.deepEqual(itemLines(mainOf(next)), ['- (memory) A new whole memory'])
+  assert.match(blockOf(mainOf(next)), /4 more related memories did not fit\./)
 })

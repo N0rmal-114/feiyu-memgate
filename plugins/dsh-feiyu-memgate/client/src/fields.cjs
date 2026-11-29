@@ -490,6 +490,19 @@ const FIELDS = [
         }
       },
       {
+        "key": "excerpts",
+        "kind": "boolean",
+        "default": true,
+        "label": {
+          "en": "Deliver an excerpt of a memory that is too long to give whole",
+          "zh": "长记忆交一段节选"
+        },
+        "help": {
+          "en": "A memory longer than the whole character budget of a recall (1500 characters) used to be left out. With this on, the gateway delivers a piece of it instead, at most 600 characters, cut at a sentence boundary and chosen for what it shares with the message, and only when the memory matches the message strongly; the block labels it as an excerpt. Off: such a memory is left out and counted in the \"more\" line. Managed gateway only: with an external gateway the plugin does not configure stages, so this does nothing there.",
+          "zh": "比一次召回的整个字数预算（1500 字）还长的记忆，过去会被略过。开启后，网关改为交其中一段，最多 600 字，在句子边界处切开，并选与消息重合最多的一段，且只在这条记忆与消息高度匹配时才交；记忆块里会标明“节选”。关闭：这样的记忆不交，计入“还有 N 条”。仅限内置网关：使用外部网关时插件不配置处理阶段，此项无效。"
+        }
+      },
+      {
         "key": "showAge",
         "kind": "boolean",
         "default": true,

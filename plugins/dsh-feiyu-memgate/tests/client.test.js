@@ -870,3 +870,46 @@ test('markCore: the log shows kinds only, never an id, a source, an account or t
     assert.ok(shown.includes('http 404 unknown_memory'))
     for (const word of ['secret-source', 'secret-id-88', 'secret-account', TOKEN]) assert.ok(!shown.includes(word), word)
   }))
+
+// ------------------------------------------------------------------ excerpts of long memories
+
+test('recall: an excerpt of three non-negative integers survives, a malformed one is dropped and the item stays', () => {
+  const piece = { start: 600, end: 1200, of: 4100 }
+  return withServer((req, res) => json(res, 200, {
+    results: [
+      { id: 'a', source: 'core', text: 'piece', score: 0.9, excerpt: piece },
+      { id: 'b', source: 'core', text: 'whole', score: 0.8 },
+      { id: 'c', source: 'core', text: 'extra keys', excerpt: { ...piece, note: 'x' } },
+      { id: 'd', text: 'string', excerpt: { start: '0', end: 600, of: 4100 } },
+      { id: 'e', text: 'negative', excerpt: { start: -1, end: 600, of: 4100 } },
+      { id: 'f', text: 'fraction', excerpt: { start: 0, end: 600.5, of: 4100 } },
+      { id: 'g', text: 'missing', excerpt: { start: 0, end: 600 } },
+      { id: 'h', text: 'array', excerpt: [0, 600, 4100] },
+      { id: 'i', text: 'null', excerpt: null },
+      { id: 'j', text: 'text', excerpt: 'yes' },
+      { id: 'k', text: 'zero', excerpt: { start: 0, end: 0, of: 0 } },
+    ],
+  }), async (client) => {
+    const { results } = await client.recallDetail('x')
+    assert.deepEqual(results[0], { id: 'a', source: 'core', text: 'piece', score: 0.9, excerpt: piece })
+    assert.deepEqual(results[1], { id: 'b', source: 'core', text: 'whole', score: 0.8 })
+    assert.deepEqual(results[2].excerpt, piece)
+    for (const r of results.slice(3, 10)) assert.ok(!('excerpt' in r), r.id)
+    assert.deepEqual(results[10].excerpt, { start: 0, end: 0, of: 0 })
+    assert.equal(results.length, 11)
+  })
+})
+
+test('explainRecall: a delivered candidate that is an excerpt keeps it, a malformed one loses it', () =>
+  withServer((req, res) => json(res, 200, {
+    candidates: [
+      { ...GOOD, excerpt: { start: 2210, end: 2790, of: 4100 } },
+      { ...GOOD, id: 'm-13', excerpt: { start: 2210, end: 2790 } },
+      { ...GOOD, id: 'm-14', excerpt: 'x' },
+      { ...GOOD, id: 'm-15' },
+    ],
+  }), async (client) => {
+    const { candidates } = await client.explainRecall('hello there')
+    assert.deepEqual(candidates[0].excerpt, { start: 2210, end: 2790, of: 4100 })
+    for (const c of candidates.slice(1)) assert.ok(!('excerpt' in c), c.id)
+  }))

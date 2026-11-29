@@ -38,6 +38,7 @@ class InMemoryBackend(MemoryBackend):
     default_relative_ratio = 0.75  # see the sqlite backend
     broad_min_score = 0.25  # the "broad" profile, same numbers and rule as the sqlite backend
     broad_relative_ratio = 0.70
+    excerpt_min_score = 0.50  # the line for delivering an excerpt of a long memory, see the sqlite backend
     stores_fields = True  # the record fields (model.FIELDS) are kept beside text and date
 
     def __init__(self, writable=True, memories=()):

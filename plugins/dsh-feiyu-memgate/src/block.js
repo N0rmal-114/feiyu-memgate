@@ -18,6 +18,7 @@ const DEFAULTS = {
     label: '记忆',
     more: '还有 %d 条相关的记忆没放下。',
     dateSep: '，',
+    excerpt: '节选',
     open: '（',
     close: '）',
     gap: '',
@@ -31,6 +32,7 @@ const DEFAULTS = {
     label: 'memory',
     more: '%d more related memories did not fit.',
     dateSep: ', ',
+    excerpt: 'excerpt',
     open: '(',
     close: ')',
     gap: ' ',
@@ -159,6 +161,8 @@ export function createFormatter({ lang = 'zh', tag = 'memory_data', labels = {},
         const age = now === null ? '' : ageText(item.date, now, lang)
         if (age) label += d.dateSep + age
       }
+      // A piece of a longer memory, not the whole of it (the gateway's results[].excerpt): only a plain object counts.
+      if (item.excerpt !== null && typeof item.excerpt === 'object' && !Array.isArray(item.excerpt)) label += d.dateSep + d.excerpt
       // The label comes from the configuration, but it is cleaned too: a label is data of the caller.
       lines.push(`- ${d.open}${clean(label)}${d.close}${d.gap}${text}`)
     }

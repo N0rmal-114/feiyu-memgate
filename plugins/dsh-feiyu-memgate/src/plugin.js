@@ -440,7 +440,7 @@ export function createPlugin(ctx, config, deps = {}) {
 
   // The settings a gateway is built from; any change restarts it (the account is in its identity table).
   // Recall limits and the language are not among them: they are read per call.
-  const policyOf = (s) => [s.advanced.profile, s.advanced.dailyWrites, s.advanced.redaction, s.advanced.newerFirst, s.advanced.linkedRecall, s.advanced.forgetting, speakerAccount(s.advanced), s.advanced.coreMemory, s.advanced.coreAutoPick]
+  const policyOf = (s) => [s.advanced.profile, s.advanced.dailyWrites, s.advanced.redaction, s.advanced.newerFirst, s.advanced.linkedRecall, s.advanced.excerpts, s.advanced.forgetting, speakerAccount(s.advanced), s.advanced.coreMemory, s.advanced.coreAutoPick]
   function tierKey(s, tier, f) {
     if (tier === 'endpoint') return [s.retrieval.url, s.retrieval.model, s.retrieval.apiKey]
     // The add-on appearing, changing model, restarting its server or going away changes this key.
@@ -672,7 +672,7 @@ export function createPlugin(ctx, config, deps = {}) {
    * nothing to say: memory off, an empty result, nothing new. `corePending` is the core memory fetch that
    * started with it, or null: what the core block gives this turn is left out of the results.
    */
-  async function recallBlock(plan, signal, corePending = null) {
+  async function recallBlock(plan, signal, corePending = null, state = null) {
     try {
       const s = settings()
       const c = client(s.advanced.recallLimit)
@@ -705,6 +705,12 @@ export function createPlugin(ctx, config, deps = {}) {
         const shown = fmt.seen(plan.blocks)
         results = results.filter((r) => !shown(r?.text))
         if (!results.length) return null
+        // A piece of a long memory that this conversation was given (half of it or more) is not given again; another
+        // piece of the same memory is new information. The state is the conversation's, in memory only.
+        if (state) {
+          results = results.filter((r) => !pool.repeatsExcerpt(state, r))
+          if (!results.length) return null
+        }
       }
       // advanced.relevanceCheck: a model keeps the memories a friend would think of; nothing kept, no block.
       // Before the cap below, so the cap counts memories that passed. Any failure keeps every result.
@@ -838,15 +844,19 @@ export function createPlugin(ctx, config, deps = {}) {
    * the pool's items, and takes the memories a second lookup left for this turn (cleared whatever
    * happens: they are for this turn only). Returns null when neither feature is on or the session has no id.
    */
+  // Whether the spans of the excerpts given are remembered per conversation: with skipRepeats on and excerpts on.
+  const excerptsTracked = (s) => s.modules.autoRecall === true && s.advanced.skipRepeats === true && s.advanced.excerpts === true
+
   function beginTurn(payload, plan) {
     const s = settings()
     const afterthought = s.modules.autoRecall && s.advanced.afterthought
     const pooled = s.modules.autoRecall && s.advanced.conversationPool
     const recent = s.modules.autoRecall && s.advanced.recentPool
     const tracking = pooled || recent // the items, their strengths and the mention rule
+    const repeats = excerptsTracked(s) // the spans of long memories given as excerpts (pool.repeatsExcerpt)
     const id = sessionIdOf(payload.agent?.session)
     if (id === undefined) return null
-    if (!afterthought && !tracking) {
+    if (!afterthought && !tracking && !repeats) {
       chat.drop(id) // a feature that was switched off leaves nothing behind
       return null
     }
@@ -857,7 +867,7 @@ export function createPlugin(ctx, config, deps = {}) {
     const later = pool.takePending(state)
     // Only the first planned turn of a session in this process may carry memories of the one before.
     const carried = recent && state.turn === 1 ? carriedFor(id, s) : []
-    return { s, state, afterthought, pooled, tracking, later: afterthought ? later : [], carried }
+    return { s, state, afterthought, pooled, tracking, repeats, later: afterthought ? later : [], carried }
   }
 
   // ---------------------------------------------------------------- recent pool (advanced.recentPool)
@@ -948,6 +958,7 @@ export function createPlugin(ctx, config, deps = {}) {
       out = at >= 0 ? [...out.slice(0, at + 1), message, ...out.slice(at + 1)] : insertAfterUser(out, message)
     }
     if (turn.tracking) pool.enter(state, block ? [...delivered, ...chosen] : delivered)
+    if (turn.repeats) for (const memory of block ? [...delivered, ...chosen] : delivered) pool.noteExcerpt(state, memory)
     return out
   }
 
@@ -985,7 +996,7 @@ export function createPlugin(ctx, config, deps = {}) {
       } catch (error) {
         log.warn(`feiyu-memgate: core memory skipped (${kindOf(error)})`)
       }
-      const pending = recallBlock(plan, controller.signal, corePending)
+      const pending = recallBlock(plan, controller.signal, corePending, turn?.state)
       let decision
       try {
         decision = await next()
@@ -1269,7 +1280,7 @@ export function createPlugin(ctx, config, deps = {}) {
     // The arguments of memgate_remember are part of its definition: a change of advanced.toolFields registers it again.
     if (active.has('rememberTool') && toolFields !== (s.advanced.toolFields === true)) setModule('rememberTool', false)
     for (const name of MODULE_NAMES) setModule(name, s.modules[name])
-    setModule('recallState', s.modules.autoRecall && (s.advanced.afterthought || s.advanced.conversationPool || s.advanced.recentPool))
+    setModule('recallState', s.modules.autoRecall && (s.advanced.afterthought || s.advanced.conversationPool || s.advanced.recentPool || excerptsTracked(s)))
     // Switching the recent pool off deletes its file (the only thing that does: a plugin that is disposed or
     // an autoRecall that is off leaves it, so it survives a restart).
     if (lastRecent === true && !s.advanced.recentPool) {

@@ -143,7 +143,9 @@ class MemoryBackend(abc.ABC):
     Score lines: `default_min_score` and `default_relative_ratio` (optional) are the lines of the "precise"
     profile; the `default_` prefix is historical, it does not mean the default profile. `broad_min_score` and
     `broad_relative_ratio` are those of "broad", which is the default profile of the stages. A backend that
-    declares no broad line keeps its `default_` line under either profile.
+    declares no broad line keeps its `default_` line under either profile. `excerpt_min_score` (optional) is
+    what a memory longer than the whole character budget has to score before the `budget` stage delivers an
+    excerpt of it; a backend that declares none is held to its `default_` line there.
 
     Failures raise BackendError (or any exception): the gateway counts the store
     as failed for this request and goes on with the others. Error messages must not

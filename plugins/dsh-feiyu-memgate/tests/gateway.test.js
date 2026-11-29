@@ -868,3 +868,28 @@ test('the real gateway with core memory off: standing is not supported, and no s
   assert.ok(!fs.existsSync(path.join(dataDir, 'standing.db')))
   await m.stop()
 })
+
+test('advanced.excerpts: on, the budget stage is the plain name; off, it is { type = "budget", excerpt = false }', () => {
+  const stageLine = (advanced) => gatewayConfig({ port: 4321, dataDir: path.join(os.tmpdir(), 'dsh-memgate-excerpt'), settings: readConfig({ advanced }) })
+    .text.split('\n').find((l) => l.startsWith('stages = '))
+  const on = 'stages = ["min_score", "relative_score", "newer_first", "linked", "record_audience", "fill_text", "drop_oversize", "redact", "dedupe", "budget"]'
+  assert.equal(stageLine({}), on, 'on is the default and the list is what it was')
+  assert.equal(stageLine({ excerpts: true }), on)
+  assert.equal(
+    stageLine({ excerpts: false }),
+    'stages = ["min_score", "relative_score", "newer_first", "linked", "record_audience", "fill_text", "drop_oversize", "redact", "dedupe", { type = "budget", excerpt = false }]',
+  )
+  assert.ok(stageLine({ excerpts: false, redaction: false, linkedRecall: false }).endsWith('"dedupe", { type = "budget", excerpt = false }]'))
+})
+
+test('the configuration with advanced.excerpts off is one the bundled gateway accepts, and the budget stage is not excerpting', { skip }, async (t) => {
+  const dir = tempDir(t)
+  const { text } = gatewayConfig({ port: await freePort(), dataDir: dir, settings: readConfig({ advanced: { excerpts: false } }) })
+  const parse = [
+    'import json, sys, tomllib',
+    'print(json.dumps(tomllib.loads(sys.stdin.buffer.read().decode("utf-8"))["recall"]["stages"][-1]))',
+  ].join('\n')
+  const parsed = spawnSync(python.executable, ['-I', '-B', '-c', parse], { input: text, encoding: 'utf8', windowsHide: true })
+  assert.equal(parsed.status, 0, parsed.stderr)
+  assert.deepEqual(JSON.parse(parsed.stdout), { type: 'budget', excerpt: false })
+})

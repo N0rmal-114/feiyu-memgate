@@ -14,7 +14,7 @@ test('defaults', () => {
     gateway: { mode: 'managed', python: '', dataDir: '' },
     external: { url: '', token: '' },
     advanced: {
-      recallLimit: 8, recallTimeoutMs: 4000, language: 'auto', skipRepeats: true, linkedRecall: true, showAge: true, failureNote: true, captureMinChars: 4, blockTone: 'normal', maxNewPerTurn: 0, relevanceCheck: false, relevanceProvider: '', relevanceModel: '', relevanceTimeoutMs: 3000,
+      recallLimit: 8, recallTimeoutMs: 4000, language: 'auto', skipRepeats: true, linkedRecall: true, excerpts: true, showAge: true, failureNote: true, captureMinChars: 4, blockTone: 'normal', maxNewPerTurn: 0, relevanceCheck: false, relevanceProvider: '', relevanceModel: '', relevanceTimeoutMs: 3000,
       afterthought: false, afterthoughtMax: 2, conversationPool: false, poolSize: 3, recentPool: false, recentSize: 3, recentDays: 7,
       profile: 'broad', dailyWrites: 50, redaction: true, newerFirst: true, forgetting: false, speakerAccount: 'dsh:local', toolFields: false, coreMemory: false, coreAutoPick: false,
     },
@@ -165,7 +165,7 @@ test('the field table lists every setting once, labelled and explained in both l
 test('the chat settings: three switches that are on and a character count of 4, each with help in both languages', () => {
   const group = FIELDS.find((g) => g.group === 'advanced')
   assert.deepEqual(group.fields.map((f) => f.key), [
-    'recallLimit', 'recallTimeoutMs', 'language', 'skipRepeats', 'linkedRecall', 'showAge', 'failureNote', 'captureMinChars', 'blockTone', 'maxNewPerTurn', 'relevanceCheck', 'relevanceProvider', 'relevanceModel', 'relevanceTimeoutMs',
+    'recallLimit', 'recallTimeoutMs', 'language', 'skipRepeats', 'linkedRecall', 'excerpts', 'showAge', 'failureNote', 'captureMinChars', 'blockTone', 'maxNewPerTurn', 'relevanceCheck', 'relevanceProvider', 'relevanceModel', 'relevanceTimeoutMs',
     'afterthought', 'afterthoughtMax', 'conversationPool', 'poolSize', 'recentPool', 'recentSize', 'recentDays',
     'profile', 'dailyWrites', 'redaction', 'newerFirst', 'forgetting', 'speakerAccount', 'toolFields', 'coreMemory', 'coreAutoPick',
   ])
@@ -485,4 +485,30 @@ test('advanced.speakerAccount and advanced.toolFields: a text and a switch with 
   const dict = buildConfigSchema(recordingSchema()).dict.advanced.dict
   assert.ok(dict.speakerAccount && dict.toolFields)
   assert.ok(!JSON.stringify(dict.speakerAccount).includes('secret'))
+})
+
+test('advanced.excerpts: a boolean, on by default, right after linkedRecall, not experimental, with help in both languages', () => {
+  const group = FIELDS.find((g) => g.group === 'advanced')
+  const keys = group.fields.map((f) => f.key)
+  assert.equal(keys[keys.indexOf('linkedRecall') + 1], 'excerpts')
+  const field = SETTING_KEYS['advanced.excerpts']
+  assert.equal(field.kind, 'boolean')
+  assert.equal(field.default, true)
+  assert.ok(!field.experimental)
+  assert.equal(field.label.en, 'Deliver an excerpt of a memory that is too long to give whole')
+  assert.equal(field.label.zh, '长记忆交一段节选')
+  for (const language of ['en', 'zh']) {
+    assert.match(field.help[language], /1500/)
+    assert.match(field.help[language], /600/)
+  }
+  assert.match(field.help.en, /external gateway/)
+  assert.match(field.help.zh, /外部网关/)
+  assert.equal(readConfig({}).advanced.excerpts, true)
+  assert.equal(readConfig({ advanced: { excerpts: false } }).advanced.excerpts, false)
+  for (const bad of ['no', 0, null, 'false']) assert.equal(readConfig({ advanced: { excerpts: bad } }).advanced.excerpts, true, String(bad))
+  assert.deepEqual(parseSetting(field, 'off'), { ok: true, value: false })
+  assert.deepEqual(parseSetting(field, '关'), { ok: true, value: false })
+  assert.equal(parseSetting(field, 'maybe').ok, false)
+  const schema = buildConfigSchema(recordingSchema())
+  assert.ok(schema.dict.advanced.dict.excerpts, 'the host schema has the field')
 })

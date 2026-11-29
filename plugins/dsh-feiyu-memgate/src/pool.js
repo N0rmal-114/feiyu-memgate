@@ -8,7 +8,9 @@
 //   open     a lookup was planned for the turn that is running (cleared when it ends)
 //   pending  { forTurn, memories }: what a finished second lookup found, meant for turn `forTurn`
 //   items    memory text -> { text, date, source, strength, turn }: what this conversation was given
+//   excerpts "source+id" -> the spans { start, end } of a long memory already given as excerpts (see repeatsExcerpt)
 import { meaningful } from './query.js'
+import { cleanExcerpt } from './shared.js'
 
 export const DECAY = 0.8 // multiplied into every strength at the start of a turn
 export const FORGET_BELOW = 0.2 // an item weaker than this is dropped
@@ -16,6 +18,7 @@ export const PICK_FROM = 0.3 // an item at least this strong may be brought back
 export const MAX_ITEMS = 24 // per session; beyond it the weakest go
 export const MAX_SESSIONS = 64 // the least recently used session goes first
 export const MENTION_MIN = 3 // characters a message and a memory must share to count as a mention
+export const MAX_EXCERPT_MEMORIES = 200 // long memories whose given spans one session remembers; beyond it the oldest go
 
 // ASCII words too common to show that a message is about a memory.
 const STOP_WORDS = new Set([
@@ -87,17 +90,23 @@ export function mentions(message, memoryText) {
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
 
-/** The part of a result the pool keeps: its text, date and source label; null for an unusable one. */
+/**
+ * The part of a result the pool keeps: its text, date and source label, its id and its excerpt (when it is a
+ * piece of a longer memory: three non-negative integers, else it is left out); null for an unusable one.
+ */
 export function memoryOf(result) {
   if (!isObject(result) || typeof result.text !== 'string' || !result.text) return null
   const memory = { text: result.text }
   if (typeof result.date === 'string') memory.date = result.date
   if (typeof result.source === 'string') memory.source = result.source
+  if (typeof result.id === 'string' && result.id) memory.id = result.id
+  const excerpt = cleanExcerpt(result.excerpt)
+  if (excerpt) memory.excerpt = excerpt
   return memory
 }
 
 function freshState() {
-  return { turn: 0, open: false, pending: null, items: new Map() }
+  return { turn: 0, open: false, pending: null, items: new Map(), excerpts: new Map() }
 }
 
 /**
@@ -164,6 +173,8 @@ export function enter(state, memories, turn = state.turn) {
       known.turn = turn
       if (memory.date !== undefined) known.date = memory.date
       if (memory.source !== undefined) known.source = memory.source
+      if (memory.id !== undefined) known.id = memory.id
+      if (memory.excerpt !== undefined) known.excerpt = memory.excerpt
     } else {
       state.items.set(memory.text, { ...memory, strength: 1, turn })
     }
@@ -187,7 +198,14 @@ export function pick(state, { limit, skip = () => false } = {}) {
   const order = [...state.items.values()].map((item, index) => ({ item, index }))
     .filter(({ item }) => item.strength >= PICK_FROM && !skip(item.text))
   order.sort((x, y) => y.item.strength - x.item.strength || y.item.turn - x.item.turn || x.index - y.index)
-  return order.slice(0, Math.max(0, limit)).map(({ item }) => ({ text: item.text, date: item.date, source: item.source }))
+  return order.slice(0, Math.max(0, limit)).map(({ item }) => withPiece({ text: item.text, date: item.date, source: item.source }, item))
+}
+
+// What marks a memory as a piece of a longer one, copied from `from` onto `to` when it has them.
+function withPiece(to, from) {
+  if (from.id !== undefined) to.id = from.id
+  if (from.excerpt !== undefined) to.excerpt = from.excerpt
+  return to
 }
 
 /**
@@ -207,6 +225,56 @@ export function takePending(state) {
   const pending = state.pending
   state.pending = null
   return pending && pending.forTurn === state.turn ? pending.memories : []
+}
+
+// ---------------------------------------------------------------- long memories given as excerpts
+// A memory longer than the whole budget of a recall comes as one piece of at most 600 characters. The text rule
+// of skipRepeats does not catch the next recall's piece of the same memory when it is another piece, and a
+// different piece is new information. So the spans given are remembered per memory, in memory, for the
+// conversation only (the state goes with the conversation and is never written).
+
+const spanKey = (memory) => (typeof memory?.source === 'string' && memory.source && typeof memory?.id === 'string' && memory.id ? `${memory.source}\n${memory.id}` : null)
+
+/** How many characters of [start, end) lie inside the (sorted, disjoint) spans. */
+function covered(spans, start, end) {
+  let n = 0
+  for (const span of spans) n += Math.max(0, Math.min(end, span.end) - Math.max(start, span.start))
+  return n
+}
+
+/**
+ * Whether `memory` is an excerpt of a memory (source and id) of which this conversation was already given
+ * spans that hold at least half of the excerpt's characters. False for a whole memory, a memory without a
+ * source and an id, and a malformed excerpt.
+ */
+export function repeatsExcerpt(state, memory) {
+  const key = spanKey(memory)
+  const excerpt = cleanExcerpt(memory?.excerpt)
+  if (key === null || !excerpt || excerpt.end <= excerpt.start) return false
+  const spans = state.excerpts.get(key)
+  if (!spans) return false
+  return covered(spans, excerpt.start, excerpt.end) * 2 >= excerpt.end - excerpt.start
+}
+
+/** `memory` was given as an excerpt: remember its span (merged with the ones next to it). Nothing for what repeatsExcerpt never answers true for. */
+export function noteExcerpt(state, memory) {
+  const key = spanKey(memory)
+  const excerpt = cleanExcerpt(memory?.excerpt)
+  if (key === null || !excerpt || excerpt.end <= excerpt.start) return
+  const merged = []
+  let { start, end } = excerpt
+  for (const span of state.excerpts.get(key) ?? []) {
+    if (span.end < start || span.start > end) merged.push(span)
+    else {
+      start = Math.min(start, span.start)
+      end = Math.max(end, span.end)
+    }
+  }
+  merged.push({ start, end })
+  merged.sort((a, b) => a.start - b.start)
+  state.excerpts.delete(key) // the newest memory last: the oldest go first
+  state.excerpts.set(key, merged)
+  while (state.excerpts.size > MAX_EXCERPT_MEMORIES) state.excerpts.delete(state.excerpts.keys().next().value)
 }
 
 // ---------------------------------------------------------------- the recent pool (advanced.recentPool)
@@ -241,6 +309,7 @@ export function snapshot(state, { session, now }) {
     const out = { text: item.text }
     if (typeof item.date === 'string') out.date = item.date
     if (typeof item.source === 'string') out.source = item.source
+    if (item.excerpt !== undefined) out.excerpt = item.excerpt
     out.strength = item.strength
     return out
   })
@@ -275,6 +344,8 @@ export function parseSaved(value) {
     const item = { text: raw.text, strength: raw.strength }
     if (typeof raw.date === 'string' && raw.date.length <= MAX_FIELD) item.date = raw.date
     if (typeof raw.source === 'string' && raw.source.length <= MAX_FIELD) item.source = raw.source
+    const excerpt = cleanExcerpt(raw.excerpt)
+    if (excerpt) item.excerpt = excerpt
     clean.push(item)
   }
   return { version: RECENT_VERSION, saved, session, items: clean }
@@ -294,5 +365,5 @@ export function carry(saved, { session, now, days, size }) {
     .filter(({ item }) => item.strength >= RECENT_FROM)
     .sort((x, y) => y.item.strength - x.item.strength || x.index - y.index)
     .slice(0, Math.max(0, size))
-    .map(({ item }) => ({ text: item.text, date: item.date, source: item.source }))
+    .map(({ item }) => withPiece({ text: item.text, date: item.date, source: item.source }, { excerpt: item.excerpt }))
 }

@@ -129,6 +129,28 @@ test('switching advanced.linkedRecall restarts the managed gateway, and the same
   assert.equal(managers.created[2].options.settings.advanced.linkedRecall, true)
 })
 
+test('switching advanced.excerpts restarts the managed gateway with the budget stage changed, and the same value does not', async () => {
+  const { host, config, managers, plugin } = setup({ services: ['commands', 'settings'], entryId: 'memory-row' })
+  await plugin.settled()
+  assert.equal(managers.created.length, 1)
+  assert.equal(managers.created[0].options.settings.advanced.excerpts, true)
+  config.advanced.set({ ...config.advanced.get(), excerpts: false })
+  host.emit('loader/volatile-update', [['advanced', 'excerpts']])
+  await plugin.settled()
+  assert.equal(managers.created.length, 2)
+  assert.equal(managers.created[0].stopped, 1)
+  assert.equal(managers.created[1].options.settings.advanced.excerpts, false)
+  host.emit('loader/volatile-update', [['advanced', 'excerpts']])
+  await plugin.settled()
+  assert.equal(managers.created.length, 2, 'the same value does nothing')
+  const reply = await run(host, 'set advanced.excerpts on')
+  assert.equal(reply.kind, 'success')
+  assert.deepEqual(host.mutations, [{ ns: 'memory-row', ops: [{ op: 'set', path: ['advanced', 'excerpts'], value: true }] }])
+  await plugin.settled()
+  assert.equal(managers.created.length, 3, 'set through the command restarts it too')
+  assert.equal(managers.created[2].options.settings.advanced.excerpts, true)
+})
+
 test('the entry id falls back to the row id, and a host without Settings is told plainly', async () => {
   const host = createFakeHost()
   host.ctx.fiber = undefined
@@ -1019,4 +1041,12 @@ test('the identity key of the managed gateway is in no route answer, no status a
   seen.push(fs.readFileSync(path.join(dataDir, 'gateway.log'), 'utf8'))
   for (const text of seen) assert.ok(!String(text).includes(planted), 'the key is nowhere')
   await plugin.gateway().stop()
+})
+
+test('the trial route: the excerpt of a delivered candidate reaches the page as it came', async () => {
+  const excerpt = { start: 2210, end: 2790, of: 4100 }
+  const answer = { ...EXPLAINED, candidates: [{ ...EXPLAINED.candidates[0], excerpt }] }
+  const { route } = trialSetup({ handlers: { explain: async () => answer } })
+  const body = JSON.parse((await ask(route, 'What tea do I like in the morning?')).body)
+  assert.deepEqual(body.candidates[0].excerpt, excerpt)
 })

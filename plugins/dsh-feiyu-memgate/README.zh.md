@@ -24,6 +24,8 @@
 
    “多久以前”按日历天数算：当天是“今天”，1 天“昨天”，2 天“前天”，3 到 6 天“N 天前”，7 到 29 天按周，30 到 364 天按月，再久按年。日期在今天之后的不写。相关的记忆放不下时，最后一行说明还有几条。网关有分数线，所以多数轮次得到的记忆比上限少，不少轮次一条都没有。查找最多等 `advanced.recallTimeoutMs`（默认 4000 毫秒）；更慢的查找这一轮跳过。
 
+   比一次召回的整个字数预算（1500 字）还长的记忆，以前会被略过。现在只要它和消息高度匹配，网关就交其中一段：最多 600 字，在句子边界处切开，选与消息重合最多的一段，标签里会写明：`- （记忆，2026-03-09，节选）……`（英文是 `memory, 2026-03-09, excerpt`）。放得下的记忆整条交，没有这个标签。`advanced.skipRepeats` 开着时，插件在每个对话里记住长记忆的哪一段已经给过（只在内存里）；一段有一半以上已经给过的不再给，同一条记忆的另一段则照给，因为那是新的信息。重启之后，一段可能再给一次。`advanced.excerpts` 可以关掉节选。
+
    记忆块里还可能有和你的消息不太近、却和最先查到的记忆相近的记忆。用语义检索（`endpoint` 和 `local` 两种检索方式，开不开 `retrieval.hybrid` 都一样）并且 `advanced.linkedRecall` 开着（0.3.2 起默认开）时，网关在平常的查找之后，顺着查到的前两条记忆，找和它们最相似的记忆，把相似度够高的最多再加两条，总数不超过 `advanced.recallLimit`。通过内置网关、用 bge-m3 嵌入模型，在 48 句留出的闲聊上量得：和一句话所触及的记忆相连的记忆，混合检索下交出去的比例从 26.4% 到 41.7%，单用语义检索从 29.2% 到 42.7%（一道题约两个点）。每句话交出的记忆条数，混合检索从 2.9 条到 3.7 条，语义检索从 3.7 条到 4.3 条。没有相关记忆的轮次和以前一样安静（混合检索 43.8%，单用语义检索 31.2%），追问没有变差。这些数字只来自一个模型和一小组编出来的例子，没有在真实的聊天里验证过。用 `keyword` 时没有任何变化。每顺着一条记忆，要把已存的向量多扫一遍。
 4. **记忆块留在对话历史里，同一条记忆不会给第二次。** 记忆块和这一轮一起保存，和别的消息一样。这有两个后果。有记忆块的每一轮，上下文都会变长，这些词元在之后的轮次里还会再发送。提示词缓存不受损害：你当前消息之前的内容都没有变，之前对话已缓存的前缀仍然有效。另外，插件能看到模型已经有哪些记忆：`advanced.skipRepeats` 开着（默认）时，历史里还留着的本插件的记忆块里已经出现过的记忆，这一轮不再给，一条新的都没有就不加记忆块。比较的是记忆的文字，不看标签和日期。宿主压缩了对话、旧的记忆块不在了，这条记忆就会再给一次。关掉这项后，只有和上一个记忆块完全相同的块才不加。
 5. **召回失败会告诉模型。** 这一轮的查询超时或出错，或者需要记忆而内置网关还在启动或重启时，插件在你的消息之后加一行说明，代替记忆块：“（这一轮没能查询长期记忆：查询超时或记忆服务暂时不可用。不要据此认为没有相关记忆。）”。它只在连续失败的第一轮加一次；结果只是为空、这条消息不值得查、或者记忆功能本来就没开（没有 Python、设置不完整、网关处于 off、stopped 或 failed）时不加。用 `advanced.failureNote` 关闭。
@@ -93,7 +95,7 @@ dsh plugin --profile desktop add dsh-feiyu-memgate
 - **`/memgate` 聊天命令。** 见[/memgate 命令](#memgate-命令)。
 - **profile 的配置文件。** profile 的 `cordis.patch.yml` 里的 `feiyu-memgate` 这一行。另外两种方式也把改动存在这里。家目录级的补丁或 `--patch` 覆盖层如果设置了同一行，它们优先；会被它们盖掉的改动会被拒绝。
 
-多数设置立即生效。改动 `gateway.mode`、`gateway.python`、`gateway.dataDir`、检索方式或正在使用的向量接口设置、`retrieval.hybrid`（只在它改变网关实际运行的内容时；在 `keyword` 下不会）、`advanced.profile`、`advanced.dailyWrites`、`advanced.redaction`、`advanced.newerFirst`、`advanced.linkedRecall`、`advanced.forgetting`、`advanced.speakerAccount`、`advanced.coreMemory`、`advanced.coreAutoPick` 会重启网关，每日写入上限的计数随之重新开始。聊天体验的十项设置（`advanced.skipRepeats`、`advanced.showAge`、`advanced.failureNote`、`advanced.captureMinChars`、`advanced.blockTone`、`advanced.maxNewPerTurn`、`advanced.relevanceCheck`、`advanced.relevanceProvider`、`advanced.relevanceModel`、`advanced.relevanceTimeoutMs`）每一轮都重新读取，不会重启网关；第二个块的七项设置（`advanced.afterthought`、`advanced.afterthoughtMax`、`advanced.conversationPool`、`advanced.poolSize`、`advanced.recentPool`、`advanced.recentSize`、`advanced.recentDays`）也一样，打开或关掉其中一项功能，它的监听会立刻注册或移除；改动 `advanced.language` 会按新的语言重新注册系统提示词里的那一段。关掉一项功能，它在 DSH 里注册的东西就被移除。`advanced.toolFields` 决定 `memgate_remember` 工具有哪些参数：改动后该工具立即重新注册，不重启网关。只有 `modules.autoRecall`、`modules.rememberTool`、`modules.searchTool`、`modules.autoCapture` 中至少有一个开着时，网关才会运行。
+多数设置立即生效。改动 `gateway.mode`、`gateway.python`、`gateway.dataDir`、检索方式或正在使用的向量接口设置、`retrieval.hybrid`（只在它改变网关实际运行的内容时；在 `keyword` 下不会）、`advanced.profile`、`advanced.dailyWrites`、`advanced.redaction`、`advanced.newerFirst`、`advanced.linkedRecall`、`advanced.excerpts`、`advanced.forgetting`、`advanced.speakerAccount`、`advanced.coreMemory`、`advanced.coreAutoPick` 会重启网关，每日写入上限的计数随之重新开始。聊天体验的十项设置（`advanced.skipRepeats`、`advanced.showAge`、`advanced.failureNote`、`advanced.captureMinChars`、`advanced.blockTone`、`advanced.maxNewPerTurn`、`advanced.relevanceCheck`、`advanced.relevanceProvider`、`advanced.relevanceModel`、`advanced.relevanceTimeoutMs`）每一轮都重新读取，不会重启网关；第二个块的七项设置（`advanced.afterthought`、`advanced.afterthoughtMax`、`advanced.conversationPool`、`advanced.poolSize`、`advanced.recentPool`、`advanced.recentSize`、`advanced.recentDays`）也一样，打开或关掉其中一项功能，它的监听会立刻注册或移除；改动 `advanced.language` 会按新的语言重新注册系统提示词里的那一段。关掉一项功能，它在 DSH 里注册的东西就被移除。`advanced.toolFields` 决定 `memgate_remember` 工具有哪些参数：改动后该工具立即重新注册，不重启网关。只有 `modules.autoRecall`、`modules.rememberTool`、`modules.searchTool`、`modules.autoCapture` 中至少有一个开着时，网关才会运行。
 
 | 设置 | 作用 | 默认值 | 备注 |
 |---|---|---|---|
@@ -119,6 +121,7 @@ dsh plugin --profile desktop add dsh-feiyu-memgate
 | `advanced.language` | 记忆块、工具回复、系统提示词那一段、失败说明和 `/memgate` 用的语言：`auto`（跟随系统语言）、`zh` 或 `en`。 | `auto` | 记忆本身不会被翻译。 |
 | `advanced.skipRepeats` | 这个对话的历史里还留着的记忆块已经给过的记忆，不再给第二次（按文字比较）；没有新的就不加记忆块。 | 开 | 关：只有和上一个记忆块完全相同的块才不加（0.3.0 及以前的做法）。比较时不解析标签，所以一条记忆的文字如果是另一条记忆在右括号之后的那一段（例如“（备注）喝茶”和“喝茶”），也算给过。 |
 | `advanced.linkedRecall` | 用语义检索时（`endpoint` 和 `local` 两种检索方式，开不开 `retrieval.hybrid` 都一样）：平常的查找之后，顺着查到的前两条记忆去找和它们最接近的记忆，最多再加两条。 | 开 | 总数不超过 `advanced.recallLimit`。用 `keyword` 时什么都不做；`advanced.profile` 为 `precise` 时也不加。关：只给平常的查找查到的记忆，和 0.3.1 一样。改动它会重启内置网关。只用于 managed 模式。 |
+| `advanced.excerpts` | 比一次召回的整个字数预算（1500 字）还长的记忆，在和消息高度匹配时，交一段最多 600 字的节选，并在标签里写明。 | 开 | 关：这样的记忆不交，计入“还有 N 条”，和 0.4.1 之前一样。改动它会重启内置网关（预算这一步会写成 `{ type = "budget", excerpt = false }`）。只用于 managed 模式：外部网关不由插件配置处理阶段，所以这个开关对它没有作用。只用关键词检索量过（见限制）。 |
 | `advanced.showAge` | 记忆块写明今天的日期（这台电脑上的日期），以及每条有日期的记忆是多久以前的事。 | 开 | 关：和 0.3.0 一样，只写具体日期。`memgate_search` 的结果也一样。 |
 | `advanced.failureNote` | 这一轮的查询超时或出错，或者内置网关还在启动时，在你的消息之后加一行说明。 | 开 | 只在连续失败的第一轮加。记忆功能没开、或者结果为空时不加。 |
 | `advanced.captureMinChars` | `modules.autoCapture` 打开时：有效字符少于这个数的消息不保存（0 到 50）。 | 4 | 0 表示不按字数过滤；命令、`ok` 和语气词不论取值都跳过。标点、空格、表情和 `[图片]` 这类占位不算字数。 |
@@ -313,6 +316,7 @@ profile 的 `cordis.patch.yml` 里，一行会整个替换同一个 `id` 那一�
 ## 限制与没有验证的部分
 
 - **关键词检索找不到换了说法的问题。** 在网关自己的基准测试里（240 条记忆、160 个问题、合成的中文文本），关键词存储在默认设置下，55 个换了说法的问题里只有 2 个交出了正确的记忆（3.6%）；45 个用了记忆原话的问题里交出了 97.8%。语义检索在换了说法的问题上好得多。见[基准测试](https://github.com/N0rmal-114/feiyu-memgate#基准测试)。中文以外的语言没有测过。
+- **长记忆的节选只用关键词检索量过。** 在项目自己的长文本测试集上（留出的一半，关键词检索）：答案被交到的问题从 29.7% 升到 43.8%；答案在比预算还长的记忆里的 57 个问题，交到的从 0 个变成 29 个；48 个本该什么都不交的问题里，现在有 2 个会得到一段节选。语义检索和混合检索还没有量。一段节选最多 600 字，答案落在被选的那一段之外时仍然交不到；只看到一条记忆的一段也可能误导，所以标签写明这是一段。给过哪几段的记录只放在内存里、每个对话各一份，重启后重新开始。
 - **记忆块留在历史里。** 每个得到记忆块的轮次都会让上下文变长（见上面第 4 点）。记忆块还在的时候，`advanced.skipRepeats` 避免同一条记忆再被加一次。
 - **相连的记忆只量过一次。** 第 3 点下面的数字只来自一个嵌入模型（bge-m3）、48 句编出来的留出闲聊（一道题约两个点）和网关自己的测试工具，没有在真实的聊天里验证过。别的模型沿用同一个相似度门槛（0.60），没有量过。用 `keyword` 时这项设置什么都不改。用语义检索时，每顺着一条记忆要把已存的向量多扫一遍，一次召回最多多扫两遍。
 - **回复后再次召回和对话池是原型，只做过离线测量。** 在项目自己的留出闲聊测试集上（闲聊和记忆、回复都是语言模型写的，回复是在看得到第一次查到的记忆时写的，一个嵌入模型），拿回复当查询再查一次，直接相关的那条记忆交出去的比例是 72.2%，原来是 61.8%；和它相连的记忆是 60.7%，原来是 44.1%，最多多加两条记忆。[测量记录](https://github.com/N0rmal-114/feiyu-memgate/blob/main/docs/design/2026-11-18-recall-with-a-model.md)在仓库里。没有测过的：真实的聊天；对模型回复的影响（同一个测试里，模型拿到和那句闲聊无关的记忆，有时还是会把它用进回复）；真实宿主上的压缩；别的嵌入模型。对话池另外量过，也是离线的：用语言模型写的多轮对话脚本，回复由一个小模型写，每隔三轮模拟一次压缩（[测量记录](https://github.com/N0rmal-114/feiyu-memgate/blob/main/docs/design/2026-11-18-sessions.md)）：在回到前面话题的那些轮次里，需要的记忆摆在模型面前的比例，留出的对话上是 63.9%，原来是 44.4%（开发用的对话上是 72.2%，原来是 38.9%；不压缩时，留出的对话是 72.2%，开发用的是 77.8%）。“用到”是按相同的字句来判断的，所以模型在不该出现的地方硬用上的记忆，也会被加强。再查一次得到的记忆晚一轮才到模型那里。第二个块里可能有和新消息无关的记忆，它也让上下文变长。上面的数字是语义检索的；用 `keyword` 检索时，回复是一整句话、其中只有一个词对得上，分数过不了线，再查一次基本查不到东西（实测：“多吃点冰淇淋”查得到，“天气热的话，可以多吃点冰淇淋解解暑”查不到）。两项设置都关着的时候，这一条都不适用。
@@ -348,4 +352,4 @@ profile 的 `cordis.patch.yml` 里，一行会整个替换同一个 `id` 那一�
 
 ## 许可
 
-MIT，见 [LICENSE](LICENSE)。`python/` 里内置的网关是同一作者的项目 [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate)，许可相同（[python/LICENSE](python/LICENSE)）。版本是 0.1.0，提交是 `6e0777265161ca51d66222de865a84ec4259c4b2`，记录在 [python/GATEWAY_VERSION.json](python/GATEWAY_VERSION.json) 里。
+MIT，见 [LICENSE](LICENSE)。`python/` 里内置的网关是同一作者的项目 [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate)，许可相同（[python/LICENSE](python/LICENSE)）。版本是 0.1.0，提交是 `ee2e5c981e2b11916d0c573acb42ea502389e1d7`，记录在 [python/GATEWAY_VERSION.json](python/GATEWAY_VERSION.json) 里。

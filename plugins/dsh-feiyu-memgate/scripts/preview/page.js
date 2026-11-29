@@ -16,7 +16,7 @@
   const formMode = option('form', 'ready') // ready | readonly | loading | unavailable
   const width = option('width', '')
   const feedbackMode = option('feedback', 'shipped') // shipped | link | direct | fails | busy
-  const trialMode = option('trial', 'found') // found | empty | unsupported | norecall | fails
+  const trialMode = option('trial', 'found') // found | empty | unsupported | norecall | fails | excerpt
   const coreMode = option('core', 'some') // off | empty | some | leftout | own | unsupported | failed
 
   if (option('theme', 'light') === 'dark') document.body.setAttribute('data-ds-dark-theme', '')
@@ -46,7 +46,7 @@
   control('form', 'Settings form', [['ready', 'ready'], ['readonly', 'read-only'], ['loading', 'loading'], ['unavailable', 'unavailable']], formMode)
   control('width', 'Column', [['', 'full'], ['640', '640px'], ['380', '380px']], width)
   control('feedback', 'Feedback', [['shipped', 'as shipped'], ['link', 'no receiver'], ['direct', 'made-up receiver takes it'], ['fails', 'made-up receiver fails'], ['busy', 'made-up receiver is busy']], feedbackMode)
-  control('trial', 'Recall trial', [['found', 'finds memories'], ['empty', 'finds nothing'], ['unsupported', 'gateway too old'], ['norecall', 'no recall for the sentence'], ['fails', 'lookup fails']], trialMode)
+  control('trial', 'Recall trial', [['found', 'finds memories'], ['empty', 'finds nothing'], ['unsupported', 'gateway too old'], ['norecall', 'no recall for the sentence'], ['fails', 'lookup fails'], ['excerpt', 'long memories as excerpts']], trialMode)
   control('core', 'Core memory', [['some', 'some, picked and added (rule on)'], ['leftout', 'some do not fit'], ['own', 'only the ones you added'], ['empty', 'nothing yet (rule off)'], ['off', 'switched off'], ['unsupported', 'gateway without it'], ['failed', 'read fails']], coreMode)
   if (width) document.querySelector('.host-column').style.maxWidth = width + 'px'
 

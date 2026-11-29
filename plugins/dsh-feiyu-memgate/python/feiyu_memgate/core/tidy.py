@@ -198,6 +198,120 @@ class PreparedQuery:
         return min(1.0, math.fsum(w for g, w in self.weights.items() if g in held) / self.total)
 
 
+_SENTENCE_END = "。！？!?；;"
+_SOFT_CUT = ", ，、"  # a piece of an over-long unit is cut after the last of these (whitespace counts too)
+
+
+def _units(text, max_chars):
+    """Consecutive (start, end) units that cover `text` completely, none longer than `max_chars`.
+
+    A unit ends after a run of sentence-ending characters (the full stop only when whitespace or the end of
+    the text follows it, so "3.5 kg" stays whole) or after a line break. A longer unit is cut into pieces of at
+    most `max_chars`, each cut after the last whitespace, comma or enumeration comma in the last fifth of the
+    piece when there is one, else exactly at `max_chars`."""
+    size = len(text)
+
+    def ender(i):
+        char = text[i]
+        return char in _SENTENCE_END or (char == "." and (i + 1 == size or text[i + 1].isspace()))
+
+    cuts = []
+    start = i = 0
+    while i < size:
+        if ender(i):
+            while i < size and ender(i):
+                i += 1
+            cuts.append((start, i))
+            start = i
+        elif text[i] in "\r\n":
+            i += 2 if text[i] == "\r" and text[i + 1:i + 2] == "\n" else 1
+            cuts.append((start, i))
+            start = i
+        else:
+            i += 1
+    if start < size:
+        cuts.append((start, size))
+    units = []
+    window = max_chars - max_chars // 5  # the last fifth of a piece begins here
+    for begin, end in cuts:
+        while end - begin > max_chars:
+            cut = begin + max_chars
+            for j in range(cut - 1, begin + window - 1, -1):
+                if text[j].isspace() or text[j] in _SOFT_CUT:
+                    cut = j + 1
+                    break
+            units.append((begin, cut))
+            begin = cut
+        units.append((begin, end))
+    return units
+
+
+def excerpt_span(text, query, max_chars):
+    """(start, end): the piece of `text` to deliver when the whole text is too long, `max_chars >= 1`.
+
+    `0 <= start < end <= len(text)`, `end - start <= max_chars`, and `text[start:end]` has no whitespace at
+    either end (a blank text has no piece: (0, 0)). A text of at most `max_chars` once stripped gives all of it.
+    Otherwise the text is cut into units (see `_units`); the unit that holds the most query weight is the
+    seed (the earliest on a tie), where a query term counts `term_factor * ln(1 + U / u)` with U the number
+    of units and u the number of units holding it, so a word every unit holds says little about where to cut.
+    The span then grows by neighbouring units, taking the side that adds more weight of query terms the span
+    does not hold yet (a tie: the unit after, then the unit before, alternating), while the stripped span
+    fits. When no unit holds a term of the query the piece is the beginning of the text. Deterministic."""
+    lead = len(text) - len(text.lstrip())
+    stripped = text.strip()
+    if not stripped:
+        return 0, 0
+    if len(stripped) <= max_chars:
+        return lead, lead + len(stripped)
+    units = _units(text, max_chars)
+    wanted = term_set(query)
+    held = [wanted & term_set(text[a:b]) for a, b in units]
+    count: dict[str, int] = {}
+    for terms_here in held:
+        for term in terms_here:
+            count[term] = count.get(term, 0) + 1
+    weight = {term: term_factor(term) * math.log(1.0 + len(units) / n) for term, n in count.items()}
+
+    def worth(index, have):
+        return math.fsum(weight[t] for t in sorted(held[index] - have))
+
+    def fits(first, last):
+        return len(text[units[first][0]:units[last][1]].strip()) <= max_chars
+
+    if not count:
+        first = last = 0
+        while last + 1 < len(units) and fits(0, last + 1):
+            last += 1
+    else:
+        best = max(range(len(units)), key=lambda k: (math.fsum(weight[t] for t in sorted(held[k])), -k))
+        first = last = best
+        have = set(held[best])
+        ties = 0
+        while True:
+            before = first > 0 and fits(first - 1, last)
+            after = last + 1 < len(units) and fits(first, last + 1)
+            if not before and not after:
+                break
+            if before and after:
+                gain_before, gain_after = worth(first - 1, have), worth(last + 1, have)
+                if gain_before == gain_after:
+                    take_after = ties % 2 == 0
+                    ties += 1
+                else:
+                    take_after = gain_after > gain_before
+            else:
+                take_after = after
+            if take_after:
+                last += 1
+                have |= held[last]
+            else:
+                first -= 1
+                have |= held[first]
+    piece = text[units[first][0]:units[last][1]]
+    begin = units[first][0] + len(piece) - len(piece.lstrip())
+    return begin, begin + len(piece.strip())
+
+
 def bigram_similarity(query, text):
     """How much of the query's character bigrams the text holds, 0..1.
 

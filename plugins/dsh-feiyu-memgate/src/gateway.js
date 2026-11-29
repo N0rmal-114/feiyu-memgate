@@ -230,7 +230,9 @@ export function gatewayConfig({ port, dataDir, settings, facts = {}, utcOffsetHo
   stages.push('record_audience')
   stages.push('fill_text', 'drop_oversize')
   if (policy.redaction) stages.push('redact')
-  stages.push('dedupe', 'budget')
+  stages.push('dedupe')
+  // The gateway's budget stage gives a memory longer than the whole budget as one excerpt unless told not to.
+  stages.push(policy.excerpts === false ? { type: 'budget', excerpt: false } : 'budget')
   // A daily cap needs the daily_cap guard, or the gateway refuses the configuration (config.py:276-283).
   // The day starts at local midnight.
   const guards = []

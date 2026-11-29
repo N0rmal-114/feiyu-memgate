@@ -253,3 +253,25 @@ test('a block without a head is read by strip() and seen() like any other', () =
   assert.equal(f.strip(`${headed}\n\n${block}`), '')
   assert.equal(fmt({ lang: 'en' }).strip(block), '')
 })
+
+test('an excerpt of a long memory is labelled, in both languages, with and without a date and an age', () => {
+  const span = { start: 0, end: 600, of: 2400 }
+  const zh = fmt({ labels: LABELS })
+  assert.match(zh.format([{ source: 'private', text: 'a', date: '2026-03-09', excerpt: span }]), /- （你们私聊里的，2026-03-09，节选）a/)
+  assert.match(zh.format([{ text: 'a', excerpt: span }]), /- （记忆，节选）a/)
+  assert.match(zh.format([{ text: 'a', date: '2026-03-09', excerpt: span }], 0, { today: '2026-03-10' }), /- （记忆，2026-03-09，昨天，节选）a/)
+  const en = fmt({ lang: 'en' })
+  assert.match(en.format([{ text: 'a', date: '2026-03-09', excerpt: span }]), /- \(memory, 2026-03-09, excerpt\) a/)
+  assert.match(en.format([{ text: 'a', excerpt: span }]), /- \(memory, excerpt\) a/)
+  assert.match(en.format([{ text: 'a', date: '2026-03-09', excerpt: span }], 0, { today: '2026-03-10' }), /- \(memory, 2026-03-09, yesterday, excerpt\) a/)
+})
+
+test('only a plain object counts as an excerpt: anything else leaves the block as it was', () => {
+  for (const lang of ['zh', 'en']) {
+    const f = fmt({ lang })
+    const plain = f.format([{ text: 'a', date: '2026-03-09' }])
+    for (const odd of [null, undefined, 5, 'yes', '', true, false, [], [1, 2, 3]]) {
+      assert.equal(f.format([{ text: 'a', date: '2026-03-09', excerpt: odd }]), plain, `${lang} ${JSON.stringify(odd)}`)
+    }
+  }
+})

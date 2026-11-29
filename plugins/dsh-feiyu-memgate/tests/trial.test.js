@@ -357,18 +357,18 @@ test('TrialPanel: no candidates says so instead of the summary and the rows; the
 test('the texts: both languages say the same thing, with the same placeholders, and match the specification', () => {
   const dict = plain(shared.internals.dictionaries())
   const keys = Object.keys(dict.en).filter((key) => key.startsWith('trial.'))
-  assert.equal(keys.length, 42)
+  assert.equal(keys.length, 44) // 42 plus trial.excerpt and trial.excerptSpan
   for (const key of keys) {
     assert.ok(key in dict.zh, key)
     assert.deepEqual([...dict.zh[key].matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort(), [...dict.en[key].matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort(), `${key}: placeholders`)
   }
-  assert.equal(Object.keys(dict.zh).filter((key) => key.startsWith('trial.')).length, 42)
+  assert.equal(Object.keys(dict.zh).filter((key) => key.startsWith('trial.')).length, 44)
   assert.equal(dict.zh['trial.run'], '试一下')
   assert.equal(dict.en['trial.run'], 'Try')
   assert.equal(dict.zh['trial.reason.over_limit'], '超过每次最多 {limit} 条')
   assert.equal(dict.en['trial.summary'], '{found} candidates found, {given} delivered.')
   // The keys the model and the view ask for are all there.
-  const asked = new Set(['trial.intro', 'trial.placeholder', 'trial.inputLabel', 'trial.run', 'trial.busy', 'trial.summary', 'trial.none', 'trial.note', 'trial.partial', 'trial.delivered', 'trial.leftOut', 'trial.linked', 'trial.noText'])
+  const asked = new Set(['trial.intro', 'trial.placeholder', 'trial.inputLabel', 'trial.run', 'trial.busy', 'trial.summary', 'trial.none', 'trial.note', 'trial.partial', 'trial.delivered', 'trial.leftOut', 'trial.linked', 'trial.noText', 'trial.excerpt', 'trial.excerptSpan'])
   for (const row of trial.rows(ANSWER)) if (row.reason) asked.add(row.reason.key)
   for (const row of trial.rows(FIELD_ANSWER)) for (const fact of row.facts) asked.add(fact.key)
   assert.equal(dict.en['trial.field.speaker'], 'Said by {who}')
@@ -437,7 +437,7 @@ test('the page wires the panel to its own state and to the page fetch, and the l
 // ------------------------------------------------------------------ the preview's made-up answers
 
 test('the preview answers every trial mode, and the found answer shows every kind of row', () => {
-  assert.deepEqual(TRIAL_MODES, ['found', 'empty', 'unsupported', 'norecall', 'fails'])
+  assert.deepEqual(TRIAL_MODES, ['found', 'empty', 'unsupported', 'norecall', 'fails', 'excerpt'])
   assert.equal(trialFor('fails').status, 500)
   assert.deepEqual(trialFor('unsupported').body, { ok: false, code: 'unsupported' })
   assert.deepEqual(trialFor('norecall').body, { ok: false, code: 'no-recall' })
@@ -445,7 +445,7 @@ test('the preview answers every trial mode, and the found answer shows every kin
   assert.equal(trialFor('anything else').body.ok, true, 'found is the default')
   const found = trialFor('found').body
   const list = trial.rows(found)
-  assert.equal(list.filter((row) => row.delivered).length, 4)
+  assert.equal(list.filter((row) => row.delivered).length, 5) // four whole memories and one excerpt
   assert.equal(list.filter((row) => row.linked).length, 1)
   assert.equal(list.filter((row) => row.moved).length >= 1, true)
   assert.equal(list.filter((row) => row.cut).length, 1)
@@ -459,6 +459,64 @@ test('the preview answers every trial mode, and the found answer shows every kin
   for (const lang of LANGS) {
     const { tree } = renderPanel({ lang, saved: done(found) })
     assert.equal(withClass(tree, 'fmg-trial__row').length, found.candidates.length)
+    assert.ok(!/undefined|\[object Object\]|NaN|null/.test(textOf(tree)))
+  }
+})
+
+// ------------------------------------------------------------------ excerpts of long memories
+
+const SPAN = { start: 2210, end: 2790, of: 4100 }
+const EXCERPT_ANSWER = {
+  ok: true,
+  stages: [],
+  candidates: [
+    cand('long-1', 'delivered', 0.8, 0.8, { text: 'A piece of a long memory.', date: '2026-03-09', excerpt: SPAN }),
+    cand('whole-1', 'delivered', 0.7, 0.7, { text: 'A whole memory.' }),
+  ],
+  more: 0, failed: 0, busy: 0, cut: false, limit: 5,
+}
+
+test('rows(): a candidate with an excerpt carries it on its row, one without has none, a malformed one is not made up', () => {
+  const list = plain(trial.rows(EXCERPT_ANSWER))
+  assert.deepEqual(list[0].excerpt, SPAN)
+  assert.ok(!list[1].excerpt)
+  const odd = trial.rows({ candidates: [cand('z', 'delivered', 1, 1, { text: 'z', excerpt: { start: 1 } })] })[0]
+  assert.ok(!odd.excerpt, 'an excerpt that is not three non-negative integers is not shown')
+})
+
+test('TrialPanel: an excerpted row has the tag and the positions, in both languages; a whole one has neither', () => {
+  for (const lang of LANGS) {
+    const { tree, t } = renderPanel({ lang, text: 'tea', saved: done(EXCERPT_ANSWER) })
+    const rows = withClass(tree, 'fmg-trial__row')
+    assert.equal(rows.length, 2)
+    const tags = (row) => withClass(row, 'fmg-tag').map(textOf)
+    assert.ok(tags(rows[0]).includes(t('trial.excerpt')), lang)
+    assert.ok(textOf(rows[0]).includes(t('trial.excerptSpan', SPAN)), lang)
+    assert.ok(!tags(rows[1]).includes(t('trial.excerpt')), lang)
+    assert.ok(!textOf(rows[1]).includes(t('trial.excerptSpan', { start: 0, end: 0, of: 0 }).slice(0, 2) + SPAN.of))
+  }
+  const en = translatorFor('en', shared)
+  const zh = translatorFor('zh', shared)
+  assert.equal(en('trial.excerpt'), 'Excerpt')
+  assert.equal(zh('trial.excerpt'), '节选')
+  assert.equal(en('trial.excerptSpan', SPAN), 'characters 2210–2790 of 4100')
+  assert.equal(zh('trial.excerptSpan', SPAN), '第 2210–2790 字，共 4100 字')
+})
+
+test('the preview: the found answer holds an excerpted row, and the excerpt mode shows excerpts without a gateway', () => {
+  const list = trial.rows(trialFor('found').body)
+  assert.ok(list.some((row) => row.excerpt && row.delivered), 'a delivered row with an excerpt')
+  assert.ok(TRIAL_MODES.includes('excerpt'))
+  const body = trialFor('excerpt').body
+  assert.equal(body.ok, true)
+  const rows = trial.rows(body)
+  assert.ok(rows.filter((row) => row.excerpt).length >= 2)
+  assert.ok(rows.some((row) => !row.excerpt), 'a whole memory next to them')
+  for (const row of rows) if (row.excerpt) assert.ok(row.excerpt.start < row.excerpt.end && row.excerpt.end <= row.excerpt.of)
+  for (const lang of LANGS) {
+    const { tree, t } = renderPanel({ lang, saved: done(body) })
+    assert.equal(withClass(tree, 'fmg-trial__row').length, body.candidates.length)
+    assert.ok(textOf(tree).includes(t('trial.excerpt')))
     assert.ok(!/undefined|\[object Object\]|NaN|null/.test(textOf(tree)))
   }
 })

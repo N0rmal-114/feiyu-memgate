@@ -83,8 +83,8 @@ export const USER_SETTINGS = {
   retrieval: { hybrid: true },
 }
 
-/** The trial modes of the preview (address option trial=): found, empty, unsupported, norecall, fails. */
-export const TRIAL_MODES = ['found', 'empty', 'unsupported', 'norecall', 'fails']
+/** The trial modes of the preview (address option trial=): found, empty, unsupported, norecall, fails, excerpt. */
+export const TRIAL_MODES = ['found', 'empty', 'unsupported', 'norecall', 'fails', 'excerpt']
 
 const candidate = (id, outcome, found, score, extra = {}) => ({
   source: 'memories', id, found, score, outcome, stage: null, addedBy: null, ...extra,
@@ -99,6 +99,27 @@ export function trialFor(mode) {
   if (mode === 'unsupported') return { status: 200, body: { ok: false, code: 'unsupported' } }
   if (mode === 'norecall') return { status: 200, body: { ok: false, code: 'no-recall' } }
   const stages = ['min_score', 'relative_score', 'fill_text', 'dedupe', 'budget']
+  if (mode === 'excerpt') {
+    // Long memories delivered as one piece each (the gateway's results[].excerpt), next to a whole one and one left out.
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        stages,
+        candidates: [
+          candidate('m-90', 'delivered', 0.74, 0.74, { text: '去年冬天在西湖边住了三个月，每天早上沿着苏堤走一圈。', date: '2026-03-09', excerpt: { start: 2210, end: 2790, of: 4100 }, fields: { speaker: 'owner', origin: 'curated', kind: 'event' } }),
+          candidate('m-91', 'delivered', 0.66, 0.66, { text: '搬家清单的第二部分：茶具、书和一盆绿萝。', excerpt: { start: 600, end: 1180, of: 1620 } }),
+          candidate('m-07', 'delivered', 0.52, 0.52, { text: '下午偶尔换成龙井，觉得清爽一些。' }),
+          candidate('m-92', 'dropped', 0.4, 0.4, { stage: 'budget', text: '一份很长的旅行记录，这次没有给出。', date: '2026-02-01' }),
+        ],
+        more: 1,
+        failed: 0,
+        busy: 0,
+        cut: false,
+        limit: 5,
+      },
+    }
+  }
   if (mode === 'empty') return { status: 200, body: { ok: true, stages, candidates: [], more: 0, failed: 0, busy: 0, cut: false, limit: 5 } }
   return {
     status: 200,
@@ -109,6 +130,7 @@ export function trialFor(mode) {
         candidate('m-12', 'delivered', 0.71, 0.71, { text: '早上习惯喝一杯乌龙茶，不加糖。', date: '2026-11-01', fields: { speaker: 'owner', origin: 'said', kind: 'preference', channel: 'dsh', audience: 'owner' } }),
         candidate('m-31', 'delivered', 0.64, 0.58, { text: '上个月搬到了杭州，住在西湖附近。', date: '2026-10-20', fields: { speaker: 'owner', origin: 'tool', kind: 'event', event_date: '2026-10-20' } }),
         candidate('m-07', 'delivered', 0.52, 0.52, { text: '下午偶尔换成龙井，觉得清爽一些。', fields: { origin: 'curated', kind: 'identity' } }),
+        candidate('m-90', 'delivered', 0.5, 0.5, { text: '去年冬天在西湖边住了三个月，每天早上沿着苏堤走一圈。', date: '2026-03-09', excerpt: { start: 2210, end: 2790, of: 4100 } }),
         candidate('m-45', 'delivered', 0.47, 0.47, { text: '家里的黑猫叫煤球，喜欢睡在窗台上。', date: '2026-09-12', addedBy: 'linked', fields: { about: 'amy', origin: 'derived', kind: 'entity' } }),
         candidate('m-71', 'dropped', 0.55, 0.55, { stage: 'fill_text' }),
         candidate('m-50', 'dropped', 0.49, 0.49, { stage: 'dedupe', text: '早上习惯喝一杯乌龙茶。', date: '2026-07-04', fields: { speaker: 'owner', origin: 'said', kind: 'plan' } }),
@@ -122,7 +144,7 @@ export function trialFor(mode) {
       failed: 0,
       busy: 0,
       cut: false,
-      limit: 4,
+      limit: 5,
     },
   }
 }

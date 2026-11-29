@@ -149,6 +149,10 @@ class SQLiteBackend(MemoryBackend):
     # (--search --profile broad): precision >= 50 % and half of the default's quiet rate, best deployed hit.
     broad_min_score = 0.25
     broad_relative_ratio = 0.70
+    # What a memory longer than the whole budget has to score to be delivered as an excerpt (the `budget` stage
+    # reads it). Chosen on bench/long/dev: the lowest line at which at least half of the excerpts delivered are
+    # the evidence of their question and no question without an answer gets one.
+    excerpt_min_score = 0.50
     # Keeps the record fields (see the module docstring); an instance over an old file it may not upgrade
     # (read-only) sets it False.
     stores_fields = True

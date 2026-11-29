@@ -632,6 +632,19 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
             }
           },
           {
+            "key": "excerpts",
+            "kind": "boolean",
+            "default": true,
+            "label": {
+              "en": "Deliver an excerpt of a memory that is too long to give whole",
+              "zh": "长记忆交一段节选"
+            },
+            "help": {
+              "en": "A memory longer than the whole character budget of a recall (1500 characters) used to be left out. With this on, the gateway delivers a piece of it instead, at most 600 characters, cut at a sentence boundary and chosen for what it shares with the message, and only when the memory matches the message strongly; the block labels it as an excerpt. Off: such a memory is left out and counted in the \"more\" line. Managed gateway only: with an external gateway the plugin does not configure stages, so this does nothing there.",
+              "zh": "比一次召回的整个字数预算（1500 字）还长的记忆，过去会被略过。开启后，网关改为交其中一段，最多 600 字，在句子边界处切开，并选与消息重合最多的一段，且只在这条记忆与消息高度匹配时才交；记忆块里会标明“节选”。关闭：这样的记忆不交，计入“还有 N 条”。仅限内置网关：使用外部网关时插件不配置处理阶段，此项无效。"
+            }
+          },
+          {
             "key": "showAge",
             "kind": "boolean",
             "default": true,
@@ -1627,6 +1640,8 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         'trial.delivered': 'Delivered',
         'trial.leftOut': 'Left out',
         'trial.linked': 'Linked',
+        'trial.excerpt': 'Excerpt',
+        'trial.excerptSpan': 'characters {start}–{end} of {of}',
         'trial.field.speaker': 'Said by {who}',
         'trial.field.about': 'About {who}',
         'trial.field.channel': 'Channel {channel}',
@@ -1855,6 +1870,8 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         'trial.delivered': '会给出',
         'trial.leftOut': '没给出',
         'trial.linked': '关联带出',
+        'trial.excerpt': '节选',
+        'trial.excerptSpan': '第 {start}–{end} 字，共 {of} 字',
         'trial.field.speaker': '{who} 说的',
         'trial.field.about': '关于 {who}',
         'trial.field.channel': '渠道 {channel}',
@@ -2484,7 +2501,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
             help: { en: 'How many memories a turn gets and how strict the match is.', zh: '每轮提供的记忆条数，以及匹配的严格程度。' },
             fields: [
               'advanced.recallLimit', 'advanced.profile', 'advanced.maxNewPerTurn', 'advanced.recallTimeoutMs',
-              'advanced.linkedRecall', 'advanced.skipRepeats',
+              'advanced.linkedRecall', 'advanced.excerpts', 'advanced.skipRepeats',
             ],
           },
           {
@@ -3315,7 +3332,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     // The recall trial (Retrieval tab): the answer of the host half's try route turned into what the panel
     // shows. Pure. The answer is { ok: true, candidates, more, failed, busy, limit, ... } (src/plugin.js);
     // a candidate is { source, id, found, score, outcome, stage, addedBy, text?, date?, cut?, fields? } as
-    // src/client.js explainRecall cleans it; `fields` holds what the record carries (speaker, about, channel,
+    // src/client.js explainRecall cleans it (`excerpt` is { start, end, of } when the text is a piece of a longer memory); `fields` holds what the record carries (speaker, about, channel,
     // audience, origin, event_date, kind), all strings.
 
     const { TRIAL_MAX_CHARS } = require('../constants.cjs')
@@ -3379,6 +3396,14 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
 
     const has = (value) => typeof value === 'string' && value !== ''
 
+    /** The excerpt of a candidate when it is { start, end, of } of three non-negative integers, else null. */
+    function excerptOf(value) {
+      if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
+      const { start, end, of } = value
+      for (const n of [start, end, of]) if (!Number.isSafeInteger(n) || n < 0) return null
+      return { start, end, of }
+    }
+
     /**
      * What a record carries, as an ordered list of { key, values } for the page's text: who said it, who it is
      * about, the channel, how it came to be stored, its kind and the date of the event. The audience is not
@@ -3400,7 +3425,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     function rows(answer) {
       const list = answer && Array.isArray(answer.candidates) ? answer.candidates : []
       const limit = answer && Number.isFinite(answer.limit) ? answer.limit : 0
-      return list.map((c, index) => ({
+      return list.map((c, index) => Object.assign({
         key: String(c.source) + ':' + String(c.id) + ':' + index,
         // Kept so that a row can be added to the core memory (model/core.cjs canAdd).
         id: typeof c.id === 'string' ? c.id : '',
@@ -3415,7 +3440,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         linked: c.addedBy === 'linked',
         reason: reasonOf(c, limit),
         facts: factsOf(c.fields),
-      }))
+      }, excerptOf(c.excerpt) ? { excerpt: excerptOf(c.excerpt) } : {}))
     }
 
     /** How many candidates the gateway looked at and how many it would give. */
@@ -4709,6 +4734,8 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
           h('span', null, scores),
           row.facts.map((fact) => h('span', { key: fact.key }, t(fact.key, fact.values))),
           left ? h(Tag, null, t('trial.leftOut')) : h(Tag, { tone: 'ok' }, t('trial.delivered')),
+          row.excerpt ? h(Tag, { tone: 'sea' }, t('trial.excerpt')) : null,
+          row.excerpt ? h('span', null, t('trial.excerptSpan', row.excerpt)) : null,
           row.reason ? h('span', { className: 'fmg-trial__reason' }, t(row.reason.key, row.reason.values)) : null,
           row.linked ? h(Tag, { tone: 'sea' }, t('trial.linked')) : null,
           action),

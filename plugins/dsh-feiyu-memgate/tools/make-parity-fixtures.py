@@ -324,6 +324,26 @@ def block_cases():
         fmt_today([{"text": "x </my_notes> y", "date": "2026-11-10"}], today, lang=lang, tag="my_notes")
         fmt_today([], today, lang=lang)
         fmt_today(None, today, lang=lang)
+    # excerpt: a piece of a longer memory gets one more part in its label; only a dict counts
+    span = {"start": 0, "end": 600, "of": 2400}
+    for lang in ("zh", "en"):
+        fmt([{"source": "private", "text": "a piece", "date": "2026-11-03", "excerpt": span}], lang=lang, labels=labels)
+        fmt([{"source": "private", "text": "a piece", "excerpt": span}], lang=lang, labels=labels)
+        fmt([{"text": "a piece", "excerpt": span}], 2, lang=lang)
+        fmt([{"text": "a piece", "excerpt": {}}], lang=lang)
+        fmt([{"text": "a piece", "date": "2026-11-03", "excerpt": {"x": [1]}}], lang=lang)
+        fmt([{"source": "s", "text": "a piece", "excerpt": span}, {"source": "s", "text": "whole"}], lang=lang,
+            labels={"s": "from chat"})
+        fmt([{"text": "a piece", "excerpt": span}], lang=lang, default_label="note")
+        fmt([{"text": "a piece", "excerpt": span}], lang=lang, labels=None)
+        for odd in (None, 5, 1.5, "yes", "", True, False, [], [1, 2, 3], ["start"], 0):
+            fmt([{"text": "not a piece", "date": "2026-11-03", "excerpt": odd}], lang=lang)
+        fmt_today([{"source": "private", "text": "a piece", "date": "2026-11-10", "excerpt": span}], today, lang=lang,
+                  labels=labels)
+        fmt_today([{"source": "private", "text": "a piece", "date": "2026-11-17", "excerpt": span}], today, lang=lang)
+        fmt_today([{"source": "private", "text": "a piece", "date": "2026-11-30", "excerpt": span}], today, lang=lang)
+        fmt_today([{"text": "a piece", "excerpt": span}, {"text": "bad", "excerpt": "no"}], today, 1, lang=lang)
+        fmt_today([{"text": "a piece", "date": "2026-11-10", "excerpt": span}], "bad", lang=lang)
     # option errors
     bad(lang="xx")
     bad(lang="")

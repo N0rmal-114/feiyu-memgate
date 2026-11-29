@@ -43,6 +43,16 @@ const ACCOUNT = /^dsh:[a-z0-9][a-z0-9_.-]{0,31}$/
 export const speakerAccount = (advanced) => (typeof advanced?.speakerAccount === 'string' && ACCOUNT.test(advanced.speakerAccount) ? advanced.speakerAccount : DEFAULT_ACCOUNT)
 
 export const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+
+// The gateway's results[].excerpt: { start, end, of }, the span of a long memory that the text holds. The three
+// numbers as a new object when the value is a plain object with three non-negative integers, else null (the
+// item is then shown as a whole memory).
+export function cleanExcerpt(value) {
+  if (!isObject(value)) return null
+  const { start, end, of } = value
+  for (const n of [start, end, of]) if (!Number.isSafeInteger(n) || n < 0) return null
+  return { start, end, of }
+}
 export const isUserOrigin = (m) => isObject(m) && m.role === 'user' && m.source?.kind === 'user'
 export const isSubagent = (header) => header?.origin === 'subagent' || (Number.isInteger(header?.delegationDepth) && header.delegationDepth > 0)
 

@@ -21,6 +21,7 @@
 //   - JSON.parse reads 3.0 as the integer 3 and rejects NaN/Infinity, which Python accepts or
 //     treats as a float; the gateway sends neither.
 import { codePointLength, pyStrip } from './query.js'
+import { cleanExcerpt } from './shared.js'
 
 const MAX_QUERY_CHARS = 500 // gateway limit for /v1/recall
 const MAX_REMEMBER_CHARS = 4000 // gateway limit per message for /v1/remember
@@ -190,12 +191,22 @@ function cleanCandidate(c) {
   if (typeof c.text === 'string') out.text = c.text
   if (typeof c.date === 'string') out.date = c.date
   if (c.cut === true) out.cut = true
+  const excerpt = cleanExcerpt(c.excerpt)
+  if (excerpt) out.excerpt = excerpt
   if (isObject(c.fields)) {
     const fields = {}
     for (const key of FIELD_KEYS) if (typeof c.fields[key] === 'string') fields[key] = c.fields[key]
     if (Object.keys(fields).length) out.fields = fields
   }
   return out
+}
+
+// A result with its excerpt checked: a well formed one is kept (as the three numbers), a malformed one is dropped.
+function withExcerpt(r) {
+  if (!('excerpt' in r)) return r
+  const { excerpt, ...rest } = r
+  const clean = cleanExcerpt(excerpt)
+  return clean ? { ...rest, excerpt: clean } : rest
 }
 
 function normaliseBase(url) {
@@ -360,7 +371,7 @@ export function createClient({ url, token, fetch: fetchImpl = globalThis.fetch, 
       const results = data?.results
       if (!Array.isArray(results)) return null
       return {
-        results: results.filter((r) => isObject(r) && typeof r.text === 'string'),
+        results: results.filter((r) => isObject(r) && typeof r.text === 'string').map(withExcerpt),
         more: count(data.more),
         failed: count(data.failed),
         busy: count(data.busy),

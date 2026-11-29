@@ -2,7 +2,7 @@
 // The recall trial (Retrieval tab): the answer of the host half's try route turned into what the panel
 // shows. Pure. The answer is { ok: true, candidates, more, failed, busy, limit, ... } (src/plugin.js);
 // a candidate is { source, id, found, score, outcome, stage, addedBy, text?, date?, cut?, fields? } as
-// src/client.js explainRecall cleans it; `fields` holds what the record carries (speaker, about, channel,
+// src/client.js explainRecall cleans it (`excerpt` is { start, end, of } when the text is a piece of a longer memory); `fields` holds what the record carries (speaker, about, channel,
 // audience, origin, event_date, kind), all strings.
 
 const { TRIAL_MAX_CHARS } = require('../constants.cjs')
@@ -66,6 +66,14 @@ function reasonOf(candidate, limit) {
 
 const has = (value) => typeof value === 'string' && value !== ''
 
+/** The excerpt of a candidate when it is { start, end, of } of three non-negative integers, else null. */
+function excerptOf(value) {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
+  const { start, end, of } = value
+  for (const n of [start, end, of]) if (!Number.isSafeInteger(n) || n < 0) return null
+  return { start, end, of }
+}
+
 /**
  * What a record carries, as an ordered list of { key, values } for the page's text: who said it, who it is
  * about, the channel, how it came to be stored, its kind and the date of the event. The audience is not
@@ -87,7 +95,7 @@ function factsOf(fields) {
 function rows(answer) {
   const list = answer && Array.isArray(answer.candidates) ? answer.candidates : []
   const limit = answer && Number.isFinite(answer.limit) ? answer.limit : 0
-  return list.map((c, index) => ({
+  return list.map((c, index) => Object.assign({
     key: String(c.source) + ':' + String(c.id) + ':' + index,
     // Kept so that a row can be added to the core memory (model/core.cjs canAdd).
     id: typeof c.id === 'string' ? c.id : '',
@@ -102,7 +110,7 @@ function rows(answer) {
     linked: c.addedBy === 'linked',
     reason: reasonOf(c, limit),
     facts: factsOf(c.fields),
-  }))
+  }, excerptOf(c.excerpt) ? { excerpt: excerptOf(c.excerpt) } : {}))
 }
 
 /** How many candidates the gateway looked at and how many it would give. */

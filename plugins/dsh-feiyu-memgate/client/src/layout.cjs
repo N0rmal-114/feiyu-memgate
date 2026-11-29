@@ -105,7 +105,7 @@ const TABS = [
         help: { en: 'How many memories a turn gets and how strict the match is.', zh: '每轮提供的记忆条数，以及匹配的严格程度。' },
         fields: [
           'advanced.recallLimit', 'advanced.profile', 'advanced.maxNewPerTurn', 'advanced.recallTimeoutMs',
-          'advanced.linkedRecall', 'advanced.skipRepeats',
+          'advanced.linkedRecall', 'advanced.excerpts', 'advanced.skipRepeats',
         ],
       },
       {

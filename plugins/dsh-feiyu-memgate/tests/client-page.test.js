@@ -1654,3 +1654,21 @@ test('no element has a style prop except the inner bar of a progress bar', () =>
   }
   assert.ok(bars > 0, 'the check saw at least one progress bar')
 })
+
+test('the page script carries advanced.excerpts right after linkedRecall, with both languages, and the form shows it with the recall switches', () => {
+  const advanced = plain(load().internals.FIELDS).find((g) => g.group === 'advanced').fields
+  const keys = advanced.map((f) => f.key)
+  assert.equal(keys[keys.indexOf('linkedRecall') + 1], 'excerpts')
+  const row = advanced.find((f) => f.key === 'excerpts')
+  assert.deepEqual([row.kind, row.default, row.label.en, row.label.zh], ['boolean', true, 'Deliver an excerpt of a memory that is too long to give whole', '长记忆交一段节选'])
+  const { en, zh } = plain(load().internals.dictionaries())
+  assert.equal(en['f.advanced.excerpts'], row.label.en)
+  assert.equal(zh['f.advanced.excerpts'], row.label.zh)
+  assert.equal(en['h.advanced.excerpts'], row.help.en)
+  assert.equal(zh['h.advanced.excerpts'], row.help.zh)
+  const text = fs.readFileSync(new URL('../client/src/layout.cjs', import.meta.url), 'utf8')
+  assert.match(text, /'advanced\.linkedRecall', 'advanced\.excerpts', 'advanced\.skipRepeats'/, 'in the recall details group, next to linkedRecall')
+  for (const lang of ['en', 'zh']) {
+    assert.ok(textOf(renderTab('advanced', { lang, open: { tuning: true } })).includes(row.label[lang]), lang)
+  }
+})

@@ -177,6 +177,10 @@ const GROUPS = [
         en: 'With vector retrieval (the endpoint and local tiers, with or without retrieval.hybrid), after the usual lookup the gateway follows the first two memories it found to the memories closest to them and adds at most two, never beyond advanced.recallLimit. Under keyword retrieval it does nothing, and with advanced.profile set to precise it adds nothing.',
         zh: '使用语义检索时（endpoint 和 local 两档，是否开启 retrieval.hybrid 均适用），网关在常规检索之后，以找到的前两条记忆为起点查找与它们最接近的记忆，最多再加入两条，总数不超过 advanced.recallLimit。使用 keyword 检索时无效；advanced.profile 为 precise 时也不加入。',
       }),
+      bool('excerpts', true, { en: 'Deliver an excerpt of a memory that is too long to give whole', zh: '长记忆交一段节选' }, {
+        en: 'A memory longer than the whole character budget of a recall (1500 characters) used to be left out. With this on, the gateway delivers a piece of it instead, at most 600 characters, cut at a sentence boundary and chosen for what it shares with the message, and only when the memory matches the message strongly; the block labels it as an excerpt. Off: such a memory is left out and counted in the "more" line. Managed gateway only: with an external gateway the plugin does not configure stages, so this does nothing there.',
+        zh: '比一次召回的整个字数预算（1500 字）还长的记忆，过去会被略过。开启后，网关改为交其中一段，最多 600 字，在句子边界处切开，并选与消息重合最多的一段，且只在这条记忆与消息高度匹配时才交；记忆块里会标明“节选”。关闭：这样的记忆不交，计入“还有 N 条”。仅限内置网关：使用外部网关时插件不配置处理阶段，此项无效。',
+      }),
       bool('showAge', true, { en: "Show today's date and each memory's age", zh: '显示今天的日期和每条记忆的时间' }, {
         en: "The memory block says today's date (the date on this computer) and how long ago each dated memory is, for example 3 weeks ago. Off: the block shows only the absolute dates.",
         zh: '记忆块中写明今天的日期（本机日期），以及每条带日期的记忆距今多久，例如“3 周前”。关闭：只写具体日期。',

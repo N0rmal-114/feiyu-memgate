@@ -160,7 +160,9 @@ class Hit:
 @dataclass
 class Candidate:
     """A hit on its way through the recall stages. Stages may change score, text and meta.
-    `fields` is a copy of the hit's recorded facts (see FIELDS)."""
+    `fields` is a copy of the hit's recorded facts (see FIELDS). `excerpt` is None while `text` is the whole
+    memory; the `budget` stage sets it to {"start", "end", "of"} when it cut `text` down to a piece of a memory
+    longer than the whole budget (offsets and length count characters of the text the earlier stages left)."""
     score: float
     source: str
     store: object
@@ -169,12 +171,15 @@ class Candidate:
     date: str | None = None
     meta: dict = field(default_factory=dict)
     fields: dict = field(default_factory=dict)
+    excerpt: dict | None = None
 
     def as_item(self):
         # "id" is the memory's ref in its store: opaque to clients, stable for one memory.
         item = {"id": self.ref, "source": self.source, "text": self.text, "score": self.score}
         if self.date:
             item["date"] = self.date
+        if self.excerpt:
+            item["excerpt"] = dict(self.excerpt)
         return item
 
 
