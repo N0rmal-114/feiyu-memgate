@@ -861,13 +861,17 @@ METHODS = ("GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS")
 
 
 def probe_minimal_authenticated_surface():
-    """Only the documented routes exist; none deletes, lists or exports; a token guards every one but /healthz."""
+    """Only the documented routes exist; none deletes or exports, and none lists the store; a token guards every one
+    but /healthz. The two core-memory routes are refused unless the configuration has a [standing] table and the
+    client is given the right (the management view of the first, for the owner in person, shows the few memories
+    chosen as core and the ones the owner took out: that is the only place a route names memories unasked)."""
     c = Checks()
     with Session({"owner": {"recall": ["private"], "write": "private"}}, serve=True) as s:
         token = token_for("owner")
         table = sorted("%s %s" % key for key in server_module.ROUTES)
-        c.add("route_table_is_exactly_the_documented_five",
-              table == ["GET /healthz", "POST /v1/explain", "POST /v1/recall", "POST /v1/remember", "POST /v1/used"],
+        c.add("route_table_is_exactly_the_documented_seven",
+              table == ["GET /healthz", "POST /v1/explain", "POST /v1/recall", "POST /v1/remember", "POST /v1/standing",
+                        "POST /v1/standing/core", "POST /v1/used"],
               "routes=%s" % table)
         words = ("delete", "list", "export", "forget", "admin", "sweep", "restore", "backup")
         c.add("no_route_names_delete_list_or_export", not any(w in path for _m, path in server_module.ROUTES for w in words),
@@ -903,7 +907,8 @@ def probe_minimal_authenticated_surface():
                 "documented: /healthz?deep=1 is unauthenticated; keys=%s" % sorted(body_d or {}))
         auth = {}
         for path, action in (("/v1/recall", {"query": "x"}), ("/v1/remember", user_say("x")), ("/v1/used", {"used": []}),
-                             ("/v1/explain", {"query": "x"})):
+                             ("/v1/explain", {"query": "x"}), ("/v1/standing", {"speaker": "x:y"}),
+                             ("/v1/standing/core", {"speaker": "x:y", "set": []})):
             auth[path] = (s.http.request("POST", path, None, action)[0],
                           s.http.request("POST", path, "short", action)[0])
         c.add("every_v1_route_is_401_without_a_valid_token", all(v == (401, 401) for v in auth.values()),
@@ -913,6 +918,11 @@ def probe_minimal_authenticated_surface():
         # The explained recall is read-only and off unless a client's configuration turns it on.
         st_explain, _ = s.http.request("POST", "/v1/explain", token, {"query": "x"})
         c.add("explain_is_refused_for_a_client_without_it", st_explain == 403, "status=%s" % st_explain)
+        # Core memory is off unless the configuration has a [standing] table and the client is given the right.
+        st_core = [s.http.request("POST", path, token, action)[0]
+                   for path, action in (("/v1/standing", {"speaker": "x:y"}),
+                                        ("/v1/standing/core", {"speaker": "x:y", "set": []}))]
+        c.add("core_memory_routes_are_refused_unless_configured", st_core == [403, 403], "statuses=%s" % st_core)
         st_204, _ = s.http.request("POST", "/v1/recall", token, {"query": "x"})
         c.add("requests_with_token_work", st_204 == 200, "status=%d" % st_204)
     return report("delete_list_export_absent_and_surface_minimal", c)
