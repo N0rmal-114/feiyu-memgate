@@ -1,0 +1,611 @@
+{
+ "world": "dev-en-01",
+ "language": "en",
+ "persona": "A second-year PhD student in marine geology in Edinburgh who shares a flat with two others.",
+ "memories": {
+  "m001": {
+   "text": "My supervisor is Dr Marit Lindqvist, and she runs our sediment group on the third floor of the Kinnaird Building.",
+   "date": "2025-01-08"
+  },
+  "m002": {
+   "text": "I share a flat in Marchmont with Priya Raman, a nurse, and Dougal Hay, who plays bass in a band called The Wrack Line.",
+   "date": "2025-01-15"
+  },
+  "m003": {
+   "text": "Our flat rent is 1,150 pounds a month, split three ways, and it is due on the first of each month.",
+   "date": "2025-01-20"
+  },
+  "m004": {
+   "text": "My mum, Elspeth, lives in Oban on the west coast, and I phone her every Sunday evening.",
+   "date": "2025-02-02"
+  },
+  "m005": {
+   "text": "My sister Ailsa is a midwife in Glasgow and has a three-year-old daughter called Rosie.",
+   "date": "2025-02-10"
+  },
+  "m006": {
+   "text": "My folding bike is a second-hand Brompton called Kettle, which I bought for 480 pounds.",
+   "date": "2025-02-18"
+  },
+  "m007": {
+   "text": "I'm training for the Pentland Ten race in May, and my target time is 58 minutes.",
+   "date": "2025-02-26"
+  },
+  "m008": {
+   "text": "Dougal bakes sourdough on Saturday mornings, and his starter is named Gerald.",
+   "date": "2025-03-12"
+  },
+  "m009": {
+   "text": "Priya works night shifts on Tuesdays, Wednesdays and Thursdays, so I keep my music off on those nights.",
+   "date": "2025-03-22"
+  },
+  "m010": {
+   "text": "The research cruise CR-411 on the RV Morvern sails from Oban on 14 June 2025 and returns after nine days.",
+   "date": "2025-04-02"
+  },
+  "m011": {
+   "text": "My favourite coffee is the washed Ethiopian lot from Fortitude Roasters on Leith Walk.",
+   "date": "2025-04-09"
+  },
+  "m012": {
+   "text": "I run the Pentland Hills loop on Thursday mornings before lectures, about 11 kilometres each time.",
+   "date": "2025-04-18"
+  },
+  "m013": {
+   "text": "Shona Baird manages the core store and needs a booking slip at least two working days before I open any tube.",
+   "date": "2025-05-05"
+  },
+  "m014": {
+   "text": "I still hold only a provisional driving licence; I have failed the practical test twice.",
+   "date": "2025-05-20"
+  },
+  "m015": {
+   "text": "The Coastal Sediment Symposium is in Galway in late September, and I have been asked to give a talk there.",
+   "date": "2025-06-01"
+  },
+  "m016": {
+   "text": "I eat fish on Fridays but am otherwise vegetarian, which Dougal finds hard to follow.",
+   "date": "2025-06-16"
+  },
+  "m017": {
+   "text": "Fraser Tennant taught me the procedure for splitting sediment cores, and I still double-check every label.",
+   "date": "2025-07-07"
+  },
+  "m018": {
+   "text": "I finished Ruth Gilbey's book on the Hebridean shelf last week; the chapter on glacial outwash was dense.",
+   "date": "2025-07-29"
+  },
+  "m019": {
+   "text": "Lindqvist wants the first draft of Chapter Two on her desk by 30 November 2025.",
+   "date": "2025-08-11"
+  },
+  "m020": {
+   "text": "Dougal's band The Wrack Line played its first gig in a pub cellar in Leith on 6 September.",
+   "date": "2025-09-06"
+  },
+  "m021": {
+   "text": "Our kitchen kettle broke, so Priya bought a blue replacement from the hardware shop on Dalry Road.",
+   "date": "2025-09-19"
+  },
+  "m022": {
+   "text": "My passport expires in 2031, so I must renew it before my fieldwork in Iceland.",
+   "date": "2025-10-03"
+  },
+  "m023": {
+   "text": "Our flat has a south-facing kitchen window that gets proper sun only in June.",
+   "date": "2025-11-27"
+  },
+  "m024": {
+   "text": "Priya's favourite film is Local Hero, and she quotes it constantly.",
+   "date": "2025-12-20"
+  },
+  "m025": {
+   "text": "Mum's birthday is on 2 March, and she likes tiny almond cakes from the bakery on the harbour in Oban.",
+   "date": "2025-12-08"
+  },
+  "m026": {
+   "text": "My new year resolution is to stop eating lunch at my desk in the Kinnaird Building.",
+   "date": "2026-01-05"
+  },
+  "m027": {
+   "text": "Ailsa and Rosie came to Edinburgh in January for Rosie's first visit to the castle.",
+   "date": "2026-01-19"
+  },
+  "m028": {
+   "text": "The Wrack Line recorded a demo at a studio in Portobello, which Dougal paid for by selling his amp.",
+   "date": "2026-01-28"
+  },
+  "m029": {
+   "text": "Dougal and I went to the Cairngorms in February and slept in a bothy for one night.",
+   "date": "2026-02-14"
+  },
+  "m030": {
+   "text": "There are two lab coats in my locker, one labelled with my initials, EV.",
+   "date": "2026-03-10"
+  },
+  "m031": {
+   "text": "My PhD funding comes from the Scottish Sediments Grant and runs until September 2027.",
+   "date": "2026-04-03"
+  },
+  "m032": {
+   "text": "Priya has a grey cat called Bramble, who is banned from the bedrooms because of Dougal's sneezing.",
+   "date": "2026-04-22"
+  },
+  "m033": {
+   "text": "The core-logging software is called Corelog, and its licence renews every June.",
+   "date": "2026-05-09"
+  },
+  "m034": {
+   "text": "I joined the university climbing wall's Tuesday evening club, mostly to meet people outside geology.",
+   "date": "2026-05-30"
+  },
+  "m035": {
+   "text": "Dougal's band played a basement bar on Cockburn Street, and I ran the sound desk that night.",
+   "date": "2026-06-12"
+  },
+  "m036": {
+   "text": "My Brompton Kettle needs a new saddle, and the bike shop on Bruntsfield Place has one in stock.",
+   "date": "2026-06-28"
+  },
+  "m037": {
+   "text": "My dentist appointment is booked for 18 August at 9:20 in Marchmont.",
+   "date": "2026-07-04"
+  },
+  "m038": {
+   "text": "Lindqvist's office hours are Monday afternoons, but only if she has not travelled.",
+   "date": "2026-07-21"
+  },
+  "m039": {
+   "text": "I bought a second-hand microscope for 300 pounds from a PhD student who moved to Bergen.",
+   "date": "2026-08-16"
+  },
+  "m040": {
+   "text": "Tomas Brandt, a friend from my undergraduate years, now works at a hydrographic office in Aberdeen.",
+   "date": "2026-09-08"
+  },
+  "m041": {
+   "text": "Priya's weeknight red lentil dal, for four people.\nYou need 300 grams of red lentils, 1 litre of water, 1 teaspoon of ground turmeric, half a teaspoon of salt, 2 tablespoons of rapeseed oil, 1 onion finely chopped, 3 cloves of garlic, a thumb of ginger grated, 1 teaspoon of cumin seeds, 1 teaspoon of mustard seeds, 1 dried red chilli and a squeeze of lemon.\nFirst rinse the lentils three times until the water runs mostly clear. Put them in a heavy pan with the water, the turmeric and the salt. Bring to the boil, skim off the foam and turn the heat down to a steady simmer for about 25 minutes, stirring every few minutes so the bottom does not catch.\nWhile the lentils cook, heat the oil in a small frying pan over a medium heat. Add the cumin seeds and the mustard seeds and wait until they start to pop, about 40 seconds. Add the chilli, then the onion, and let the onion go soft and golden over 8 minutes. Stir in the garlic and the ginger for one minute only, because burnt garlic makes the whole pot bitter.\nPour the hot tadka into the lentils, stir once and leave it for two minutes with the lid on. Finish with the lemon juice and taste for salt.\nPriya serves it with basmati rice cooked with a bay leaf. The dal keeps for three days in the fridge and tastes better on the second day. If it gets too thick, add a splash of hot water, never cold, because cold water makes the lentils seize.",
+   "date": "2025-02-03"
+  },
+  "m042": {
+   "text": "Flat rules we agreed at the kitchen table, version one, for the Marchmont flat. Everyone signs this.\n\n1. Bins go out on Tuesday night. Whoever sees the bin lorry first has to drag the wheelie bins down the stairs, and the recycling box is the one with the blue lid.\n2. Quiet hours run from 11 pm to 7 am on weeknights and from midnight to 9 am at weekends. Headphones are fine at any time.\n3. The shared shopping list lives on the whiteboard by the fridge. If you take the last of the oat milk, write it on the list before you leave the shop, not afterwards.\n4. Washing up is done the same day. Nobody leaves plates in the sink overnight, and pans soaking in the sink must have your name on a sticky note.\n5. Bathroom cleaning runs on a two-week rota. Dougal and Priya start, then Ewan, and then the rota repeats. Bleach goes in the cupboard under the sink, never in the shower caddy.\n6. Guests are welcome, but tell the others in the group chat before they arrive. A guest who stays more than two nights needs everyone's agreement.\n7. Nobody smokes anywhere inside the flat, including the hallway and the balcony.\n8. The spare key is kept in the blue dish on the windowsill and nowhere else. If you lose your own key, tell the others the same day so we can ask the landlord about a copy.\n9. The heating is set to 19 degrees in the day and 16 at night. Please do not turn the dial up when you are cold; put on a jumper and tell the group if the flat is really freezing.\n10. Utility bills are paid by bank transfer to the shared account, and anyone who is late writes it in the group chat with a reason.\n11. Shared food in the fridge is labelled with a name and a date. Anything unlabelled after one week goes in the bin on Sunday evening without discussion.\n12. Problems with the flat go to the landlord through the agency, but disagreements between us go to the kitchen table on a Sunday evening and nowhere else. We do not argue in the group chat.\n\nWe will review these in six months.",
+   "date": "2025-03-30"
+  },
+  "m043": {
+   "text": "Letter from Dr Nadia Brennan at the Bruntsfield Surgery, after my asthma review on 9 May.\n\nDear Ewan,\n\nThank you for coming in for your review. Your peak flow readings are better than in January, and you told me that you have been running three times a week without stopping, which is very good news.\n\nYour reliever is salbutamol, and the inhaler has a blue cap. Please keep it with you at all times, including on the bike and in your bag at the lab. The usual dose is two puffs through the spacer.\n\nThe instructions for exercise are as follows. Use the blue reliever inhaler two puffs, ten minutes before you run or cycle up a hill. If you feel tight in the chest during a session, stop, sit down, take two puffs, and wait five minutes before you carry on. Do not carry on if your breathing has not eased after ten minutes, and call 111 or go to A and E if you feel worse.\n\nYou should book a review if you need your blue inhaler more than three times in a week, if you wake at night with a cough, or if the peak flow drops below 400.\n\nThe brown preventer inhaler is a separate matter. It is not for exercise and should be taken once each morning, every morning, even when you feel well. Rinse your mouth after each dose.\n\nPlease bring the spacer to your next appointment so we can check the technique. Your next review is due in November 2025.\n\nYours sincerely,\nDr Nadia Brennan",
+   "date": "2025-05-14"
+  },
+  "m044": {
+   "text": "Day 3 on the Morvern. Diary, written in the cabin at 23:10 with the window cracked open.\n\nWoke at six to the engines changing pitch, which means the captain has slowed for the coring site at station 3. The sea was the colour of wet slate and the swell was about two metres, which is fine for coring but not for eating. I managed half a porridge and then went up to the deck and stood at the rail for twenty minutes with my eyes shut.\n\nThe box corer came up at 09:40 with a clean surface and some shell fragments on top, which Oskar was very pleased about. Kirsty and I spent the morning labelling and bagging. Lewis made the mistake of calling the grey mud porridge in front of Gordon, who now refuses to speak to him.\n\nAfternoon: gravity corer at station 4 for the second time because the first attempt tripped the cable alarm. I was on the frame when the wire went tight and I felt the whole ship lean. Nobody got hurt. I wrote the time in the log: 14:52.\n\nEvening: Gordon made a proper stew with the last of the potatoes. Fraser sent a message from the mainland saying the cores he had split were fine, and I was so relieved I laughed for a long time.\n\nI miss the flat and the noise of Dougal practising in the hall. I do not miss the cabin's tiny shower.\n\nTomorrow we work the outer slope. The forecast says the wind drops after midnight. Going to sleep now with the wristband on, because the nausea tablets make me groggy and I need to be awake for the 04:30 watch.",
+   "date": "2025-06-18"
+  },
+  "m045": {
+   "text": "Subject: CR-411 debrief and what we need before the data freeze\n\nDear Marit,\n\nHere is the debrief from the cruise, written up while it is still fresh. Overall we did well: we recovered 14 cores from 11 stations, and the weather let us work on 7 of the 9 planned days. Captain Hamish Roy was very helpful about moving the ship when the swell got up on day four.\n\nStation summary. Stations 1 to 3 were the shallow transects along the northern edge of the shelf, at water depths between 58 and 71 metres. The box corer worked well at all three, but the sediment at station 2 was much stiffer than the survey suggested, so we only got 31 centimetres of surface material. Stations 4 to 6 were the deep cores on the outer slope. Station 4 was the best of the whole trip. Core HS-25-C4 is 4.12 metres long, the longest we recovered on the trip, and the top 40 centimetres are almost undisturbed. We should resample the 40 metre mark on the next cruise because the boundary there looks sharp in the split core photographs.\n\nThe grab failure. At station 5 the wire tension alarm tripped twice, and on the second attempt the grab came up empty and bent at one jaw. Oskar Feld, as chief scientist, decided to stop the grab work for the rest of that station and switch to the gravity corer. I think that was the right call, but we lost about five hours and I want the winch log checked before the next cruise. Fraser has already asked the deck crew for the log.\n\nSampling protocol. We sampled every 2 centimetres for grain size and every 5 centimetres for organic carbon. Each sample went into a labelled bag with the core number, the depth in centimetres and the initials of the person who took it. We took 62 radiocarbon samples in total, of which 18 were shell material from the coarse fraction and 44 were bulk organic samples. The shell samples are the priority because they give the cleanest ages. Radiocarbon samples went to the lab in Glasgow by courier on 27 June, so please expect the first dates in late August.\n\nDatum issues. The core depths were measured from the top of the liner, but two cores were recorded from the mud line. I have written both offsets in the field book and I will reconcile them in the spreadsheet before anything goes into chapter four. Please do not use the depths in the preliminary file sent round by the marine unit; that file predates the correction.\n\nWeather and team. We lost one whole day at station 7 to fog and a broken generator. The team was excellent. Our two technicians from the marine unit, Kirsty and Lewis, worked nights on the coring frame and never complained. Our cook, Gordon, kept everyone fed even when the ship was rolling badly. I would like to thank them in the acknowledgements.\n\nData. All raw files are on the lab share under CR-411 raw, and the processed grain size files are in the subfolder called processed. Please let me know if you cannot access it. The data deadline for upload to the national archive is 31 July. Before then I need three things from you: confirm the depth reconciliation approach, choose the grain size method for the outer slope cores, and tell me whether you want the XRF scanning done in-house or sent out.\n\nNext steps. I propose we meet in the first week of July to agree the sampling plan for the next cruise. I can also write a short note for the funder about the station 5 delay if you think they will ask.\n\nThanks again for the support before we sailed. I hope the sleep catch-up has started.\n\nEwan",
+   "date": "2025-06-24"
+  },
+  "m046": {
+   "text": "Draft abstract for the Coastal Sediment Symposium, Galway.\n\nTitle: Late Holocene sediment supply to the northern Hebridean shelf, inferred from two cores.\n\nAbstract: Shelf sediments record the balance between river supply, storm reworking and sea level. We present grain size, organic carbon and preliminary radiocarbon data from cores HS-25-C4 and HS-25-C6, recovered during cruise CR-411. Both cores show a coarsening upward sequence in the upper 60 centimetres that we attribute to reduced fine sediment input after about 2,500 years ago. Comparison with the nearby sediment budget suggests that storm reworking, rather than changes in river discharge, controls the top of the sequence. We discuss the age uncertainty introduced by reworked shell material and outline the sampling plan for the next cruise.\n\nKeywords: shelf sediments, grain size, radiocarbon, Hebrides, storm reworking.\n\nNotes for Marit: I need to decide whether to keep the storm claim in the title. Dates are still provisional, so I have written the age in general terms. Check with Oskar before I send it in.",
+   "date": "2025-07-15"
+  },
+  "m047": {
+   "text": "Itinerary for the Galway trip, Coastal Sediment Symposium, 20 to 25 September 2025. Booked and confirmed unless noted.\n\nSaturday 20 September. Flight from Edinburgh to Shannon at 07:10, landing 08:05 local time. Hire car is collected from the airport desk at 09:00 and I drive to Galway, about 50 minutes, so allow an hour for coffee and a rest stop. Check in at the Corrib House hotel from 14:00. If the room is not ready, leave the bag at reception and walk to the Spanish Arch.\n\nSunday 21 September. Free morning. The bus to the Aran Islands leaves from Galway docks at 10:30 and the last return is 16:15. Do not miss the return, the next one is Tuesday. Dinner at 19:00 with Marit's old colleague, Jonas Vik from Bergen, at the restaurant on Quay Street. He wants to talk about grain size methods.\n\nMonday 22 September. Registration opens at 08:15 in the foyer of the Galway Bay conference hall. Opening session 09:00. Lunch is provided. Poster session 14:00 to 16:00, my poster is number 37 on the east wall. Please bring the printed PDF in case the printer fails again.\n\nTuesday 23 September. My talk is in the afternoon block, Room B, and I am on at 15:40. The session chair is Dr Ines Carvalho from Lisbon. Talk length is fifteen minutes plus five for questions. Do not run over, because the chair will cut the microphone.\n\nWednesday 24 September. Conference dinner at 19:30 in the hotel ballroom. Dress is smart casual. Oskar is coming down from Aberdeen to see the talk and will meet us at the bar at 21:00.\n\nThursday 25 September. Check out by 10:00. The return flight from Shannon leaves at 16:05 and lands in Edinburgh at 17:50. The hire car must be back by 13:30, so leave the hotel at 12:15 at the latest.\n\nBudget: flight 186 pounds, hire car 240 pounds, hotel 4 nights at 92 pounds each, conference fee already paid by the department. Keep receipts in the blue folder.",
+   "date": "2025-08-04"
+  },
+  "m048": {
+   "text": "Galway, Monday night. Diary.\n\nRain all day, the kind that comes sideways off the bay. The poster session was packed, and a man from Trondheim spent forty minutes asking me about grain size classes, which I enjoyed more than I expected. Ines took my poster photo for the programme, and I look like a startled heron in it.\n\nThe registration desk lost my lanyard, but the woman at the desk found it in a box marked miscellaneous. Lunch was a sad sandwich. The coffee was excellent, which I was not expecting from a conference.\n\nJonas Vik argued with me over dinner about whether the sediment budget should be calculated per square kilometre or per cubic metre. I think he is wrong, but he bought the second bottle of wine, so I will let him win the argument for now and fight him later.\n\nI keep thinking about core HS-25-C4 and whether the top forty centimetres are really as clean as I said in my notes. I must check the photographs again before anybody asks me on Tuesday.\n\nTomorrow is the talk, so tonight I will do the slides once more and then sleep. Priya texted that the ward was quiet for once and Dougal is in Glasgow for a gig, so the flat is safe. Good night.",
+   "date": "2025-09-22"
+  },
+  "m049": {
+   "text": "Meeting notes, Marit and Ewan, 9 October 2025, room 3.14, Kinnaird Building. Ewan's notes, typed up the same afternoon.\n\nAgenda: (1) Chapter Two draft, (2) age model, (3) cruise data status, (4) Galway follow-up.\n\n1. Chapter Two. Marit read the whole draft over the weekend and thinks the argument is sound but the chapter is too long. She asked me to cut it from about 14,000 words to about 9,000 without losing the grain size results. She said the methods section can move into an appendix, and that the literature review repeats the introduction in three places. She also pointed out that figure 2.3 has no scale bar and that the legend should be in the caption, not on the figure.\n\n2. Age model. The current age model rests on one radiocarbon date at 62 centimetres and one at 118 centimetres. Marit says that is not enough for a sedimentation rate claim. We need a second date near the surface, ideally from a shell sample, and the risk of reworked material has to be discussed in the text. Run the sensitivity test with sedimentation rates of 0.3, 0.5 and 0.8 millimetres per year, not just the mean. Report the spread in the chapter, even if it looks uncomfortable.\n\n3. Cruise data. Fraser has the XRF scanner booked for 20 to 24 October. The priority is HS-25-C4 from 0 to 150 centimetres, then HS-25-C6. Scanning in-house is cheaper than sending it out, so we will not send it to the external lab this year. Shona will check the store inventory for the spare liners.\n\n4. Galway follow-up. Two people asked for my slides. Marit wants me to write back to Jonas Vik about the budget normalisation question and to say that we will decide on a common unit in the next paper.\n\nActions:\n- Ewan: cut Chapter Two to about 9,000 words; move methods to appendix A; fix captions for figures 2.1 to 2.4.\n- Ewan: write to the lab in Glasgow to ask for a rush date on the shell sample.\n- Fraser: XRF run on HS-25-C4 and HS-25-C6, starting 20 October.\n- Marit: send comments on the revised literature review once she has read it.\n\nNext meeting: to be arranged by email. Marit is away at a conference in Reykjavik for the week of 3 November, so there is no meeting that week.",
+   "date": "2025-10-09"
+  },
+  "m050": {
+   "text": "Letter from Coltbridge Lets, letting agents for our landlord Mr Keir Dunbar. Sent by email, 11 November 2025.\n\nDear Residents,\n\nFollowing the routine inspection on 19 November, we confirm the following. The kitchen floor tile by the back door is cracked and will be replaced at the landlord's cost. Please report any further damage through this office rather than contacting the contractor directly.\n\nThe deposit of 1,400 pounds is held in a government-approved tenancy deposit scheme. You will receive the scheme's reference letter separately, and it is valid for the whole tenancy. Do not pay the deposit into any other account.\n\nThe current fixed term ends on 31 July 2026. If any of you intends to leave at that date, or wants to continue on a rolling basis, the tenancy requires one month's written notice. Notice must come from the named tenant, which is Ewan, and must reach this office by email before the first of the month in which you intend to leave.\n\nWe would also remind you that the building's communal bins are collected on Wednesdays, and that bulky items must be booked with the council rather than left in the stairwell.\n\nYours faithfully,\nFiona Gault\nLettings Manager, Coltbridge Lets",
+   "date": "2025-11-11"
+  },
+  "m051": {
+   "text": "Dougal's Sunday black bean chilli, feeds six. The one he cooks when the band is coming round.\nIngredients: 500 grams of beef mince, or 400 grams of meat-free mince for the vegetarian version, 2 red onions, 1 green pepper, 2 tins of black beans drained, 1 tin of chopped tomatoes, 2 tablespoons of tomato purée, 1 tablespoon of smoked paprika, 2 teaspoons of ground cumin, 1 teaspoon of dried oregano, 1 fresh red chilli, 150 millilitres of stock, a square of dark chocolate, salt and pepper, and sour cream and grated cheese to serve.\nMethod: brown the mince in a heavy pot over high heat for about six minutes, breaking it up as it goes. Lower the heat, add the chopped onions and the pepper, and cook for ten minutes until soft. Stir in the spices and the purée and let them toast for a minute. Add the tomatoes, the stock and the chilli, and simmer with the lid half on for 40 minutes. Add the beans for the last 15 minutes. Stir in the chocolate off the heat. Taste, adjust the salt, and serve with rice.\nThe chilli freezes well in portions, and it is better the next day, which Dougal insists is a scientific fact.",
+   "date": "2025-12-02"
+  },
+  "m052": {
+   "text": "Problem log: Corelog depth export is offset by 0.85 metres. Written for the software support thread, but kept here as my own notes.\n\nWhat I see. Since the 2.3 update in early December, every core I export from Corelog has its depth column shifted. A core that is 3.40 metres long exports with the first sample at 0.85 metres, and the last sample at 4.25 metres. The spacing is right and the grain size values line up with the split core photographs. The shift is only in the export.\n\nWhat I tried. First I checked the units. The project is set to metres, the import is set to metres, and the export preview shows metres, so that was not the problem. Second, I reinstalled the software on the lab PC and reloaded the project from the backup taken on 28 November, and the offset was still there. Third, I exported an old core from the 2.2 archive, which exported correctly, so the problem is definitely in 2.3. Fourth, I emailed support on 5 January and got an automatic reply and then nothing. I phoned the number on the licence and was told the developers are off until the 12th.\n\nWhat I think is happening. The new 2.3 build seems to store a liner offset for each core and then apply it twice on export: once in the import step and again when writing the CSV. I checked this against three cores, and the offset is always exactly the liner length measured from the top of the liner to the mud line. I cannot prove the second application without the source, but the numbers fit.\n\nWorkaround. In the core properties panel, set the depth origin manually to 0.000 before exporting, and then confirm the first sample reads zero. This works, but it has to be done for every core. I missed it once on core HS-25-C2 and sent a wrong file to Marit. I corrected it the same day.\n\nWhat I need. A fix from the developers, or at least a statement that the offset is a known bug. Fraser says the old 2.2 installer is still on the network share if we have to roll back, but the licence might not allow two versions. Shona says that will need a conversation with the department's IT people.\n\nNext steps: write to support again on the 13th with the exported files attached, keep the workaround in the lab notebook, and check every export against the photographs before it goes to the archive. Do not trust the depth column in any export made after 2 December until this is resolved.",
+   "date": "2026-01-14"
+  },
+  "m053": {
+   "text": "Hi Ewan,\n\nJust confirming the details for Rosie's fourth birthday, since you asked. Please do not come early, because the cleaners are in the hall until 14:45 and they are very strict about it.\n\nWe have booked a bouncy castle for the first hour only, the sandwiches are coming from the bakery on Shawlands Cross, and the cake is the one with the pink unicorn that Rosie chose in the shop. She wants her uncle to do a magic trick, so please bring something small. I know you cannot do magic, so a card trick will be fine.\n\nIf you get the train from Waverley, the Glasgow Central service takes just under an hour. There is no parking at the hall, so please don't drive. Mum is coming down from Oban on the Friday night and staying at ours, so you could come over for tea on the Friday if you want.\n\nOne thing: Rosie has started saying she is scared of the hoover, so please tell any other guests not to try to hoover anything in front of her. It is a long story.\n\nThe party is on Saturday 14 March, from 15:00 to 17:30, in the church hall in Pollokshields. RSVP by 7 March, text me on the usual number. And please tell Priya she is welcome to bring Dougal, if he promises not to play the bass during the cake.\n\nLove,\nAilsa",
+   "date": "2026-02-02"
+  },
+  "m054": {
+   "text": "Lecture notes, Quaternary sea level, for the honours class. I am the teaching assistant; the lecture was given by Dr Lindqvist, and these are my notes for the tutorial.\n\nLearning outcomes: explain how relative sea level is recorded in the stratigraphy, describe glacial isostatic adjustment, and read a sea level curve.\n\n1. Sea level during the last glacial maximum was roughly 120 metres lower than today, because water was stored in ice sheets. The exact number depends on the site, since the land itself moved.\n2. Glacial isostatic adjustment: the crust was pushed down under the weight of the ice and rebounds slowly after the ice melts. In Scotland the rebound is still going on, and the north-west rises more slowly than the south-east sinks.\n3. Raised beaches are the easiest evidence to find. Students should look for shell fragments in sand at heights above the modern high tide line, dated by radiocarbon.\n4. Marine isotope stages are used in the deep sea record. Stage 5e was warmer than today and sea level was higher, around 6 to 9 metres.\n5. Common mistakes: confusing eustatic and relative sea level; forgetting the reservoir correction for marine radiocarbon, which is typically around 400 years for surface waters; and taking a single core as representative of a whole shelf.\n6. Tutorial task: read the curve for Loch Tay (provided) and calculate the rate of relative sea level change between 8000 and 4000 years ago. Show working and state the uncertainty.\n\nNotes to self: next year, bring a real raised beach photograph and the map from the Hebridean survey. Students asked very good questions about shell dating. Ask Fraser to check the reservoir correction table before the next lecture.",
+   "date": "2026-02-23"
+  },
+  "m055": {
+   "text": "Meeting notes, Marit and Ewan, 12 March 2026, Marit's office. Booked for 45 minutes, ran to 70.\n\nAttendees: Marit Lindqvist, Ewan Vaughan (notes), and Fraser Tennant, who joined for item 3.\n\n1. Chapter Two status. The revised chapter went out in December and Marit has now read it twice. She is happy with the cut to nine thousand words, and the new captions are fine. She would still like the discussion of the reworked shell to move earlier in the chapter, before the age model, so the reader knows the caveat before seeing the sedimentation rate.\n\n2. Chapter Four. This is the chapter on storm reworking and grain size. Marit agreed that chapter four will use the 2026 grain size data for the outer slope, not the 2025 preliminary numbers, since the 2025 numbers were affected by the datum problem. We agreed the XRF results from HS-25-C4 go into an appendix, not the main text, because the main argument is about grain size and the XRF data are only supporting evidence. Marit also wants a figure comparing the two storm frequency reconstructions side by side, on the same time axis.\n\n3. Core data and the Corelog problem. Fraser reported that the 2.3 software offset is still in place on the newest release, although the developers have acknowledged it. The workaround is in the lab notebook. Fraser will check every export against the photographs before it goes to the archive. We agreed that any export made after 2 December 2025 is to be treated as suspect until Fraser confirms.\n\n4. Funding and travel. The grant has a small underspend. Marit suggested using part of it for a shared sediment database workshop in the summer, and I should draft a one-page proposal by April. We discussed Orkney as the field site for next year's coring, with a short trip in April to look at the coastline and check access permissions with the marine team there.\n\n5. Teaching. I am down to nine hours of tutorials in the spring term. Marit is happy for me to drop the second Friday session if the lecture notes for sea level are ready by the first week of April.\n\nActions:\n- Ewan: move the reworked shell paragraph before the age model in Chapter Two; send the Orkney permission request by 20 March.\n- Ewan: draft the workshop proposal, one page, by 10 April.\n- Fraser: export audit for all cores from 2 December onwards.\n- Marit: send comments on chapter four once the storm figure is drafted.\n\nMarit asked everyone to keep Friday afternoons free for the department seminar.",
+   "date": "2026-03-12"
+  },
+  "m056": {
+   "text": "Plan for the Orkney field recce, 13 to 17 April 2026. Ewan and Fraser, with Kirsty from the marine unit joining on the Thursday.\n\nMonday 13 April. Ferry from Scrabster to Stromness, departing 17:15 and due in at 19:30. Pick up the hire van at the Stromness depot. Check into the Kirkwall hostel by 21:00. The hostel has a key safe, and the code will be emailed the day before. Dinner is at the hostel, not in town, because the pub kitchen shuts at 20:30.\n\nTuesday 14 April. Meet the coastal ranger, Morag Linklater, at the Birsay car park at 09:30. Permission forms must be signed on site, and the sample permit covers only the intertidal zone above the low water mark. We will walk the transect from 10:00 to 13:00, taking photographs and surface grabs by hand. Lunch is in the van, not on the rocks.\n\nWednesday 15 April. Free in the morning for reading. Afternoon at the Stromness museum archive from 13:30 to 16:00 to look at the old harbour survey maps. Ask for the box marked Bay 9.\n\nThursday 16 April. Kirsty arrives on the 08:40 flight from Edinburgh to Kirkwall. Joint survey at the north shore from 11:00. Please have the cutting kit ready, but do not take any cores on this trip; we are only scoping.\n\nFriday 17 April. Return ferry from Stromness to Scrabster at 08:30, due in at 10:15. Drop the van by 10:45 and get the train from Thurso to Inverness, then on to Edinburgh.\n\nBudget: ferry return 118 pounds for the car and two passengers, van hire 310 pounds for four days, hostel 4 nights at 35 pounds each. Receipts go in the blue folder again.",
+   "date": "2026-04-06"
+  },
+  "m057": {
+   "text": "Flat house rules, version two, agreed on Sunday 3 May 2026 at the kitchen table. This replaces version one from March 2025 entirely. Priya asked that we write down the reasons too, so here they are.\n\nWhy we rewrote them: the old list had 12 rules and we broke about half of them every week. Priya works shifts and Dougal's band practises at home, so the rules need to fit the real week, not the one we imagined.\n\n1. Bins. The general bins go out on Tuesday night and the recycling goes out on Wednesday morning. Whoever is in last takes the bins down. Nobody is asked twice.\n\n2. Quiet hours. On weeknights quiet hours start at 23:30 and end at 07:00. On weekends they start at 00:30. Band practice in the hall stops at 22:00 on any day, with no exceptions, and it is held in the front room with the door shut.\n\n3. Shopping. The shared list moved from the whiteboard to a note on everyone's phone, called Flat list. If you take the last of anything, add it before you leave the shop. If you add something that is not for the flat, put your initials next to it so the others know it is yours.\n\n4. Washing up. Dishes are washed the same evening. Pans that soak overnight need a sticky note with the name and the date. Anything unlabelled after 24 hours is washed by whoever found it, and they choose the music.\n\n5. Bathroom. The bathroom cleaning rota now runs every week instead of every two weeks, starting with Dougal on Mondays, Ewan on Wednesdays and Priya on Saturdays. Nobody cleans on the morning of a night shift, because Priya is trying to sleep.\n\n6. Guests. The new guest rule is that you tell the others at least forty eight hours before anyone stays over, and a guest who stays more than two nights needs a vote. Day visits do not need notice but must end by 22:00. A guest who breaks the bathroom rules is asked to leave, and that has happened once, so we are serious about it.\n\n7. Smoking and vaping. No smoking or vaping anywhere inside the flat, the hallway, the stairwell or the balcony. The balcony is for plants and bikes only.\n\n8. Keys. Each of us has our own key. The spare key lives in the blue dish on the windowsill. If you lose a key, tell the group that day and, if you can, pay for the replacement yourself before the landlord has to be asked.\n\n9. Heating. Heating is set to 19 degrees during the day and 16 at night. If the flat is cold, put on a jumper first, then tell the group in the chat. Do not touch the thermostat without asking, because Dougal once turned it to 28 and the bill went up by a third.\n\n10. Bills. Utility bills are paid by bank transfer to the shared account on the first working day after the bill arrives. If you are going to be late, write it in the chat with a reason and a date. The reason I forgot is not accepted.\n\n11. Fridge. Shared food in the fridge is labelled with a name and a date. Anything unlabelled after seven days is thrown out on Sunday evening without discussion. Please do not put raw meat on the top shelf, because Priya has seen what happens.\n\n12. Disputes. Problems with the building go to the landlord through the agency, Coltbridge, and nowhere else. Disagreements between us go to the kitchen table on a Sunday evening. We do not argue in the group chat, and anyone who starts an argument there has to buy the next round of tea.\n\n13. Visitors with paws. Bramble is a flat cat and she is not a guest, so the guest rules do not apply to her. Her food stays in the cupboard by the back door, and her litter tray is cleaned every Sunday by whoever is cooking.\n\nReview date: this list is reviewed on the first Sunday of November 2026, or sooner if someone asks for it in writing.",
+   "date": "2026-05-04"
+  },
+  "m058": {
+   "text": "Draft letter to the Scottish Sediments Grant panel, requesting an extension to my funded period.\n\nDear Dr Okafor,\n\nI am writing on behalf of my PhD project, which is funded by the Scottish Sediments Grant with the reference SSG-2024-07. I would like to request a six month extension to the end of my funded period.\n\nThe reasons are as follows. Two sampling trips were disrupted: the research cruise CR-411 lost one full day and one station to a broken generator, and the field recce planned for Orkney in April 2026 needed a second permit round. The radiocarbon dating from the external lab was also delayed by nearly seven weeks, which pushed back the age model for chapter four.\n\nThe work done so far includes two completed chapters in draft, one conference abstract from the Galway symposium, and a full grain size dataset for six cores. I have not missed any of my supervision meetings.\n\nI would be grateful if the panel could consider the request at its next meeting in July. I am happy to supply a revised timetable and a letter of support from Dr Lindqvist, who has already seen this request.\n\nYours sincerely,\nEwan",
+   "date": "2026-06-20"
+  },
+  "m059": {
+   "text": "Priya's Sunday chana dal, the one she makes when the flat is hungry and nobody wants to wait. Makes four big bowls.\nYou need 200 grams of yellow split peas, 1 litre of water, 1 teaspoon of ground turmeric, 1 teaspoon of salt, 400 grams of tinned chickpeas drained, 1 large tomato chopped, 1 tablespoon of ghee or butter, 1 onion sliced thin, 2 cloves of garlic, 1 teaspoon of garam masala, 1 teaspoon of ground coriander, a handful of chopped coriander leaves, and a green chilli.\nRinse the split peas, then cook them in the water with the turmeric and the salt for 35 minutes until soft and breaking down. Stir in the chickpeas and the chopped tomato and cook for another ten minutes.\nIn a separate pan melt the ghee and fry the onion for ten minutes until deep brown. Add the garlic and the green chilli for one minute, then the garam masala and the ground coriander for twenty seconds.\nPour the spiced onion into the pot and stir well. Add the chopped coriander leaves, and leave the pot off the heat for five minutes so the flavours settle. Serve with warm chapatis. Do not add lemon to this one; Priya says it makes the chickpeas taste sour. Leftovers thicken overnight, so add hot water when you reheat.",
+   "date": "2026-07-28"
+  },
+  "m060": {
+   "text": "Core store handling instructions, from Shona Baird, copied here for the new students.\n\n1. Split cores are stored at 4 degrees in the cold room, on the lower shelves only. Never place a split core on the floor, even briefly.\n2. Wrap the working half in cling film, then in foil, and label both the outside of the foil and the inside of the tray. Labels must include core number, depth interval and the date of splitting.\n3. The core store logbook is kept by the door. Write down every tube you take out, with the time it left and the time it went back. Shona checks the book on Monday mornings.\n4. Do not open a sealed tube in the warm room. The temperature change causes condensation that ruins the surface for grain size work.\n5. Shell samples are kept in the dry cabinet in the labelled tubs, never in the cold room, because the damp softens the shell fragments and makes them hard to pick.\n6. Empty liners go to the wash area, not the bin, and they are counted when they come back.\n7. If you find a crack in a tray lid, tell Shona the same day, even if you have fixed it with tape.\n8. The XRF scanning bench is shared with the other sediment groups. Book it on the paper sheet and clean the bench with the grey cloth afterwards.\n\nThe store is locked at 17:30 on weekdays. If you need the key after that, ask Fraser first.",
+   "date": "2026-09-14"
+  }
+ },
+ "cases": [
+  {
+   "id": "q01",
+   "type": "lexical",
+   "query": "Who is Lindqvist to me?",
+   "evidence": [
+    {
+     "id": "m001",
+     "quote": "My supervisor is Dr Marit Lindqvist"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory names Lindqvist as the owner's supervisor."
+  },
+  {
+   "id": "q02",
+   "type": "lexical",
+   "query": "How much did I pay for Kettle?",
+   "evidence": [
+    {
+     "id": "m006",
+     "quote": "a second-hand Brompton called Kettle, which I bought for 480 pounds"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory gives the price paid for the bike called Kettle."
+  },
+  {
+   "id": "q03",
+   "type": "lexical",
+   "query": "What did Fraser teach me?",
+   "evidence": [
+    {
+     "id": "m017",
+     "quote": "Fraser Tennant taught me the procedure for splitting sediment cores"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says Fraser taught the core splitting procedure."
+  },
+  {
+   "id": "q04",
+   "type": "lexical",
+   "query": "When is my dentist appointment in August?",
+   "evidence": [
+    {
+     "id": "m037",
+     "quote": "booked for 18 August at 9:20 in Marchmont"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory gives the date and time of the dentist appointment."
+  },
+  {
+   "id": "q05",
+   "type": "lexical",
+   "query": "What colour is the replacement kettle Priya got?",
+   "evidence": [
+    {
+     "id": "m021",
+     "quote": "Priya bought a blue replacement from the hardware shop on Dalry Road"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says the replacement kettle is blue."
+  },
+  {
+   "id": "q06",
+   "type": "lexical",
+   "query": "How many puffs of reliever should I take before a run?",
+   "evidence": [
+    {
+     "id": "m043",
+     "quote": "Use the blue reliever inhaler two puffs, ten minutes before you run or cycle up a hill"
+    }
+   ],
+   "also_ok": [],
+   "why": "The GP letter gives the reliever dose and the timing before exercise."
+  },
+  {
+   "id": "q07",
+   "type": "lexical",
+   "query": "How long is core HS-25-C4?",
+   "evidence": [
+    {
+     "id": "m045",
+     "quote": "Core HS-25-C4 is 4.12 metres long"
+    }
+   ],
+   "also_ok": [],
+   "why": "The cruise debrief gives the length of that core."
+  },
+  {
+   "id": "q08",
+   "type": "lexical",
+   "query": "Which room is my talk in at the Galway conference?",
+   "evidence": [
+    {
+     "id": "m047",
+     "quote": "My talk is in the afternoon block, Room B, and I am on at 15:40"
+    }
+   ],
+   "also_ok": [],
+   "why": "The Galway itinerary gives the room and time of the talk."
+  },
+  {
+   "id": "q09",
+   "type": "lexical",
+   "query": "Which value should I put for the depth origin?",
+   "evidence": [
+    {
+     "id": "m052",
+     "quote": "set the depth origin manually to 0.000 before exporting"
+    }
+   ],
+   "also_ok": [],
+   "why": "The problem log gives the workaround value for the depth origin."
+  },
+  {
+   "id": "q10",
+   "type": "lexical",
+   "query": "What time is the ferry back from Stromness?",
+   "evidence": [
+    {
+     "id": "m056",
+     "quote": "Return ferry from Stromness to Scrabster at 08:30, due in at 10:15"
+    }
+   ],
+   "also_ok": [],
+   "why": "The Orkney plan gives the departure and arrival time of the return ferry."
+  },
+  {
+   "id": "q11",
+   "type": "paraphrase",
+   "query": "Which grain is served beside the stew of small red pulses?",
+   "evidence": [
+    {
+     "id": "m041",
+     "quote": "Priya serves it with basmati rice cooked with a bay leaf"
+    }
+   ],
+   "also_ok": [],
+   "why": "The red lentil dal recipe says what it is served with."
+  },
+  {
+   "id": "q12",
+   "type": "paraphrase",
+   "query": "Which deposition speeds should I model instead of the average?",
+   "evidence": [
+    {
+     "id": "m049",
+     "quote": "Run the sensitivity test with sedimentation rates of 0.3, 0.5 and 0.8 millimetres per year, not just the mean"
+    }
+   ],
+   "also_ok": [],
+   "why": "The October meeting asks for three sedimentation rates rather than the mean."
+  },
+  {
+   "id": "q13",
+   "type": "paraphrase",
+   "query": "Until which date am I locked into the lease?",
+   "evidence": [
+    {
+     "id": "m050",
+     "quote": "The current fixed term ends on 31 July 2026"
+    }
+   ],
+   "also_ok": [],
+   "why": "The landlord letter gives the end of the current fixed term."
+  },
+  {
+   "id": "q14",
+   "type": "paraphrase",
+   "query": "What weekday and what area is my niece's birthday gathering in?",
+   "evidence": [
+    {
+     "id": "m053",
+     "quote": "The party is on Saturday 14 March, from 15:00 to 17:30, in the church hall in Pollokshields"
+    }
+   ],
+   "also_ok": [],
+   "why": "Ailsa's email gives the day and the area of Rosie's party."
+  },
+  {
+   "id": "q15",
+   "type": "paraphrase",
+   "query": "Which year's figures for the seaward edge were approved for the thesis section on wave-driven redistribution, rather than the provisional ones?",
+   "evidence": [
+    {
+     "id": "m055",
+     "quote": "This is the chapter on storm reworking and grain size. Marit agreed that chapter four will use the 2026 grain size data for the outer slope, not the 2025 preliminary numbers"
+    }
+   ],
+   "also_ok": [],
+   "why": "The March meeting settles which grain size data chapter four uses for the outer slope."
+  },
+  {
+   "id": "q16",
+   "type": "paraphrase",
+   "query": "How much notice must housemates get when a visitor plans to sleep here?",
+   "evidence": [
+    {
+     "id": "m057",
+     "quote": "The new guest rule is that you tell the others at least forty eight hours before anyone stays over, and a guest who stays more than two nights needs a vote"
+    }
+   ],
+   "also_ok": [],
+   "why": "The 2026 house rules set the notice a guest needs and the vote for longer stays."
+  },
+  {
+   "id": "q17",
+   "type": "paraphrase",
+   "query": "Would the cook squeeze any citrus into the weekend pot that is eaten with flatbread?",
+   "evidence": [
+    {
+     "id": "m059",
+     "quote": "Serve with warm chapatis. Do not add lemon to this one; Priya says it makes the chickpeas taste sour"
+    }
+   ],
+   "also_ok": [],
+   "why": "The chana dal recipe, served with chapatis, rules out lemon."
+  },
+  {
+   "id": "q18",
+   "type": "paraphrase",
+   "query": "What is the full recurring tenancy payment before it is divided among us?",
+   "evidence": [
+    {
+     "id": "m003",
+     "quote": "Our flat rent is 1,150 pounds a month, split three ways"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory gives the monthly rent for the flat."
+  },
+  {
+   "id": "q19",
+   "type": "paraphrase",
+   "query": "How often do I call my mother?",
+   "evidence": [
+    {
+     "id": "m004",
+     "quote": "I phone her every Sunday evening"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says the owner phones his mum every Sunday evening."
+  },
+  {
+   "id": "q20",
+   "type": "paraphrase",
+   "query": "Which relative of mine delivers babies for a living?",
+   "evidence": [
+    {
+     "id": "m005",
+     "quote": "My sister Ailsa is a midwife in Glasgow"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says the sister is a midwife."
+  },
+  {
+   "id": "q21",
+   "type": "paraphrase",
+   "query": "What does my flatmate call the bread culture he keeps alive?",
+   "evidence": [
+    {
+     "id": "m008",
+     "quote": "Dougal bakes sourdough on Saturday mornings, and his starter is named Gerald"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory names Dougal's sourdough starter."
+  },
+  {
+   "id": "q22",
+   "type": "paraphrase",
+   "query": "What lead time does the person in charge of samples expect for paperwork?",
+   "evidence": [
+    {
+     "id": "m013",
+     "quote": "Shona Baird manages the core store and needs a booking slip at least two working days before I open any tube"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory states the booking slip lead time for the core store."
+  },
+  {
+   "id": "q23",
+   "type": "paraphrase",
+   "query": "Why is the flat's pet kept out of some sleeping spaces?",
+   "evidence": [
+    {
+     "id": "m032",
+     "quote": "Priya has a grey cat called Bramble, who is banned from the bedrooms because of Dougal's sneezing"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says the cat is banned from the bedrooms and why."
+  },
+  {
+   "id": "q24",
+   "type": "paraphrase",
+   "query": "Which body pays for my doctoral study?",
+   "evidence": [
+    {
+     "id": "m031",
+     "quote": "My PhD funding comes from the Scottish Sediments Grant"
+    }
+   ],
+   "also_ok": [
+    "m058"
+   ],
+   "why": "The memory names the funder of the PhD."
+  },
+  {
+   "id": "q25",
+   "type": "quiet",
+   "query": "What was my A-level chemistry grade?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory mentions school exam grades."
+  },
+  {
+   "id": "q26",
+   "type": "quiet",
+   "query": "What is the name of my primary school?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory mentions primary school."
+  },
+  {
+   "id": "q27",
+   "type": "quiet",
+   "query": "What is the wifi password at our flat?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory records a wifi password."
+  },
+  {
+   "id": "q28",
+   "type": "quiet",
+   "query": "What mark did I get for my undergraduate dissertation?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory records the mark for the undergraduate dissertation."
+  },
+  {
+   "id": "q29",
+   "type": "quiet",
+   "query": "Where did I spend my summer holiday in Portugal?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory mentions a holiday in Portugal."
+  },
+  {
+   "id": "q30",
+   "type": "quiet",
+   "query": "Who is my cousin in Vancouver?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory mentions a cousin or Vancouver."
+  }
+ ]
+}

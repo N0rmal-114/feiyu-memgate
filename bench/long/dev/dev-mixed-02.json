@@ -1,0 +1,619 @@
+{
+ "world": "dev-mixed-02",
+ "language": "mixed",
+ "persona": "在温哥华读计算机硕士的中国留学生，和房东一家同住。",
+ "memories": {
+  "m001": {
+   "text": "我的导师是 Dr. Ingrid Solberg，她每周三下午两点在办公室答疑，但最好先发邮件预约。",
+   "date": "2025-01-14"
+  },
+  "m002": {
+   "text": "The lab's GPU server is called ember, and only students in Solberg's group can book it on Monday mornings.",
+   "date": "2025-01-30"
+  },
+  "m003": {
+   "text": "我弟弟周涛今年在长沙读高三，他最喜欢的科目是化学，周末常常打电话问我英语作文怎么写。",
+   "date": "2025-02-09"
+  },
+  "m004": {
+   "text": "Ruby, the landlord's eight-year-old daughter, is learning violin and practises on Tuesdays after school.",
+   "date": "2025-02-24"
+  },
+  "m005": {
+   "text": "我每周二和周四早上七点去社区健身房的跑步机跑半个小时，周末不跑。",
+   "date": "2025-03-11"
+  },
+  "m006": {
+   "text": "My badminton club meets every Thursday at 8 pm, and I usually play doubles with my friend Kwabena.",
+   "date": "2025-03-27"
+  },
+  "m007": {
+   "text": "妈妈李芳在湖南一家医院做护士，她每年夏天都会坐飞机来温哥华住两周看我。",
+   "date": "2025-04-08"
+  },
+  "m008": {
+   "text": "学长 Kwabena Osei 来自加纳，他在实验室负责维护数据集的版本记录和 README 文档。",
+   "date": "2025-04-22"
+  },
+  "m010": {
+   "text": "我的硕士毕业论文题目是《基于日志的微服务异常检测》，这个题目是 Solberg 教授在2025年5月定下来的。",
+   "date": "2025-05-19"
+  },
+  "m011": {
+   "text": "I got a TA position for CSX 410, Data Structures, for 10 hours per week, starting in September.",
+   "date": "2025-06-03"
+  },
+  "m012": {
+   "text": "我对虾和蟹过敏，吃到会起疹子，所以房东家做海鲜时我都会提前说一声。",
+   "date": "2025-06-21"
+  },
+  "m013": {
+   "text": "Dale Mercer's wife Sunny is a pharmacist, and she grows tomatoes and basil in the backyard greenhouse.",
+   "date": "2025-07-07"
+  },
+  "m014": {
+   "text": "我的同学陈越养了一只橘猫叫年糕，周末她喜欢带年糕去 Spanish Banks 海边散步。",
+   "date": "2025-07-25"
+  },
+  "m015": {
+   "text": "I moved into the basement suite on September 1, 2025, after three nights in a hostel near campus.",
+   "date": "2025-08-18"
+  },
+  "m016": {
+   "text": "我每个月给妈妈寄三百加元生活费，通过网上国际转账，每月五号前完成。",
+   "date": "2025-08-30"
+  },
+  "m017": {
+   "text": "My supervisor wants the first results draft by February 15, 2026.",
+   "date": "2025-09-14"
+  },
+  "m018": {
+   "text": "我在 Kitsilano 一家咖啡店兼职，周六早上六点到十点做咖啡，时薪是十八加元。",
+   "date": "2025-10-03"
+  },
+  "m019": {
+   "text": "I'm allergic to penicillin, which I found out when I was twelve; I need to tell any new doctor.",
+   "date": "2025-10-26"
+  },
+  "m020": {
+   "text": "我的电脑是2020年买的 ThinkPad，内存16G，显卡不行，所以训练模型都要上实验室的服务器。",
+   "date": "2025-11-09"
+  },
+  "m021": {
+   "text": "我的留学签证到期日是2027年8月，要提前三个月去续签，材料要在网上提交。",
+   "date": "2025-11-27"
+  },
+  "m022": {
+   "text": "I applied to three summer internship programs in December 2025, and two of them asked for a coding test.",
+   "date": "2025-12-04"
+  },
+  "m023": {
+   "text": "周末我会去 Granville Island 的市场买菜，常买的是有机西兰花和豆腐。",
+   "date": "2025-12-15"
+  },
+  "m024": {
+   "text": "Solberg's group meeting is on Wednesdays at 10:30 in room 2-B of the Fenwick Building.",
+   "date": "2026-01-08"
+  },
+  "m025": {
+   "text": "我的 iPhone 13 去年冬天摔过一次，屏幕右上角裂了，我还没有去修。",
+   "date": "2026-01-22"
+  },
+  "m026": {
+   "text": "I run a 10K every other Sunday with the Rainshadow running club, and my best time is 51 minutes.",
+   "date": "2026-02-03"
+  },
+  "m027": {
+   "text": "我的表姐陈雅婷在上海当护士，她今年十月结婚，我打算那时候回国参加婚礼。",
+   "date": "2026-03-02"
+  },
+  "m028": {
+   "text": "我在学校的 TA 工资每两周发一次，到账日期是周五，税前每次大约一千加元。",
+   "date": "2026-03-19"
+  },
+  "m029": {
+   "text": "The thesis committee has three members: Solberg, Dr. Patel from statistics, and Dr. Lindqvist from the networking group.",
+   "date": "2026-04-05"
+  },
+  "m030": {
+   "text": "我最近在学德语，每周二晚上上线上课，老师叫 Hannah，课本是 Menschen A1。",
+   "date": "2026-04-21"
+  },
+  "m031": {
+   "text": "I finished the first aid course in May 2026, and the certificate is valid for three years.",
+   "date": "2026-05-09"
+  },
+  "m032": {
+   "text": "我的朋友 Kwabena 下个月要搬去多伦多工作，我们约好周五晚上一起吃烤肉告别。",
+   "date": "2026-05-28"
+  },
+  "m034": {
+   "text": "我每年的牙科检查都在九月份，诊所是房东推荐的，离家步行十五分钟。",
+   "date": "2026-06-30"
+  },
+  "m035": {
+   "text": "I donate to the food bank on the third Saturday of each month with my badminton club.",
+   "date": "2026-07-16"
+  },
+  "m036": {
+   "text": "妈妈今年夏天没有来温哥华，她在医院值夜班，我们约好明年冬天再见面。",
+   "date": "2026-07-29"
+  },
+  "m037": {
+   "text": "I'm planning to buy a used Honda Fit next spring, with a budget of about 9000 dollars.",
+   "date": "2026-08-11"
+  },
+  "m038": {
+   "text": "Owen, Dale and Sunny's 13-year-old son, plays ice hockey, and his weekend games are at the arena in Burnaby.",
+   "date": "2026-08-25"
+  },
+  "m039": {
+   "text": "我论文实验的第三组结果比第二组低了4个点，导师说要先检查数据划分有没有泄漏。",
+   "date": "2026-09-09"
+  },
+  "m040": {
+   "text": "I still need to decide between two laptops for the thesis compute budget, and the lab has no spare GPU in October.",
+   "date": "2026-09-20"
+  },
+  "m041": {
+   "text": "组会笔记，2025年2月18日。参会：Solberg 教授、Kwabena、陈越、我。\n\n一、进展汇报。我用 Isolation Forest 在14个微服务的 trace 数据上跑了第一版基线，滑动窗口是30秒，F1 大约 0.61。Solberg 看完说这个数字还不能放进论文，她希望至少到 0.7 以上，并且要能解释误报来自哪里。\n\n二、标注问题。Kwabena 发现我们之前的标注脚本把部署时段也当成异常，导致正例偏多。他会重新整理标注规则：每个服务抽 40 条 trace 人工复核，部署时段单独标成 maintenance，不计入正例。这一步大概要花一周，因为 ember 服务器只能在周一上午预约，他需要排队。\n\n三、方向讨论。陈越提到可以试试 LSTM 自编码器，但 Solberg 认为论文第一版不要引入太多模型，先把数据和特征讲清楚。她的原话是：先证明数据是对的，再谈模型。\n\n四、行动项。\n- 我负责把滑动窗口从30秒改成60秒，然后重新跑一遍基线，下周三之前给出结果。\n- Kwabena 负责更新标注规则和 README。\n- 陈越负责画出14个服务之间的调用关系图，放进组里的共享文档。\n- 下次组会改到3月12日，周三上午十点，由我来讲基线结果。\n\n五、其他。实验室的 GPU 配额这个月是每人每周八小时，超过的话要提前在群里申请。Solberg 提醒我们写论文时，不要把 F1 和 precision 混在同一张表里。另外，trace 的采样率一定要写清楚，她已经问过两次了。",
+   "date": "2025-02-18"
+  },
+  "m042": {
+   "text": "组会笔记，2025年5月27日。参会：Solberg 教授、Kwabena、陈越、我，陈越这次请了假，她的部分由 Kwabena 转述。\n\n一、结果。窗口改成60秒以后，Isolation Forest 的 F1 升到 0.74，precision 0.71，recall 0.78。服务数量从14个扩展到22个，新加的8个服务来自组里另一个项目的开源 benchmark。Solberg 说这个结果可以作为论文的 baseline，但要注意新服务的标注是 Kwabena 一个人完成的，需要有第二个人复核。\n\n二、标注完成情况。Kwabena 在5月20日完成了全部标注，共 3180 条 trace，其中异常 412 条。他统计发现，节点故障类型的异常最难分，因为它在指标上的变化很平缓。陈越之后会用另外一个人的标注做一致性检查，目标是 Cohen's kappa 至少 0.8。\n\n三、模型对比。Solberg 决定保留 Isolation Forest 作为传统方法的基线，同时加入一个小型 Transformer 作为对比。她强调对比实验要固定随机种子，跑五次，报告均值和标准差，不能只报最好的一次。我的任务是把训练脚本改成支持多种子，并且把结果写进同一张 CSV。\n\n四、写作。论文第二章是 related work，Solberg 希望我先写一版草稿，重点比较三类方法：基于统计阈值的方法、基于重构误差的方法和基于图的方法。草稿截止日期是6月15日，她会在6月20日前给出修改意见。\n\n五、实验室资源。ember 服务器暑假期间可以用到 8 月中旬，但是 GPU 数量会减半，所以大的实验要尽量安排在7月。Kwabena 建议我们把数据预处理脚本放到 Docker 里，这样换机器时不用重新配环境。Solberg 同意，但要求先在两个人的机器上都验证通过。\n\n六、风险。目前最大的风险是 22 个服务的 trace 长度差异很大，最长的一条有 1900 个 span，短的只有 4 个。如果直接截断，会丢掉关键的调用链信息。我们暂时决定按服务分组做归一化，具体方案下次再定。\n\n下次组会定在6月10日，周二下午两点，地点改到 Fenwick 楼的小会议室。每个人需要带一页幻灯片，说明自己负责部分的进展。",
+   "date": "2025-05-27"
+  },
+  "m043": {
+   "text": "Subject: House rules for the basement suite, updated September 6, 2025\n\nHi,\n\nNow that you have been with us for a few weeks, I want to write down the house rules in one place so nobody has to guess. Sunny and I think it's better to be clear from the start. Please keep this email.\n\n1. Quiet hours run from 22:00 to 07:00 on weekdays and 23:00 to 08:00 on weekends. Ruby practises violin on Tuesdays after school, from 16:30 to 17:00, so please don't be surprised by that.\n\n2. Laundry: the washer and dryer in the shared utility room are free to use, but the schedule is Saturdays from 09:00 to 12:00 for the basement tenant and Sunday evenings for the main floor. If you need another time, just tell Sunny the day before.\n\n3. Cooking with shellfish: if you plan to cook shrimp, crab, or anything with shell seafood on the main stove, please tell us at least 24 hours ahead so we can clean the pan and the range hood properly. Ruby is sensitive to the smell, and Owen has an allergy to the same kind of food as well, so we keep the rule strict.\n\n4. Shoes come off at the front door. There is a rack in the entry for the basement tenant on the left.\n\n5. Recycling and compost go out on Wednesday night. The blue bin is recycling, the green bin is compost, and the grey bin is garbage. Please don't put plastic bags in the green bin, because the city won't collect it.\n\n6. Guests: you may have a guest stay for up to two nights in a row without asking, and no more than four nights in a month. For longer stays, please speak to Dale first. We need to check the insurance.\n\n7. The backyard greenhouse belongs to Sunny. You're welcome to pick basil or cherry tomatoes, but please don't move the trays or water the plants unless she asks you to.\n\n8. Smoking and vaping are not allowed anywhere on the property, including the back deck.\n\n9. Parking: the driveway has space for two cars. The basement tenant may park in the spot closest to the garage. Please move the car by 08:00 on Thursdays because the street sweeper comes that morning.\n\n10. Maintenance: if something breaks, email Dale at the address on the fridge, and write a short description and a photo. For anything urgent, such as water on the floor or a gas smell, call the number on the fridge door directly. Don't wait for an email.\n\nWe are very happy to have you here. If any rule doesn't work for your schedule, tell us and we'll talk it through. You don't need to agree with everything right away.\n\nSunny and Dale Mercer",
+   "date": "2025-09-06"
+  },
+  "m044": {
+   "text": "2025 夏天温哥华岛环线行程计划（草稿 v2）\n写于2025年7月3日。同行：我和陈越，两个人一起。\n\n总体安排：8月8日（周五）到8月12日（周二），共五天四夜。交通：先坐渡轮从 Horseshoe Bay 到 Nanaimo，然后自驾环线。车是陈越在 Nanaimo 租的，四天，合计 243 加元，含保险。住宿：第一晚在 Nanaimo 的青旅，第二和第三晚在 Tofino 的小木屋，第四晚回到 Nanaimo 附近的民宿。\n\n第一天（8月8日，周五）\n- 早上 6:10 从公寓出发，坐 SkyTrain 到 Waterfront 站，再转 bus 到 Horseshoe Bay。\n- 7:40 的渡轮一定要提前 45 分钟到码头取票，否则可能赶不上。\n- 上午 9:50 到 Nanaimo，取车，然后直接去 Departure Bay 海滩吃午饭。\n- 下午去 Nanaimo 市中心的 Bastion 塔看一眼，5 点前办好青旅入住。\n- 晚饭：陈越想吃海鲜，我们最后改去吃拉面，他说拉面店的叉烧不错。\n\n第二天（8月9日，周六）\n- 早上 7:00 出发去 Tofino，大约 3 个半小时。中途在 Port Alberni 加油，那边的加油站很少，每次加油不要超过 30 加元。\n- 中午 12:30 到 Tofino，先去 Long Beach 散步，大约两公里，海风很大，要带外套。\n- 下午 2 点到 4 点：皮划艇体验，预约的是 Pacific Kayak 的半天团，每人 95 加元，记得带防晒霜。\n- 晚上在小木屋做饭，陈越负责烧水，我负责炒青菜和煮米饭。\n\n第三天（8月10日，周日）\n- 早上 8:00 集合看鲸鱼，船票每人 120 加元，需要提前一天在网上确认。船 9:00 出发，大约三小时。\n- 中午在 Tofino 的 Shelter 咖啡店吃 brunch，他们家的肉桂卷很有名，要早点去排队。\n- 下午去 Rainforest Trail 走一圈，全程 1.5 小时，地面湿滑，注意带雨衣。\n- 晚上早睡，因为第四天要 6 点起床。\n\n第四天（8月11日，周一）\n- 早上 6:00 出发去 Pacific Rim 国家公园的 Wild Side Trail，出发前要看潮水表。当天低潮时间是 8:12，正好可以走到海边的岩石区。\n- 上午 11:00 离开 Tofino，回程路上在 Coombs 看屋顶上的山羊，那里的山羊真的会爬到屋顶上，很好玩。\n- 下午 3:30 在 Parksville 的海滩停一下，拍照 20 分钟。\n- 晚上 7 点回到 Nanaimo，住在民宿，老板说可以把行李暂时放在院子里。\n\n第五天（8月12日，周二）\n- 上午 9:00 还车，还车前要加满油，否则会被收 40 加元的补油费。\n- 11:15 的渡轮回温哥华，记得提前一个小时到码头排队。\n- 下午 1:30 到 Horseshoe Bay，坐 bus 回家，大概 3 点到家。\n\n预算（每人）：渡轮 60，车费 122，油费 45，住宿 140，皮划艇 95，鲸鱼 120，吃饭 180。合计约 762 加元。陈越说 AA，我们用 Splitwise 记账，每晚更新一次。\n\n备选方案：如果 8 月 9 日下雨，皮划艇可以改到 8 月 10 日上午，但鲸鱼就要取消，因为船公司下雨天不开。如果 Tofino 的木屋被订满，可以住在 Ucluelet，那边离 Wild Side Trail 反而更近，但车程会多 40 分钟。\n\n天气与潮水：8 月初温哥华岛的平均最高温大约是 22 度，夜里会降到 12 度左右。海边的风比较大，要带一件防风外套。潮水表可以在网上查，出发前一天晚上再确认一次。\n\n行李清单：护照和护照复印件，手机充电器，两个备用充电宝，离线地图，防晒霜，雨衣，一双防滑鞋，药品（我的常用退烧药和止泻药），相机和备用电池。\n\n注意事项：\n1. 8月是旺季，Tofino 的木屋一定要提前订，我订的是 8 月 9 日和 10 日两晚。\n2. 手机在 Tofino 信号差，离线地图要提前下载，并且把民宿的地址截图保存。\n3. 渡轮上的餐厅不便宜，最好自己带三明治和水果。\n4. 不要忘记带护照的复印件，渡轮安检偶尔会问。\n5. 回程的车要在 Nanaimo 还，不能在 Tofino 还。\n\n分工：陈越负责订车和渡轮，我负责订木屋、皮划艇和鲸鱼，两个人都要检查一遍行程表。出发前三天我们会再开一次短会确认天气和潮水。",
+   "date": "2025-07-03"
+  },
+  "m045": {
+   "text": "2026 春天落基山行程计划（草稿）\n写于2026年3月21日。同行：我、陈越、Kwabena（他已经同意参加，但要看他的工作安排）。\n\n总体安排：4月10日（周五）到4月15日（周三），五天四夜，目的地是 Jasper 和 Banff。我们从温哥华坐飞机到 Calgary，再租车，沿 Icefields Parkway 走到 Jasper。\n\nDay 1（4月10日，周五）\n- 上午 8:20 的航班从温哥华起飞，预计 9:40 到 Calgary，中间不转机。\n- 11:00 在机场取车，车型是 SUV，合同上写明可以开到 Jasper。注意不能开到 Yoho 的 Lake O'Hara，那段路需要单独的许可证。\n- 中午在 Canmore 吃午饭，然后驱车到 Banff，大约 1 个小时。\n- 下午 4 点 check in Banff 的 hostel，房间是四人间，陈越和 Kwabena 同屋。\n- 晚上去 Bow River 边散步，日落大约在 8:20。\n\nDay 2（4月11日，周六）\n- 早上 5:30 出门去 Moraine Lake 看日出，停车场在 6 点就会满，所以必须提前到。那天预计气温零下 4 度。\n- 上午 9:00 离开 Moraine Lake，开车前往 Lake Louise，只停留 40 分钟，因为人太多。\n- 中午在 Lake Louise 的村庄吃 pizza，价格比较贵，每人大约 25 加元。\n- 下午 1 点出发沿 Icefields Parkway 往北走，路上会经过 Peyto Lake，那里的湖水是很漂亮的蓝绿色。停车后走 15 分钟的观景台即可。\n- 晚上住在 Lake Louise 附近的小旅馆，离湖边只有 10 分钟路程。\n\nDay 3（4月12日，周日）\n- 上午 8:00 开始沿 Icefields Parkway 继续北上，中途在 Columbia Icefield 停下，换乘 Ice Explorer 雪地车。票价是每人 95 加元，需要提前在网上购买，我们已经订好 10:30 的一班。\n- 中午在 Sunwapta Falls 的野餐桌吃三明治，桌子是免费的，但要自己带餐具。\n- 下午 3 点到 Athabasca Falls，瀑布的水流很急，栏杆外不要靠近。\n- 晚上 7 点到 Jasper 镇，住在我们订的 Jasper 民宿。老板叫 Mark，他说周二以后会有一场暴风雪。\n\nDay 4（4月13日，周一）\n- 全天在 Jasper 国家公园内活动。早上 7 点去 Maligne Lake，乘船去 Spirit Island 大约需要 90 分钟，船票每人 75 加元，需要提前预约。\n- 下午 2 点回到 Jasper 镇，在一家叫 Coco's 的咖啡店休息。\n- 傍晚去 Pyramid Lake 看日落，那里的湖边步道大约 3 公里，晚上会很暗，要带头灯。\n\nDay 5（4月14日，周二）\n- 上午 7:30 离开 Jasper，沿原路返回 Calgary，大约需要 7 个小时，中间要在 Saskatchewan Crossing 加油。\n- 下午 5 点还车，还车时需要检查车身是否有划痕，我们要拍照留证。\n- 晚上住在 Calgary 的机场酒店，第二天早上 6:40 的航班。\n\nDay 6（4月15日，周三）\n- 早上 6:40 从 Calgary 飞回温哥华，9:10 到达。\n\n预算：机票（每人）约 320 加元，车费（三人分摊）约 210 加元，油费约 120 加元，住宿三晚 + 两晚，合计每人约 680 加元，Spirit Island 船票 75，Ice Explorer 95，吃饭大约 300。\n\n风险：4 月的山区天气不稳定，雪可能会封路。所以出发前三天要查 Parks Canada 的路况。如果 Icefields Parkway 封路，可以改成先去 Banff 再回 Calgary，但这样会少一天在 Jasper。\n\n注意：Kwabena 的工作安排还没有确定，如果他不去，车可以改成两人用的小一号车型，费用会便宜大约 40 加元。陈越的护照还在换新，要确认在 4 月前拿到。\n\n行李清单：冬季外套，雪地靴，手套和帽子，头灯，充电宝，相机，药品，护照，国际驾照（我的国内驾照需要附带翻译件，否则租车公司不接受）。",
+   "date": "2026-03-21"
+  },
+  "m046": {
+   "text": "妈妈的红烧肉做法，我记下来了，视频里她没有说清楚的地方我问过她两次。\n\n材料（两人份）：五花肉 600 克，切成 3 厘米见方的块；冰糖 25 克；生抽 2 大勺；老抽 1 小勺；料酒 1 大勺；八角 2 个；桂皮 1 小段；香叶 2 片；葱 2 根，姜 4 片；清水大约 400 毫升。\n\n步骤：\n1. 五花肉冷水下锅，加一勺料酒，水开后再煮 3 分钟，捞出用温水冲干净，沥干水分。\n2. 锅里不放油，直接把肉块放进去小火煸，煸到表面微微出油、颜色变成浅金黄，大约 6 分钟。\n3. 把多余的油倒出一部分，只留两大勺。放入冰糖，小火慢慢炒到糖化成焦糖色，要一直搅，不然会糊。妈妈说糖色的颜色像琥珀就可以了。\n4. 加入葱段和姜片炒出香味，然后放肉块翻炒，让每一块都裹上糖色。\n5. 依次加入料酒 1 大勺，生抽 2 大勺，老抽 1 小勺，然后放八角、桂皮和香叶。\n6. 倒入热水，水要没过肉块，大约 400 毫升。大火烧开以后撇去浮沫，转小火盖上锅盖煮 40 分钟。\n7. 中途要检查两次水量，如果汤汁少于一半就加一点热水。\n8. 最后开大火收汁 5 分钟，汤汁变得浓稠、发亮就可以关火。\n\n妈妈的提醒：糖色一定不能炒过头，一旦发黑就会发苦，只能重新来。老抽不要放太多，否则颜色太深，看起来很难吃。另外，做好的红烧肉最好放一晚再吃，第二天味道更入味。\n\n我第一次做的时候用了一整瓶生抽，结果咸得不能吃，陈越说是我的错误不是食谱的错误。下次我会严格按照 2 大勺来放，并且用量杯量。配菜可以是炒青菜或者清炒西兰花，西兰花我在 Granville Island 的市场买，比超市便宜。\n\n如果做两份，材料直接翻倍，但锅要用大一点的，否则肉块堆在一起煸不均匀。煮的时间不用加倍，40 分钟就够，只需要多检查一次水量。",
+   "date": "2025-01-26"
+  },
+  "m047": {
+   "text": "Roast chicken, Sunny's Sunday version (written down after I helped her on October 12, 2025)\n\nIngredients for four people: one whole chicken of about 1.8 kg, 4 tablespoons of softened butter, 2 teaspoons of kosher salt, 1 teaspoon of black pepper, 6 cloves of garlic, a bunch of fresh thyme, one lemon, 500 grams of baby potatoes, 3 carrots, and 1 red onion.\n\nSteps:\n1. Take the chicken out of the fridge 45 minutes before roasting. Pat it dry with paper towel, because a dry skin browns better.\n2. Mix the butter with the salt, pepper, chopped thyme and two crushed garlic cloves. Rub most of it under the skin of the breast and the legs, and spread the rest over the outside.\n3. Cut the lemon in half, push both halves into the cavity together with the remaining garlic and a few thyme sprigs. Tie the legs with kitchen string if you have it.\n4. Preheat the oven to 220 degrees Celsius. Cut the potatoes into halves and the carrots into thick batons, then toss them with a spoon of olive oil and the red onion wedges.\n5. Put the vegetables in the roasting tin first, place the chicken on a rack above them, and roast for 20 minutes at 220 degrees.\n6. Turn the oven down to 190 degrees and roast for another 55 to 60 minutes. Use a thermometer in the thickest part of the thigh; it should read 74 degrees before you take it out.\n7. Rest the chicken for 15 minutes under foil before carving. The juices will stay in the meat.\n\nSunny's notes: she never opens the oven door during the first 20 minutes, because the skin needs the heat. She uses a cast iron pan instead of the tin when the family is small, and the cooking time drops to about 65 minutes in total. Ruby refuses to eat the onion, so the onion goes on the side for the adults.\n\nLeftovers: keep the carcass for stock. Sunny simmers it for three hours with an onion, two bay leaves and a splash of apple cider vinegar, then freezes it in 500 ml portions.",
+   "date": "2025-10-12"
+  },
+  "m050": {
+   "text": "Training loss does not converge: problem description (June 2025)\n\nI am training a small Transformer encoder on the trace windows from the 22-service dataset. The model has 4 layers, hidden size 256, 4 attention heads, and dropout 0.1. The input is a window of 60 seconds sampled every 500 milliseconds, so each sample has 120 time steps and 18 features per step.\n\nWhat happens: with learning rate 3e-4 and batch size 64, the training loss goes down for the first 1000 steps, then it flattens around 0.42 and stays there. Validation F1 stays below 0.3 for the whole run, which is worse than the Isolation Forest baseline (0.74).\n\nWhat I tried, in order:\n1. Raised the learning rate to 1e-3. The loss went down faster for about 300 steps, then it jumped to nan at step 2100.\n2. Added gradient clipping at norm 1.0. The nan went away, but the loss still flattened at 0.42.\n3. Added a linear warm-up of 500 steps. No visible change in the curve.\n4. Changed the batch size to 128, and then to 32. Neither helped. The batch size 32 run was noisier but ended in the same place.\n5. Checked the data: the labels are balanced 1:9 after resampling, and the features were standardised per service using the training split only. I found one service where the feature std was almost zero, so I added an epsilon of 1e-6 to the denominator.\n6. Removed the positional encoding to see if it was the problem. Loss went down to 0.39 but the validation F1 went up only to 0.41.\n\nWhat I suspect: the attention collapses to a near-uniform pattern because most of the 120 time steps are flat, and the model cannot find the short spike that marks an anomaly. Kwabena thinks I should use a patch embedding with 10 steps per patch, which would make the sequence 12 tokens long.\n\nWhat I want to know: is the flat loss a sign of a bug in my training loop, or is it normal for this kind of data? Solberg said in the group meeting that a Transformer should beat the baseline on the 22-service set, so I think I am missing something. My setup uses AdamW with weight decay 0.01 and a cosine schedule that starts at the peak learning rate after warm-up.\n\nNext steps I plan: test the patch embedding, print the attention maps for three anomalous windows, and compare with a 1-layer model. I will report back to the group on June 20.",
+   "date": "2025-06-14"
+  },
+  "m048": {
+   "text": "Subject: Leak under the bathroom sink, please book a plumber\n\nHi Dale,\n\nI'm writing about the leak under the bathroom sink in the basement suite. I first noticed a damp patch on the cabinet floor on Friday, November 28, 2025. On Saturday morning the patch was about 40 cm across, and there was a small pool of water on the tiles when I woke up. I put a towel and a plastic box under the pipe, and I emptied the box twice on Saturday and once on Sunday.\n\nWhat I have checked so far: the shut-off valve under the sink turns easily, and the leak is not coming from the tap itself. The water seems to drip from the joint between the flexible hose and the drain pipe, and it gets worse when I run the hot water for more than a minute. I have not tried to tighten the nut myself because I am not sure whether the hose is plastic or metal, and I don't want to make it worse.\n\nThe cabinet floor is starting to swell at the front edge. I took two photos this morning and attached them to this email, along with a short video of the drip at about 10 seconds per drop.\n\nCould you please book a plumber for next week? I'm free on Thursday, December 4, from 8:30 to 12:00, and I'll leave the back door unlocked if you want the plumber to come in while I'm at school. I'm also happy to move the car if the plumber needs the driveway.\n\nIf the plumber needs to replace the cabinet, please tell me in advance so I can move my things out of the bathroom. I don't want to be surprised with a day when I can't use the shower.\n\nThank you,\nZhou Zixuan (basement suite)\n\nP.S. Sunny said last week the water heater has been noisy. I don't know whether that is related, so I'm mentioning it in case the plumber can check it at the same visit.",
+   "date": "2025-12-02"
+  },
+  "m051": {
+   "text": "数据库慢查询排查记录（2026年4月9日）。\n\n背景：项目的 trace 元数据存在 Postgres 里，表 spans 大约有 4200 万行。前端做服务级别的统计时，有一个查询从 0.3 秒涨到了 9 秒以上。\n\n我做了以下检查：\n1. EXPLAIN ANALYZE 显示查询走的是 Seq Scan，而不是我们预期的索引扫描。\n2. 发现 spans 表的 service_name 列上没有索引，因为我之前把它当成低基数字段忽略了。实际上有 22 个值，但 start_time 的范围查询很多，两者组合才是关键。\n3. 我加了一个复合索引 (service_name, start_time)，然后重新跑了 EXPLAIN，计划变成了 Index Scan，耗时降到 1.1 秒。\n4. 但是还不够快。Kwabena 说可以把按天汇总的结果做成物化视图，每天凌晨两点刷新一次。我写了 refresh 脚本，视图的查询现在大约 80 毫秒。\n5. 还有一个问题：VACUUM 没有按时运行，表的 dead tuples 很多。我把 autovacuum 的阈值调低到 0.05，并且手动跑了一次 VACUUM ANALYZE spans。\n\n结论：以后任何新表都要先看查询计划，不要靠感觉加索引。物化视图的刷新时间写进了 README，Kwabena 负责维护那个文件。\n\n待办：确认 ember 服务器上的数据库副本是否也要同步改这些参数，周一问一下 Solberg 的意见。",
+   "date": "2026-04-09"
+  },
+  "m052": {
+   "text": "医生的叮嘱（2026年2月19日，门诊记录，我自己整理）。\n\n诊断：右膝髌腱炎，跑步造成的过度使用。医生是 Dr. Alina Ferreira，在 Kitsilano 的一家家庭诊所。\n\n医嘱内容：\n1. 停止跑步至少 6 周，包括室内跑步机。骑行可以做，但强度不要太大，骑的时候膝盖不能疼。\n2. 每天冰敷两次，每次 15 分钟，每次之间间隔至少一小时，不要直接把冰放在皮肤上，要垫一层毛巾。\n3. 如果疼痛需要止痛药，布洛芬每次 400 毫克，一天不超过 3 次，饭后吃。我对青霉素过敏，所以这次医生特别确认了不是青霉素类药物。\n4. 康复训练：离心式靠墙蹲，每组 3 次，每次 12 下，每天做两组。做的时候疼痛在 3 分以内是可以接受的，超过 5 分就要停。\n5. 睡觉的时候可以用枕头垫在膝盖下面，保持膝盖微微弯曲。\n6. 如果出现膝盖肿胀明显、发热、或者膝盖无法完全伸直，要立即去急诊。\n\n复诊：3 月 20 日上午 10:15，带上康复训练的视频给医生看。如果 6 周后仍然疼，医生会考虑转到运动医学科，并安排超声检查。\n\n我的理解：这次不是韧带问题，所以不用担心手术。但是从 2 月开始，我每周跑步的距离已经从 30 公里加到了 45 公里，这是导致问题的主要原因。以后每周增加的距离不能超过 10%。",
+   "date": "2026-02-19"
+  },
+  "m053": {
+   "text": "Heating and thermostat instructions for the basement suite, from Dale (November 16, 2025)\n\nHi again,\n\nThe furnace is now on its winter schedule, so here is what you need to know before the cold weather gets serious.\n\nThermostat: the thermostat is in the hallway outside your door. Please keep it at 20 degrees during the day and 17 degrees at night. Don't set it above 22, because the basement loop cannot keep up and the main floor will get too hot. If the thermostat shows a red warning light, call the number on the fridge. Don't keep resetting it.\n\nFilter: the furnace filter is in the closet next to the water heater. We change it every three months. The next change is due in mid-February 2026, and I'll buy the filter. You only need to tell me when the light on the furnace starts to blink.\n\nBaseboard heaters: the bedroom baseboard is controlled separately. Please leave it on low, and never put clothes or boxes against it. We had a small fire in another house from that exact mistake.\n\nWindows: the bedroom window does not close fully in cold weather. Use the draft stopper from the cupboard under the stairs, and don't try to force the latch.\n\nWater pipes: if the temperature drops below minus 10 for more than two nights, open the cupboard door under the kitchen sink so the warm air can reach the pipes. Leave the tap dripping slowly in the bathroom and kitchen.\n\nPower outages: the breaker panel is in the utility room. If the power goes out, check the breakers for the basement first before calling the utility company. The utility line number is also on the fridge.\n\nI hope the winter is gentle with you. If you have any questions, email me and I'll answer within a day.\n\nDale",
+   "date": "2025-11-16"
+  },
+  "m054": {
+   "text": "日记，2025年8月9日，星期六。\n\n今天是在家里的第一个完整周末，前几天一直在忙着搬行李和办手机卡，今天终于能坐下来慢慢想一想。\n\n早上醒来的时候听见楼上 Ruby 在拉小提琴，虽然曲子只练了一段，但是很认真。房东的家里很安静，比我想象的要温暖。Sunny 给我留了一瓶她自己腌的番茄酱，说是温室里的番茄第一批收的，让我尝尝。我吃了一勺，酸甜的，比超市的好吃很多。\n\n下午去 Granville Island 的市场，买了一包有机西兰花和一块豆腐。我一边走一边想，在国内的时候从来不会自己算一顿饭要花多少钱，现在每一样东西都要看价格。这种感觉说不清是好还是不好，但我觉得它让人更清醒。\n\n晚上给妈妈打了视频电话。她刚下夜班，眼睛看起来很累。她问我房间里冷不冷，我说还好，但其实夜里有点凉。她说让我别省钱，该开电暖器就开，我说好，但我心里还是想着每个月的生活费。我们聊了很久，她说想让我明年夏天一定回去看看她，我说要看论文进度。她叹了口气，说：你们这些读书的，什么时候都说忙。\n\n我其实很想回去。但是 TA 的工作要从九月开始，第一次课在9月8日，要带 38 个学生，我还没有准备好。Solberg 教授给我发了邮件，说课程大纲的第一周内容要我自己先过一遍，确保不出错。我花了两个小时把数据结构的第一章重新看了一遍，发现自己对平衡树的旋转细节已经忘了很多。\n\n今天也想到了陈越。她说要带年糕去海边，我说我也想去。我们约好下周一起去 Spanish Banks，但我还没有确定时间。\n\n明天要去买一个新的台灯，我的书桌太暗了，晚上看论文的时候眼睛很酸。另外要记得把钥匙的备份交给 Sunny，她说这是房东的规定。\n\n今晚要睡得早一点，周一早上要去实验室，第一件事是检查 ember 服务器上的数据有没有同步完。",
+   "date": "2025-08-09"
+  },
+  "m049": {
+   "text": "Hi Zhou Zixuan,\n\nThanks for the photos and the video, they were very clear. I've booked the plumber for Thursday, December 4, between 9:00 and 11:30. The company is the one we used last year for the main floor, and they know the house.\n\nPlease don't touch the hose before they arrive. Sunny and I agreed that the plumber should decide whether to replace the hose or the whole supply line. If they need the cabinet opened, they'll ask you to take your things out of the bathroom first. You don't need to pay for the visit, because the lease says the landlord covers repairs to fixtures, but if the plumber finds damage caused by a shower head or a bath mat, we'll talk about that separately.\n\nI'll be home from 8:30 on Thursday. If you're at school, leave the back door unlocked and put a note on the kitchen counter with the time you left, so the plumber knows where to find the valve.\n\nAbout the water heater: Sunny also noticed the noise. The heater is about eight years old, and the technician will look at it while he is here. If it needs a new element, we'll discuss the timing with you. Please don't use the hot tap in the bathroom until the plumber has checked it.\n\nDale",
+   "date": "2025-12-03"
+  },
+  "m055": {
+   "text": "日记，2026年6月20日，星期六。\n\n今天下午终于把论文第二章的初稿发给了 Solberg 教授。从写完到发出去，中间改了五遍。最让我崩溃的是 related work 的第三节，我花了一整天把图的方法和统计方法的区别写清楚，结果发现自己前一天写的定义和参考文献里的说法对不上。\n\n早上醒得很早，六点多就在厨房里煮了一壶水，喝了一杯热水才慢慢清醒。陈越那天在实验室，她说 Kwabena 已经搬去多伦多两周了，他临走前把标注的文件夹整理得很清楚，还写了一份很长的 README，我看了很感动。\n\n中午我和 Sunny 在后院的温室里待了一会儿。番茄已经长到我的肩膀那么高，她说今年的第一批番茄可能八月就能收。她还让我帮忙摘掉一些黄叶，我一边摘一边听她讲她在药房上班时遇到的奇怪顾客。她说有一个人每周都来买同一种感冒药，但从来不咳嗽，这件事让她一直觉得奇怪。我们都笑了。\n\n下午去跑了一次步，但是我的膝盖还在提醒我。我没有跑太久，只跑了 4 公里，然后走回来。从这次开始，我决定每周跑步不超过 20 公里，这样膝盖应该能慢慢好起来。我已经在家做了三个星期的康复训练，每天两组，靠墙蹲。\n\n晚上想到了妈妈。她在七月的时候会来温哥华，但是我还不确定她能不能来。她的医院今年夏天排班很满，她说如果不能来，就明年一定要来。我想告诉她我有点想家，但是又怕她担心，所以只发了一张我在温室的照片给她。她回复说：番茄很好看，你要好好吃饭。\n\n论文方面，我还有一个大问题没有解决：第三个实验的数据划分不清楚，有可能存在时间泄漏。这件事如果处理不好，整个结果都要重算。我决定下周一去问 Solberg 教授，请她帮我看一下划分的脚本。\n\n今天的最后一件事：把 TA 的成绩单整理好，下周要交给系里。学生的名字我会用编号代替，不能在邮件里直接写全名。\n\n睡前想，半年前的我绝对想象不到自己现在能一个人在温哥华做完一个完整的实验，虽然还有很多没做好，但是这已经是一个不小的进步了。",
+   "date": "2026-06-20"
+  },
+  "m058": {
+   "text": "爸爸妈妈：\n\n我又给你们写信了，虽然现在可以打视频，但是有些话在纸上说更容易。\n\n温哥华最近的天气很好，秋天的叶子黄了一大片，我每天骑自行车去学校，路上会经过一个很大的公园，那里有很多松鼠。上次我在路边遇到一只很胖的松鼠，它居然自己跑到我的脚边要吃的，我才知道这里的动物一点都不怕人。\n\n学习上还算顺利。导师 Solberg 教授对我的工作还算满意，她每次开会都会问我数据有没有问题，我也慢慢学会了先把数据检查清楚，再去跑模型。这个习惯是我在这里最大的收获，你们不用担心我会学不会。\n\n生活上我租住在房东家的地下室，房东叫 Dale，他人很好，修东西很快，女主人 Sunny 每次做饭都会给我留一份。前几天她还教我做了烤鸡，我把做法都记下来了，回头会教给你们。\n\n钱的事情你们不要担心。我兼职的咖啡店每周六早上去，工资虽然不多，但是够我买菜和交水电费。每个月我都会按时给妈妈寄生活费，你们在家不要省钱，有什么需要就跟我说。\n\n我想跟你们说一件事：我在考虑明年夏天去实习，如果能找到合适的公司，我就不回国了。这个决定我还没有最后确定，等下个月有了消息再告诉你们。我知道你们希望我早点回去，但是我想再试一次，看看自己能不能在这边站稳。\n\n最后，妈妈的身体要注意，不要为了上班太累。弟弟要好好学习，化学不好的话可以找我，我虽然不在国内，但是还可以帮他讲讲题。\n\n祝你们身体健康。\n\n你们的儿子 子轩\n2025年10月30日",
+   "date": "2025-10-30"
+  },
+  "m059": {
+   "text": "Office hours and grading notes for CSX 410, January 16, 2026\n\nHi everyone,\n\nThis is a reminder about the TA sessions for the rest of the term. I know the second assignment was difficult, and a lot of you were stuck on the union-find implementation.\n\nOffice hours are on Fridays from 10:00 to 12:00 in the Fenwick building, room 117. If you can't come in person, post your question on the course forum before Thursday night and I'll answer it in the Friday session. I don't take appointments by email, so please don't ask me to make a special time.\n\nRegrading: if you believe your mark on assignment 2 is wrong, submit a regrade request through the course site within seven days of the grades being posted. Please include the test case that failed and a short explanation. Requests without a test case will be closed without review. The grades were posted on January 12, so the deadline is January 19 at 23:59.\n\nLate work: the policy has not changed. Assignments submitted up to 48 hours late lose 15 percent. After 48 hours, we only accept work if you have an accommodation letter from the student disability office.\n\nAssignment 3 will be released on January 26, and it's due February 16. It asks for a priority queue with decrease-key and a small benchmark. Please write your own benchmark, do not copy the one from last year's repository.\n\nFinally, plagiarism: we ran the similarity check again over the 210 submissions for assignment 2. Eleven pairs were flagged. Each of you will receive a private message from the course coordinator this week. If you're in that list, please come to office hours before you reply.\n\nThanks,\nZixuan Zhou, TA for CSX 410",
+   "date": "2026-01-16"
+  },
+  "m060": {
+   "text": "Subject: Your summer internship interview with Harbourline Analytics\n\nHi Zixuan,\n\nThank you for applying to the Summer 2026 Data Platform internship at Harbourline Analytics. Priya Raman, our recruiting lead, reviewed your application and would like to move you forward to the next stage.\n\nThe next step is a 45-minute technical interview on Tuesday, March 17, 2026, starting at 13:00 Pacific time. It will be held on video. The interview has three parts: a 15-minute walkthrough of a past project, a 20-minute coding session in a shared editor, and 10 minutes for your questions. For the coding part you can use Python or Java, and we will give you a small problem about streaming aggregation over log events.\n\nPlease prepare a short description of the project you want to talk about, including your role, the data volume, and one decision you would change in hindsight. We are particularly interested in projects that involved anomaly detection or time-series data, but any project that shows how you reasoned about trade-offs is fine.\n\nThe internship runs for 16 weeks, from May 11 to August 28, 2026, with a salary of 42 dollars per hour. The position is based in Vancouver, with two days a week in the office. If you accept, we will send a formal offer by email within five working days of the final interview.\n\nPlease confirm by replying to this email before March 12. If you need to reschedule, let Priya know at least 48 hours in advance.\n\nBest regards,\nThe Harbourline Analytics recruiting team",
+   "date": "2026-03-08"
+  },
+  "m009": {
+   "text": "Distributed systems lecture notes, April 16, 2025 (Prof. Adaeze Nwosu, lecture 9: consensus)\n\nKey points:\n- Raft separates leader election from log replication. A follower becomes a candidate when it hasn't heard from a leader within its election timeout, which is randomised between 150 and 300 milliseconds.\n- A candidate needs votes from a majority of the cluster. With 5 nodes, that means 3 votes including its own. With 3 nodes, a candidate needs 2.\n- Split votes happen when two candidates start at about the same time and each gets half the votes. The random timeout makes this rare but not impossible; the next round starts after another random wait.\n- The leader sends AppendEntries RPCs as a heartbeat every 50 milliseconds. The election timeout must be much larger than the heartbeat interval, otherwise followers keep starting elections for no reason.\n- Log matching property: if two logs contain an entry with the same index and term, then the logs are identical up to that index.\n- Committed entries: an entry is committed once it is stored on a majority of servers. The leader never overwrites its own log, and a new leader only commits entries from its current term by counting replicas.\n\nExample on the board: a five-node cluster, node 3 crashes after the leader appends entry 7 but before the commit. Nodes 1, 2, and 4 hold entry 7. The leader still commits it once two more nodes acknowledge.\n\nQuestions she asked and answers I wrote down:\n1. Why not use a fixed election timeout? Answer: all followers would time out together after a partition, causing repeated split votes.\n2. What happens if the leader is partitioned from the majority? Answer: it keeps accepting writes it can't commit, and when the partition heals, its uncommitted entries are overwritten.\n3. Why does Raft restrict voting to candidates with up-to-date logs? Answer: so that a new leader already has every committed entry.\n\nAdministrative notes:\n- Assignment 3 (the key-value store with snapshots) is due April 30, 2025, at 23:59 on the course site. Late submissions lose 10 percent per day.\n- The midterm is on May 12, in room 3-B of the Hennessey Hall, 90 minutes, closed notes. It covers lectures 1 to 8.\n- Office hours for Prof. Nwosu are moved to Thursdays from 3 to 4 pm for the rest of the term.\n\nMy own question for after class: does the 150 to 300 millisecond range still work when the nodes are in different regions? Prof. Nwosu said the range should be scaled to the round trip time, roughly ten times the average RTT, and she recommended reading the Raft paper section on cluster membership changes.\n\n我的复习备注（4月17日补记）：\n这节课最难懂的是 split vote 和 log matching 的关系。我用一个小例子在纸上画了三遍才明白：如果两个候选人的 term 一样，但日志不一样，投票的限制就会让较旧的那个拿不到多数票。Nwosu 教授说期末考试一定会考 commit 规则，所以我决定把 leader 只靠计数副本来提交旧任期日志的那个例子背下来。\n\n另外，陈越问我 assignment 3 的 snapshot 要不要在 Docker 里跑。我觉得没有必要，因为助教说本地就可以测。我们约好周五晚上一起把 key-value store 的测试跑一遍，她负责写 benchmark，我负责检查 snapshot 的边界条件，比如日志被截断以后 index 怎么对齐。\n\n还有一件事要记：如果 midterm 那天身体不舒服，要在 12 号之前给系里的 student advising 发邮件，附上医生证明。不要等到考试当天再说。",
+   "date": "2025-04-16"
+  },
+  "m033": {
+   "text": "Research meeting notes, May 14, 2026. Attendees: Solberg, Patel from statistics (joined for the first half), Chen Yue (for the labelling check), and me.\n\n1. Results. With the randomised split, the Isolation Forest baseline is at F1 0.83 on the 36-service set. The Transformer variant is at 0.86, but Patel pointed out that the random split lets the same service appear in both train and test with almost the same behaviour, so the numbers are optimistic.\n\n2. Decision: we switch to a time-based split. The first 60 percent of each service's timeline goes to training, the next 15 percent to validation, and the last 25 percent to test. Patel will write the split script and check that no window overlaps across the boundary. I am responsible for rerunning all baselines on the new split and reporting the mean and standard deviation over five seeds.\n\n3. Labels. Chen Yue found 61 windows where the label contradicts the deployment log. Two of them are inside the maintenance period, so the rule we wrote in February still applies, but the other 59 need a second look. Solberg asked Chen Yue to relabel them by Friday and to write down the reason for each change in a table, not in the code comments.\n\n4. Chapter 3. The method chapter should describe the window normalisation per service and the time-based split. Solberg wants a full draft by July 31, 2026. The committee meeting is set for June 18, 2026, at 14:00 in the Fenwick building, and the draft for the committee has to reach them by June 11.\n\n5. GPU budget. For the summer, the lab gives each student 120 GPU hours on ember. Solberg said that experiments using the 36-service set will need about 70 hours for five seeds, so I have to keep the remaining 50 hours for the ablation study. If I run out, I should ask Patel whether his group can lend me their node on weekends.\n\n6. Writing style. Solberg asked us to stop using the word significant for any result that has no test behind it. Say improved or changed, and give the number. She also asked for the confusion matrix to be shown as counts, not percentages, for the anomaly class, because the anomaly class is small.\n\n7. Open risk. The time-based split reduces the number of anomalies in the test set. For the 25 percent tail, we only have 38 anomalous windows across the 36 services. This may make the F1 unstable. Patel suggested reporting precision and recall with bootstrap intervals instead of a single point.\n\nAction items:\n- Me: rerun baselines on the time split, five seeds, by May 29.\n- Patel: split script and overlap check, by May 22.\n- Chen Yue: relabel 61 windows, table of changes, by May 23.\n- Solberg: review the chapter 3 outline on May 26.\n\nNext meeting: May 28, 2026, Thursday at 11:00.\n\n我的个人备注（5月15日）：\n这次会议里最让我意外的是 Patel 对随机划分的质疑。我之前一直觉得 0.83 到 0.86 的差距是模型的功劳，但其实很可能是同一个服务的数据同时出现在训练和测试里造成的。我要重新检查 time split 的脚本，把每个服务的时间线切成三段，然后逐段计数异常窗口。\n\n如果新的 F1 掉到 0.7 以下，我要怎么向 Solberg 解释？我想先准备一页图：左边是随机划分的结果，右边是时间划分的结果，中间用箭头标出变化。这样她不用猜我做了什么。另外，陈越那边的 61 个窗口要尽快标完，否则我的 baseline 会被卡住。",
+   "date": "2026-05-14"
+  },
+  "m056": {
+   "text": "我在五月买了一辆 second-hand 灰色 hybrid bike，花了 180 加元，每天锁在图书馆旁边的 rack number 14。",
+   "date": "2025-05-05"
+  },
+  "m057": {
+   "text": "我最喜欢的拉面店在 Robson Street，每次都点 spicy miso 加额外的 corn，不喜欢 tonkotsu。",
+   "date": "2026-06-12"
+  }
+ },
+ "cases": [
+  {
+   "id": "q01",
+   "type": "lexical",
+   "query": "Dr. Ingrid Solberg 每周在办公室答疑是什么时候？",
+   "evidence": [
+    {
+     "id": "m001",
+     "quote": "她每周三下午两点在办公室答疑"
+    }
+   ],
+   "also_ok": [],
+   "why": "The office-hours sentence of the Solberg memory gives the weekday and time."
+  },
+  {
+   "id": "q02",
+   "type": "lexical",
+   "query": "Do I need to give the Mercers 24 hours notice before cooking shrimp?",
+   "evidence": [
+    {
+     "id": "m043",
+     "quote": "if you plan to cook shrimp, crab, or anything with shell seafood on the main stove, please tell us at least 24 hours ahead so we can clean the pan and the range hood properly"
+    }
+   ],
+   "also_ok": [
+    "m012"
+   ],
+   "why": "The house rules set the 24-hour notice for shellfish cooking."
+  },
+  {
+   "id": "q03",
+   "type": "lexical",
+   "query": "红烧肉的糖色炒到什么颜色才算好？",
+   "evidence": [
+    {
+     "id": "m046",
+     "quote": "妈妈说糖色的颜色像琥珀就可以了。"
+    }
+   ],
+   "also_ok": [],
+   "why": "The recipe memory gives the target colour of the sugar."
+  },
+  {
+   "id": "q04",
+   "type": "lexical",
+   "query": "医生建议的布洛芬每次吃多少毫克？",
+   "evidence": [
+    {
+     "id": "m052",
+     "quote": "布洛芬每次 400 毫克，一天不超过 3 次，饭后吃。"
+    }
+   ],
+   "also_ok": [],
+   "why": "The doctor's instructions give the ibuprofen dose."
+  },
+  {
+   "id": "q05",
+   "type": "lexical",
+   "query": "How many degrees should the thermostat stay at during the night?",
+   "evidence": [
+    {
+     "id": "m053",
+     "quote": "Please keep it at 20 degrees during the day and 17 degrees at night."
+    }
+   ],
+   "also_ok": [],
+   "why": "The landlord's heating instructions give the day and night settings."
+  },
+  {
+   "id": "q06",
+   "type": "lexical",
+   "query": "What time are the Friday office hours for CSX 410?",
+   "evidence": [
+    {
+     "id": "m059",
+     "quote": "Office hours are on Fridays from 10:00 to 12:00 in the Fenwick building, room 117."
+    }
+   ],
+   "also_ok": [],
+   "why": "The TA notice gives the Friday office-hours window."
+  },
+  {
+   "id": "q07",
+   "type": "lexical",
+   "query": "Tofino 的木屋订的是哪两个晚上？",
+   "evidence": [
+    {
+     "id": "m044",
+     "quote": "Tofino 的木屋一定要提前订，我订的是 8 月 9 日和 10 日两晚。"
+    }
+   ],
+   "also_ok": [],
+   "why": "The island trip plan names the two cabin nights."
+  },
+  {
+   "id": "q08",
+   "type": "lexical",
+   "query": "我对什么海鲜过敏？",
+   "evidence": [
+    {
+     "id": "m012",
+     "quote": "我对虾和蟹过敏，吃到会起疹子"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory names the two seafood allergies."
+  },
+  {
+   "id": "q09",
+   "type": "lexical",
+   "query": "Besides Solberg, who else sits on my thesis committee?",
+   "evidence": [
+    {
+     "id": "m029",
+     "quote": "The thesis committee has three members: Solberg, Dr. Patel from statistics, and Dr. Lindqvist from the networking group."
+    }
+   ],
+   "also_ok": [],
+   "why": "The committee sentence lists all three members."
+  },
+  {
+   "id": "q10",
+   "type": "lexical",
+   "query": "Where are Owen's weekend hockey games played?",
+   "evidence": [
+    {
+     "id": "m038",
+     "quote": "his weekend games are at the arena in Burnaby"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory about Owen gives the arena for his games."
+  },
+  {
+   "id": "q11",
+   "type": "paraphrase",
+   "query": "在 Jasper 那天要先订位的水上行程，一个人要花多少钱？",
+   "evidence": [
+    {
+     "id": "m045",
+     "quote": "早上 7 点去 Maligne Lake，乘船去 Spirit Island 大约需要 90 分钟，船票每人 75 加元，需要提前预约。"
+    }
+   ],
+   "also_ok": [],
+   "why": "The Rockies plan gives the boat ticket price for the Jasper lake trip."
+  },
+  {
+   "id": "q12",
+   "type": "paraphrase",
+   "query": "What temperature does Sunny start with when she cooks a whole bird?",
+   "evidence": [
+    {
+     "id": "m047",
+     "quote": "Put the vegetables in the roasting tin first, place the chicken on a rack above them, and roast for 20 minutes at 220 degrees."
+    }
+   ],
+   "also_ok": [],
+   "why": "The roast chicken steps give the first oven temperature."
+  },
+  {
+   "id": "q13",
+   "type": "paraphrase",
+   "query": "Why does the network's focus end up spread evenly over the signal?",
+   "evidence": [
+    {
+     "id": "m050",
+     "quote": "the attention collapses to a near-uniform pattern because most of the 120 time steps are flat"
+    }
+   ],
+   "also_ok": [],
+   "why": "The training-problem note gives the suspected cause of the flat attention."
+  },
+  {
+   "id": "q14",
+   "type": "paraphrase",
+   "query": "两列合在一起建的辅助结构，把查询时间压到了多少秒？",
+   "evidence": [
+    {
+     "id": "m051",
+     "quote": "我加了一个复合索引 (service_name, start_time)，然后重新跑了 EXPLAIN，计划变成了 Index Scan，耗时降到 1.1 秒。"
+    }
+   ],
+   "also_ok": [],
+   "why": "The slow-query notes give the time after adding the two-column index."
+  },
+  {
+   "id": "q15",
+   "type": "paraphrase",
+   "query": "备课时哪一块树形知识我忘得最多？",
+   "evidence": [
+    {
+     "id": "m054",
+     "quote": "我花了两个小时把数据结构的第一章重新看了一遍，发现自己对平衡树的旋转细节已经忘了很多。"
+    }
+   ],
+   "also_ok": [],
+   "why": "The diary entry says the balancing-tree rotations were what I had forgotten."
+  },
+  {
+   "id": "q16",
+   "type": "paraphrase",
+   "query": "At what hour is the call for my summer internship screening?",
+   "evidence": [
+    {
+     "id": "m060",
+     "quote": "The next step is a 45-minute technical interview on Tuesday, March 17, 2026, starting at 13:00 Pacific time."
+    }
+   ],
+   "also_ok": [],
+   "why": "The recruiting email gives the start time of the interview."
+  },
+  {
+   "id": "q17",
+   "type": "paraphrase",
+   "query": "When can an enrolled lab person reserve the shared machine?",
+   "evidence": [
+    {
+     "id": "m002",
+     "quote": "only students in Solberg's group can book it on Monday mornings"
+    }
+   ],
+   "also_ok": [
+    "m041"
+   ],
+   "why": "The memory gives the booking rule for the GPU server."
+  },
+  {
+   "id": "q18",
+   "type": "paraphrase",
+   "query": "往年家里人哪个季节会过来陪我住上几周？",
+   "evidence": [
+    {
+     "id": "m007",
+     "quote": "妈妈李芳在湖南一家医院做护士，她每年夏天都会坐飞机来温哥华住两周看我。"
+    }
+   ],
+   "also_ok": [
+    "m036"
+   ],
+   "why": "The memory says the mother comes each summer for two weeks."
+  },
+  {
+   "id": "q19",
+   "type": "paraphrase",
+   "query": "Which antibiotic family must every new physician know I cannot tolerate?",
+   "evidence": [
+    {
+     "id": "m019",
+     "quote": "I'm allergic to penicillin, which I found out when I was twelve; I need to tell any new doctor."
+    }
+   ],
+   "also_ok": [
+    "m052"
+   ],
+   "why": "The memory names the drug I am allergic to."
+  },
+  {
+   "id": "q20",
+   "type": "paraphrase",
+   "query": "What price did I spend on my pre-owned cycle?",
+   "evidence": [
+    {
+     "id": "m056",
+     "quote": "我在五月买了一辆 second-hand 灰色 hybrid bike，花了 180 加元"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory gives the price paid for the used bike."
+  },
+  {
+   "id": "q21",
+   "type": "paraphrase",
+   "query": "In which month does my assistant role for the CSX course begin?",
+   "evidence": [
+    {
+     "id": "m011",
+     "quote": "I got a TA position for CSX 410, Data Structures, for 10 hours per week, starting in September."
+    }
+   ],
+   "also_ok": [
+    "m054"
+   ],
+   "why": "The memory gives the start month of the teaching assistant job."
+  },
+  {
+   "id": "q22",
+   "type": "paraphrase",
+   "query": "Of the placements I sent in the final month of the year, how many wanted a programming exam?",
+   "evidence": [
+    {
+     "id": "m022",
+     "quote": "I applied to three summer internship programs in December 2025, and two of them asked for a coding test."
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says two of the December applications asked for a coding test."
+  },
+  {
+   "id": "q23",
+   "type": "paraphrase",
+   "query": "Where and when does our research team's recurring weekly session take place?",
+   "evidence": [
+    {
+     "id": "m024",
+     "quote": "Solberg's group meeting is on Wednesdays at 10:30 in room 2-B of the Fenwick Building."
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory gives the standing weekday, time and room of the group meeting."
+  },
+  {
+   "id": "q24",
+   "type": "paraphrase",
+   "query": "Which broth and toppings do I always order at my favourite noodle shop?",
+   "evidence": [
+    {
+     "id": "m057",
+     "quote": "每次都点 spicy miso 加额外的 corn，不喜欢 tonkotsu。"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory names the broth and extra topping I order."
+  },
+  {
+   "id": "q25",
+   "type": "quiet",
+   "query": "What is my favourite football team?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory mentions a football team."
+  },
+  {
+   "id": "q26",
+   "type": "quiet",
+   "query": "What was my score on the IELTS exam?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory mentions a language test score."
+  },
+  {
+   "id": "q27",
+   "type": "quiet",
+   "query": "我最喜欢的电影是哪一部？",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory mentions a favourite film."
+  },
+  {
+   "id": "q28",
+   "type": "quiet",
+   "query": "我的血型是什么？",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory mentions my blood type."
+  },
+  {
+   "id": "q29",
+   "type": "quiet",
+   "query": "我小学班主任的名字叫什么？",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory mentions a primary school teacher."
+  },
+  {
+   "id": "q30",
+   "type": "quiet",
+   "query": "我去过日本的哪个城市旅游？",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory mentions a trip to Japan."
+  }
+ ]
+}

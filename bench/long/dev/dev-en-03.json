@@ -1,0 +1,613 @@
+{
+ "world": "dev-en-03",
+ "language": "en",
+ "persona": "A night-shift nurse in Manchester with two school-age children.",
+ "memories": {
+  "m001": {
+   "text": "My brother Callum emigrated to Perth in 2019, and we talk on a video call every second Thursday evening.",
+   "date": "2025-01-14"
+  },
+  "m002": {
+   "text": "Biscuit, our grey tabby cat, is nine years old and runs under the bed whenever the vacuum comes out.",
+   "date": "2025-02-03"
+  },
+  "m003": {
+   "text": "Our car is a silver 2014 Skoda Fabia, and the passenger wing mirror has been cracked since last winter.",
+   "date": "2025-02-20"
+  },
+  "m004": {
+   "text": "I work nights at Larkfield Ward 6 at St Brannoc's Hospital, usually on Sunday, Monday and Wednesday, from 20:45 until 08:15.",
+   "date": "2025-03-02"
+  },
+  "m005": {
+   "text": "Gwen Okonjo is the charge nurse on Larkfield Ward 6, and she always brings a flask of ginger tea for the night team.",
+   "date": "2025-03-10"
+  },
+  "m006": {
+   "text": "Mark drives buses out of the Stockport depot, and his early shifts start before five in the morning.",
+   "date": "2025-04-05"
+  },
+  "m007": {
+   "text": "Ellie is nine and in Year 5 at Bramwell Primary, and she says she wants to be a vet when she grows up.",
+   "date": "2025-04-18"
+  },
+  "m008": {
+   "text": "Tom is twelve and started Year 7 at Hollins Road High School. He plays the cornet in the school band on Tuesday evenings.",
+   "date": "2025-09-02"
+  },
+  "m009": {
+   "text": "I read crime novels by Nordic authors, usually during my break at about three in the morning on the ward.",
+   "date": "2025-05-11"
+  },
+  "m010": {
+   "text": "My mum Eileen lives alone in Bolton, and I visit her every second Sunday afternoon for lunch.",
+   "date": "2025-06-01"
+  },
+  "m011": {
+   "text": "Dr. Sorensen is our GP at Chorlton Park Surgery, and she changed my blood pressure tablets in June 2025.",
+   "date": "2025-06-12"
+  },
+  "m012": {
+   "text": "I knit wool hats for the premature baby unit at St Brannoc's, and I have made eleven so far.",
+   "date": "2025-07-07"
+  },
+  "m013": {
+   "text": "Our boiler is a Worcester model from 2009, and it needs its yearly service in October.",
+   "date": "2025-07-22"
+  },
+  "m014": {
+   "text": "I am training for the Ringway 10K in March 2026, and my longest run so far is seven kilometres.",
+   "date": "2025-08-16"
+  },
+  "m015": {
+   "text": "The coffee kiosk by the staff car park opens at 19:30, just in time for the night team to start.",
+   "date": "2025-08-30"
+  },
+  "m016": {
+   "text": "Mark and I celebrated our twelfth wedding anniversary at a tapas place in Didsbury in June.",
+   "date": "2025-07-01"
+  },
+  "m017": {
+   "text": "I am allergic to penicillin. I found out at nineteen, after a rash that covered both my arms.",
+   "date": "2025-09-14"
+  },
+  "m018": {
+   "text": "Tom wants a new school bag for his birthday in October, and he has already chosen the colour, which is green.",
+   "date": "2025-09-25"
+  },
+  "m019": {
+   "text": "Ellie has swimming lessons on Saturday mornings at the Carrow Lane leisure centre, and she is now in the blue group.",
+   "date": "2025-10-06"
+  },
+  "m020": {
+   "text": "My dentist is Mr. Lowry at Chorlton Dental, and my next check-up is booked for January 2026.",
+   "date": "2025-10-19"
+  },
+  "m021": {
+   "text": "Callum's wedding in Perth is on 14 February 2026, and I have not booked my flights yet.",
+   "date": "2025-11-03"
+  },
+  "m022": {
+   "text": "I keep a spare set of scrubs in the locker on the left side of the staff room at work.",
+   "date": "2025-11-12"
+  },
+  "m023": {
+   "text": "Our neighbour Mrs. Adeyemi keeps bees in her back garden and gives us a jar of honey every August.",
+   "date": "2025-11-20"
+  },
+  "m024": {
+   "text": "I drink my tea with oat milk and no sugar, which Gwen says is a crime against tea.",
+   "date": "2025-12-01"
+  },
+  "m025": {
+   "text": "I always cook the sprouts at Mum's Christmas dinner in Bolton, and I do them with chestnuts.",
+   "date": "2025-12-09"
+  },
+  "m026": {
+   "text": "Ellie lost her first tooth in the back of the car on the way home from swimming.",
+   "date": "2026-01-05"
+  },
+  "m027": {
+   "text": "My personal best for the 10K is 52 minutes, which I set on a flat course in Wilmslow two summers ago.",
+   "date": "2026-01-20"
+  },
+  "m028": {
+   "text": "The ward's hand-hygiene audit happens on the last Friday of every month, and I have held the clipboard twice.",
+   "date": "2026-02-02"
+  },
+  "m029": {
+   "text": "I started a part-time leadership course on Tuesdays at Manchester college, and I find the reading heavy going.",
+   "date": "2026-02-16"
+  },
+  "m030": {
+   "text": "Mark's late father Joseph used to repair clocks in a shop on Oldham Road, and Mark still has two of his clocks.",
+   "date": "2026-03-03"
+  },
+  "m031": {
+   "text": "My favourite pizza is from the place on Wilmslow Road with the wood-fired oven, and I order the one with goat's cheese.",
+   "date": "2026-03-19"
+  },
+  "m032": {
+   "text": "The Patel family has booked a villa in Majorca for ten nights in July 2026, and we are going along with them.",
+   "date": "2026-03-30"
+  },
+  "m033": {
+   "text": "I phone Greenway Cabs from the staff room when I finish a night shift, because the buses have stopped by then.",
+   "date": "2026-04-08"
+  },
+  "m034": {
+   "text": "Tom sprained his left wrist in a rugby tackle, and the minor injuries clinic said it was nothing serious.",
+   "date": "2026-04-22"
+  },
+  "m035": {
+   "text": "I put forty pounds a month into a jam jar for Ellie's school trip to the science museum in the city centre.",
+   "date": "2026-05-07"
+  },
+  "m036": {
+   "text": "Our next-door neighbour plays the bagpipes on Sunday mornings, and I have learned to put up with it.",
+   "date": "2026-05-25"
+  },
+  "m037": {
+   "text": "Mark has signed up for taster sailing sessions at the reservoir in June, because he wants to learn to sail.",
+   "date": "2026-06-04"
+  },
+  "m038": {
+   "text": "I dislike coriander so much that I pick every leaf out of a curry before I eat it.",
+   "date": "2026-06-15"
+  },
+  "m039": {
+   "text": "Our car insurance renews every 3 September, and I always forget about it until the final week.",
+   "date": "2026-07-11"
+  },
+  "m040": {
+   "text": "My old school friend Priyanka moved to Leeds last year and now runs a bakery there with her husband.",
+   "date": "2026-08-21"
+  },
+  "m041": {
+   "text": "Subject: Tom's Year 7 residential, permission and a few questions\n\nDear Mr. Hensley,\n\nThank you for the letter about the residential to Llandudno. I have read it twice and Tom is very keen, so I am happy for him to go. Before I sign the form I want to raise three things.\n\nFirst, Tom uses a blue reliever inhaler for his asthma. It must stay in his coat pocket during the day and never go in the suitcase. I will also send a spare in a labelled pouch on Monday 6 October, so please ask the staff to check it is with him before the coach leaves.\n\nSecond, the coach leaves from the school car park at 07:40 on Monday 13 October and returns at 17:15 on Friday 17 October. Mark cannot take time off that week, so if I am on a night shift when Tom is due back, my neighbour Mrs. Adeyemi has offered to collect him. Could you confirm whether the coach stops at the Shell services on the M56 for a toilet break? Tom has had travel sickness before.\n\nThird, I would like Tom to share a room with Lewis Brennan rather than with the boys from the other form, because the two of them have fallen out this term. I understand you cannot always promise this, but please note it.\n\nThe spending money limit of thirty pounds is fine. The packing list says waterproof coat, two pairs of walking boots and a torch, and Tom has asked whether he can take his own sleeping bag. I said yes if it fits in the rucksack. Tom will bring his phone charger, and I have asked him to leave his games console at home. He has agreed, although he was not pleased.\n\nI attach the signed medical form. The first emergency contact is me and the second is Mark.\n\nWith thanks,\nHannah Doyle",
+   "date": "2025-09-24"
+  },
+  "m042": {
+   "text": "Notes from the bed-flow meeting, Larkfield Ward 6, 14 March 2025\n\nPresent: Gwen Okonjo (charge nurse), Dr. Bellamy (ward consultant), Ritu from the bed management office, Hannah Doyle (notes), and two healthcare assistants, Sam and Joe.\n\n1. Problem. Discharges are clustered after 11:00, so the admissions from A&E wait in the corridor from about 14:00 until the evening. Last month the average wait for a bed was 6 hours 20 minutes.\n\n2. Proposal. Run a six-bed pilot on the east side of the ward. Discharge planning starts at 09:00 instead of 11:00 for those six patients, and the pharmacist checks the discharge medicines before lunch.\n\n3. Start date. The pilot starts Monday 7 April 2025 and runs for eight weeks. Dr. Bellamy will review the figures on Friday 6 June.\n\n4. Handover. The day team handover moves from 07:00 to 07:30 for the pilot beds only, so the night team can report on overnight discharges properly.\n\n5. Night huddle. A short safety huddle will happen at 21:00 each night at the nurses' station, lasting no more than ten minutes. Gwen will chair it.\n\n6. Data. Ritu will pull the waiting times from the bed management system each Monday.\n\nActions: Hannah to draft the discharge checklist by 28 March. Gwen to speak to the pharmacy team. Sam to label the six pilot beds with yellow tags.",
+   "date": "2025-03-14"
+  },
+  "m043": {
+   "text": "Lake District plan, Thursday 15 to Sunday 18 May 2025\n\nThe plan is for Mark's family and us, staying in a cottage in Grasmere that Mark's cousin Ruth recommended. Four adults and three children, so we need two cars.\n\nThursday 15 May. Leave Brooklands Road at 06:30 because the M6 is slow near Preston after nine. Mark has the early shift so he cannot drive. Hannah drives the Skoda and collects Mark's sister Carys from Bolton at 07:10. Check-in at the cottage is 16:00, but the key is in the lockbox from 15:30. Tea in Ambleside at the Apple Pie Cafe, which closes at 17:00 on Thursdays.\n\nFriday 16 May. Walk from Grasmere to Easedale Tarn. Start at 09:15 so the children reach the tarn by lunch. Packed lunches, two flasks, and waterproofs in every bag. Be back at the cottage by 15:30, because Tom has a cornet lesson by video at 17:00 that cannot be moved.\n\nSaturday 17 May. Boat trip on Windermere from the Bowness pier. The 10:20 sailing is the only one with space for seven. Tickets were bought online for 52 pounds in total, and the children go free under twelve. Lunch in Bowness. Ellie wants to see the Beatrix Potter gallery, which opens at 10:00 and closes at 17:00.\n\nSunday 18 May. Pack up and clean the cottage by 10:00. The train from Windermere station to Oxford Road leaves at 12:04 and takes about two and a half hours, so Mark's cousin will drive us to the station.\n\nRules agreed in the group chat: nobody drinks before the children are in bed, Mark does the cooking on Friday night, and Carys buys the milk on the way from Bolton. Ruth is in charge of the cottage keys and the bins.\n\nBudget: the cottage costs 610 pounds, split four ways. Petrol is about 40 pounds a car, and food roughly 25 pounds a day for the group.",
+   "date": "2025-05-02"
+  },
+  "m044": {
+   "text": "Second bed-flow meeting, Larkfield Ward 6, 10 June 2026\n\nPresent: Gwen Okonjo (now ward manager), Dr. Bellamy (joining by video from the Ashgrove site), Ritu, Hannah Doyle (notes), and Joe.\n\nReview of the spring pilot. The 2025 pilot ran with six beds and the figures were mixed. The average wait for a bed fell from 6 hours 20 minutes to 3 hours 50 minutes, but night discharges went up, and the night team complained that the 07:30 handover was too early for them to finish their paperwork.\n\nDecisions.\n(a) The pilot is not repeated in its old form. It moves to four beds on the west side from Wednesday 1 July 2026 and runs until 30 September.\n(b) The day handover moves from 07:30 to 07:45 for the pilot beds. Night staff will stay until 08:00 on pilot nights only.\n(c) Discharge checklists are now electronic. Hannah has to load the template into WardLink before 20 June, and the paper version is retired.\n(d) The safety huddle stays at 21:00 but is shortened to five minutes, because most nights nothing needs discussion.\n(e) Pharmacy will no longer check discharge medicines before lunch. Instead the pharmacist checks them at 15:00, which Dr. Bellamy says is enough.\n\nRisks raised. Ritu pointed out that the four beds on the west side are next to the sluice, so the bell noise may disturb families at night. Gwen will ask the estates team whether the bells can be turned down. Joe asked whether the two healthcare assistants on the pilot can keep their current rota, and Gwen said yes for July and August only.\n\nData. Ritu will provide waiting times every Monday as before, but from 1 July she will add a column for the time the discharge letter is sent. Dr. Bellamy wants that column in the report on 2 October.\n\nActions: Gwen to speak to estates by 18 June. Hannah to load the WardLink template by 20 June and email the link to the night team. Ritu to add the new column. Next meeting Friday 3 July at 14:00.",
+   "date": "2026-06-10"
+  },
+  "m045": {
+   "text": "Mum's lamb hotpot, as she wrote it out for me (serves six)\n\nIngredients:\n900 g lamb neck, cut into chunks\n2 tbsp plain flour, seasoned with salt and pepper\n2 onions, sliced thickly\n3 large carrots, cut in half lengthways\n3 leeks, washed and sliced\n700 ml beef stock\n1 tsp dried thyme\n2 bay leaves\n1 kg Maris Piper potatoes, peeled and sliced 5 mm thick\n50 g butter, melted\n\nMethod:\nToss the lamb in the seasoned flour. Brown it in two batches in a little dripping, about four minutes a batch. Put the lamb in a casserole dish with the onions, carrots and leeks. Pour over the stock, add the thyme and bay leaves, and season again.\nArrange the potato slices in overlapping rows on top and brush them with the butter.\nCover and cook at 160 degrees C for 1 hour 30 minutes, then take off the lid and cook for a further 40 minutes until the potatoes are golden. Rest for 10 minutes before serving.\n\nMum says the trick is not to stir once the potatoes are on, or they break up. She serves it with red cabbage from a jar, and says Dad always wanted peas on the side, which she never allowed.",
+   "date": "2025-10-30"
+  },
+  "m046": {
+   "text": "Night-shift bolognese, batch cooked on my day off (makes eight portions)\n\n500 g beef mince\n150 g pancetta, chopped small\n1 large onion, finely diced\n2 celery sticks, finely diced\n1 carrot, grated\n3 garlic cloves, crushed\n2 tbsp tomato puree\n400 g tin of chopped tomatoes\n150 ml red wine\n200 ml passata\n1 tsp dried oregano and a pinch of sugar\n250 g dried spaghetti per serving\n\nMethod:\nFry the pancetta on medium heat in a little olive oil until the fat runs, about six minutes. Add the onion, celery and carrot and soften them for ten minutes. Add the mince, breaking it up, and cook until brown, about eight minutes.\nAdd the garlic and puree and stir for two minutes. Pour in the wine and let it bubble down for five minutes. Add the tinned tomatoes, passata, oregano and sugar. Simmer with the lid half on for 75 minutes, stirring every 15 minutes.\nCool the sauce completely before portioning it into freezer bags. It keeps for three months. Reheat from frozen in a pan with a splash of water for about 12 minutes.\n\nI tried a version with lentils in April, but Mark said it was not bolognese, so I stopped.",
+   "date": "2026-02-08"
+  },
+  "m047": {
+   "text": "Letter sent to Crossley Lettings about the damp at Brooklands Road\n\nDear Ms. Farrington,\n\nI am writing again about the damp on the back bedroom wall. I first reported it by phone on 3 October 2025, and the reference number is BR-0417. An engineer from your contractor came on 21 October, took two readings and said it was condensation, which we were told to cure by opening the window and running the extractor fan.\n\nWe have done that for four weeks. The wallpaper behind the wardrobe is now lifting over an area about the size of a dinner plate, and there is a black mark on the ceiling above the window. The smell in the room is musty, and my son Tom has started sleeping in the front room because of it. He has asthma, so I am especially worried about mould.\n\nI would like the following done, please. First, a second inspection by someone who is not the same engineer, within 14 days of this letter. Second, a written report stating the cause, not only the cure. Third, confirmation of who will pay for the redecoration once the damp is fixed, since the lease says the landlord is responsible for structural repairs. Fourth, a rent reduction for the months since October until the room is usable, which I would like to discuss with you.\n\nI have photographs dated 2 November and 16 November, and I can send them by email if you prefer. I am home most mornings after my night shifts, so please book the visit for between 10:00 and 13:00 and give me the day in advance.\n\nYours sincerely,\nHannah Doyle",
+   "date": "2025-11-18"
+  },
+  "m048": {
+   "text": "The boiler problem, written up for the landlord's engineer\n\nSince Tuesday 6 January the boiler at Brooklands Road has been showing code F28 on the display and shutting down after about ten minutes of heating. Hot water still works when the heating is off, so the fault is in the heating circuit, not the cylinder. The pressure gauge reads 0.4 bar when the boiler is cold, and the manual says it should be between 1.0 and 1.5 bar.\n\nWhat we tried, in order:\n1. On 6 January I topped the pressure up with the filling loop to 1.2 bar. The code cleared and the heating ran for about 40 minutes before shutting down again with F28.\n2. On 7 January I bled all eight radiators. Two were cold at the top, the one in the back bedroom and the one in the hall. Some air came out, but the code came back the next morning.\n3. On 8 January I checked the filling loop for leaks with a torch. I found a small drip under the pressure relief valve. I did not touch it, because the manual says to call an engineer.\n4. On 9 January Dev Sharma, a plumber recommended by Gwen, came for an hour. He replaced the pressure relief valve, which cost 85 pounds, and said the expansion vessel was fine at 1.2 bar.\n5. The fault came back on 14 January after two days of cold weather. Dev said he would come back on Friday 23 January at 08:00 to test the pump, but I am on nights that week, so Mark will have to let him in.\n\nWhat I need: a clear answer on whether the boiler should be replaced rather than repaired. The boiler is seventeen years old. The landlord has said he will only pay for a repair. Please write down any further quotes and send them to me by email before anything is ordered.",
+   "date": "2026-01-22"
+  },
+  "m049": {
+   "text": "Diary, Friday 21 March 2025, 08:40, at home, cannot sleep\n\nA bad night. The shift started at 20:45 with a full board: 26 patients and two outstanding discharges. Gwen was off sick, so Ian Fletcher was in charge, which was fine, but nobody knew where the spare drugs trolley key was kept.\n\nAt about 01:20 bed 12 went downhill. A man in his seventies, confused, with a temperature of 39.2 and his oxygen saturations falling. I did the obs every fifteen minutes and called the outreach team at 03:10 when his blood pressure dropped below 90. They came up quickly and moved him to the high dependency area by 03:50. I stayed with him until the handover, and my hands were shaking when I wrote the notes.\n\nI keep thinking about how small the difference was. If I had waited for the next round of obs, which I nearly did because the bay was noisy, the outcome might have been different. I wrote it all up on the incident form before I left and rang Gwen at home to tell her what had happened. She told me I had done the right thing, and I believe her, but I still feel sick.\n\nMark made porridge when I got in and did not ask me anything, which was exactly right. Ellie woke up and asked why I was home so early. I said the sun was out and I wanted to see it, and she accepted that. Tom slept through everything.\n\nNote for myself: ask for a debrief next week, and ask Gwen to show the team where the spare key is kept. Take the Tuesday off if the roster allows. Go for a walk on Saturday, even if it rains.",
+   "date": "2025-03-21"
+  },
+  "m050": {
+   "text": "Instructions from Dr. Sorensen after my back injury, Thursday 19 June 2025\n\nDiagnosis: a strained lower back muscle after lifting a patient on the ward, with no nerve involvement on examination. The scans are not needed.\n\n1. Ibuprofen 400 mg, three times a day with food, for five days only. Do not take it for longer without speaking to the surgery.\n2. Paracetamol 1 g up to four times a day if the ibuprofen is not enough, but never more than four doses in 24 hours.\n3. No lifting anything heavier than 10 kg for six weeks. This includes shopping bags, the washing basket and Ellie when she asks to be carried.\n4. Walk for at least 20 minutes each day, splitting it into two walks if necessary. Stop if the pain runs down either leg.\n5. Physiotherapy referral placed today. The appointment will come by letter from the Chorlton Park physio service, and you should expect the first session within four weeks.\n6. Sleep on your side with a pillow between the knees. Do not sleep on your front.\n7. Tell your employer that you need a phased return. Ideally no night shifts for the first two weeks back.\n\nRed flags: if you develop numbness around the back passage or the groin, loss of bladder control, or weakness in both legs, go to the emergency department at once and do not wait for an appointment.\n\nFollow-up: review by telephone in two weeks, on Thursday 3 July, at the surgery. Bring your blood pressure log, since we changed the tablets this month.",
+   "date": "2025-06-19"
+  },
+  "m051": {
+   "text": "Lecture notes, medication safety evening course, Manchester college, Monday 8 September 2025\n\nLecturer: Dr. Halima Reyes, clinical pharmacist. About thirty students, mostly qualified nurses on refresher courses.\n\nOpening point. Dr. Reyes showed an audit from her own trust: out of 400 drug charts reviewed over one winter, 14 contained an error that reached the patient, and in 3 of those the patient was harmed. She stressed that most errors are not caused by ignorance but by interruptions, tired staff and unclear labels.\n\nHigh-alert medicines. These are the drugs where a small mistake causes a large harm. She listed insulin, opioids, anticoagulants such as heparin and warfarin, potassium concentrate, and chemotherapy. For each one she asked us to write down the double-check rule our own ward uses. For potassium chloride concentrate, the rule is that it must never be given undiluted and must always be prescribed in a dilution the pharmacy can check. For insulin, the rule is that the dose is read back aloud to a second nurse at the bedside.\n\nLabels and look-alikes. Dr. Reyes showed two vials of clear liquid, one of them sodium chloride 0.9 percent and one a concentrated solution, and asked the room which was which. About two thirds of us got it wrong. Her point: never rely on the colour of the cap or the shape of the vial. Read the label every time, and read it out.\n\nInterruptions. The research she quoted found that a nurse giving medicines who is interrupted in the middle of the round is about twice as likely to miss a step. The ward practice she recommended is the red apron or vest, which tells others not to speak to the nurse during the medicines round. Gwen already uses a red lanyard for this, and we agreed to standardise on the apron.\n\nPrescribing. Common problems she saw in the charts: abbreviations such as OD and QID, doses written without units, and verbal orders written up later. The rule she gave is that no abbreviation appears on a chart that the pharmacist has not approved. She also described the so-called stop time problem, where a drug is still charted weeks after the reason for it has gone.\n\nReporting. Dr. Reyes asked us to report near misses, not only harms. Her trust receives around 900 reports a year and she said that for every serious event there are dozens of near misses that nobody wrote down. The incident form should be done before the end of the shift, while the details are still clear. She showed the field that people most often leave blank, which is the time the error was discovered.\n\nDiscussion. Gwen's question was about night shifts, when there is one pharmacist for the whole hospital. Dr. Reyes said that night staff should keep a short list of the three highest-risk drugs on their ward and make sure the list is checked at the start of every shift. I wrote this down because it matches what we do at Larkfield, but we do not do it written down.\n\nHomework. Read chapter four of the course pack on dose calculation. Bring one anonymised example of a near miss from your own practice to the next session on 22 September. Do not bring patient names or identifiers.",
+   "date": "2025-09-08"
+  },
+  "m052": {
+   "text": "Notes from parent-teacher evening, Hollins Road High School, Thursday 27 November 2025, with Mr. Hensley (Tom's form tutor) and Mrs. Greaves (maths)\n\nTom's overall picture: settled and friendly, with a good sense of humour, but he rushes his written work and forgets to write his name on the back of sheets.\n\nMaths. Mrs. Greaves says Tom is working at the level expected for Year 7 but his mental arithmetic is patchy. Target for the spring term: he should be able to do the times tables up to 12 by 12 in under three minutes on the Friday quiz. Currently he is at about four minutes. She has given him a practice card to take home.\n\nEnglish. The reading log has been signed on only nine of the last fourteen weeks. Mr. Hensley asked for at least twenty minutes of reading at home, four nights a week, and for the log to be signed by an adult. Tom says he reads on his phone, which the school accepts if it is an e-book, not social media.\n\nHomework diary. He has been missing entries. The school asked for a weekly check on Sunday evenings. Mark has agreed to do Sundays before his early shift on Monday, provided I remind him.\n\nBehaviour. One incident in October: Tom was sent out of science for talking during a practical. Mr. Hensley said it was dealt with at the time and there is no record beyond a conversation. Tom should sit at the front table in science for the rest of the year, because that is where he works best.\n\nMusic. Tom's cornet teacher is Mr. Dunphy, who visits the school on Tuesdays. Tom is in the band and will play at the Year 7 concert on Wednesday 17 December. The concert starts at 18:30 and the doors open at 18:00. Parents can bring one extra adult.\n\nAgreed actions: Tom to write his name on every sheet from now on, and to bring the practice card to every maths lesson. Mrs. Greaves to send the quiz results by email at the end of each half-term. Hannah to sign the reading log every Sunday night. Next review in March 2026, with Mark attending if his shift allows.\n\nThe school will also send the residential letter again next week, since the Llandudno form has not come back from the office. Mr. Hensley said the coach company has changed its times.",
+   "date": "2025-11-27"
+  },
+  "m053": {
+   "text": "Manual handling training, notes from the Trust mandatory session, Thursday 2 April 2026\n\nTrainer: Pete Lawlor, from the Trust moving and handling team. Two hours, 08:30 to 10:30, in the training room on the second floor of the admin block. Twelve staff from Larkfield Ward 6 and the neighbouring ward attended.\n\nThe principle. Pete said the aim is to reduce the load and the force needed, not to lift better. Plan the move, check the environment, and ask for help early. The Trust policy says any manual lift over 25 kg must use equipment or two trained people.\n\nEquipment on the ward. Ceiling hoists are fitted in bays 1 to 4 and must be tested every six months. The mobile hoist is kept in the store room at the end of the corridor and is shared with the surgical ward. Slide sheets are in the blue cupboard by the sluice. Pete reminded us that the hoist must never be used by one person alone for a patient who has not been assessed by a physiotherapist.\n\nPractice. We did the sit-to-stand transfer on the training bed in pairs. My partner was Sam, who has bad knees, so we swapped and I took the lead. Pete noticed that I was bending at the waist and asked me to keep the bed height at hip level. He said a bed that is too low is the most common cause of back injury on wards.\n\nThe rules. If you feel a sharp pain, stop, and report it the same day. Do not complete the lift because the patient is waiting. Log any near injury on the incident form. The Trust occupational health team can see staff on Tuesdays and Thursdays without an appointment, though I would still book one.\n\nAssessment. Each of us must do a practical check-off with Pete before 31 July. My check-off is booked for Wednesday 17 June at 13:15 in bay 3. I need to bring my own non-slip shoes and tell Gwen so she can cover the bay.\n\nFollow-up: Gwen to order two more slide sheets for the blue cupboard. Pete to send the slides by email.",
+   "date": "2026-04-02"
+  },
+  "m054": {
+   "text": "Ringway 10K training plan, starting Monday 5 January 2026, race Sunday 8 March 2026\n\nTarget: finish in under 55 minutes. My personal best is 52 minutes, so this is realistic only if the training goes to plan, and I have to fit runs around night shifts.\n\nWeek 1 (5 to 11 January). Monday off. Tuesday 06:30, 6 km easy along the canal path. Wednesday 40 minutes of strides on the grass at Fletcher Moss, 6 x 90 seconds hard. Thursday off after nights. Friday 30 minutes easy at 07:45, before the school run. Saturday long run, 8 km at a relaxed pace. Sunday rest.\n\nWeek 2 (12 to 18 January). Tuesday 5 x 1 km at 5 minutes 10 seconds per km with 2 minutes rest between. Thursday 5 km easy. Saturday 9 km long run; stop at the 7 km mark for a drink at the Withington shop, which opens at 08:00. Sunday off.\n\nWeek 3 (19 to 25 January). Tuesday tempo run, 2 km warm up, 4 km at 5 minutes 20 seconds per km, 1 km cool down. Thursday easy 5 km. Saturday long run 10 km. Note: this is the week the boiler man is coming, so the Saturday run starts at 09:00 not 08:30.\n\nWeek 4 (26 January to 1 February). Half-term for Ellie, so the run is in the afternoon with the children at the park. Tuesday hill repeats on the Heaton Park slope, 8 x 60 seconds. Saturday 11 km long run, the longest so far.\n\nWeek 5 (2 to 8 February). Easy week. Tuesday 5 km, Thursday 6 km, Saturday 8 km. Sunday I am visiting Mum in Bolton, so no run.\n\nWeek 6 (9 to 15 February). Tuesday 6 x 800 metres at 4 minutes 40 seconds each. Thursday 5 km easy. Saturday 12 km long run, the target distance; take two gels.\n\nWeeks 7 to 8 (16 February to 1 March). Taper. Tuesday short intervals, Thursday 4 km, Saturday 6 km. Sleep at least eight hours on the Friday before the race.\n\nRace day, Sunday 8 March 2026. Start at 09:00 from the Ringway Road gates. Get up at 06:30, eat porridge with banana at 07:00, leave the house at 07:50. Mark will bring Ellie and Tom to the finish line at 09:50 with the flask.",
+   "date": "2026-01-05"
+  },
+  "m055": {
+   "text": "Email from Coach Dawn Pryce, Carrow Lane Swimming Club, about the summer gala\n\nDear parents and carers,\n\nThe Carrow Lane summer gala is on Sunday 14 June 2026. Warm-up starts at 08:15 and the first heat is at 09:00. Please arrive at the poolside entrance by 08:00, because the side door will be locked after that.\n\nEllie is entered in the 50 metre backstroke, heat 3 at approximately 09:40, and the 25 metre front crawl, heat 2 at approximately 10:05. Her times from the spring meet suggest she should be in lane 4 for the backstroke. Please remind her to bring her goggles with the spare strap, because the last pair snapped at training.\n\nThe spectators' seating is limited to two adults per swimmer. Refreshments will be sold in the foyer at a small kiosk, but we ask that no food is brought into the pool area. Cash only at the kiosk, as the card machine is out of order.\n\nThe awards presentation will take place at 13:00 on the balcony. Each swimmer receives a participation certificate, and the top three in each age group receive a medal. Ellie is in the 9 and under age group.\n\nIf your child is unwell on the morning of the gala, please let me know by text before 07:30 on the day. Do not bring anyone who has been sick in the past 48 hours.\n\nThank you for volunteering as timekeepers. The rota is attached, and I have put Hannah down for the second session of the morning, which is the backstroke heats. If you cannot make it, please swap with another parent before Friday.\n\nKind regards,\nDawn Pryce\nHead Coach",
+   "date": "2026-05-19"
+  },
+  "m056": {
+   "text": "House rules, agreed at the family meeting on Thursday 12 March 2026\n\nPresent: Hannah, Mark, Ellie (9) and Tom (12). The rules apply to everyone, including the grown-ups.\n\n1. Bedtime. Ellie goes to bed at 20:00 on school nights and Tom at 21:00. On nights when Hannah is at work, Mark does the bedtime routine and is not to be interrupted by phone calls unless there is an emergency.\n2. Phones. Phones charge in the kitchen overnight, not in bedrooms. The kitchen charger is the one with the blue plug.\n3. Chores. Tom takes the bins out on Tuesday and Friday evenings. Ellie feeds Biscuit every morning and empties the litter tray on Sundays. Mark does the washing on Saturday, and Hannah does the ironing on her days off.\n4. Shoes. Shoes are left on the mat at the back door, not in the hall. Trainers that smell will be washed on the balcony.\n5. Noise. The television goes down to 15 after 21:00 on weeknights. Tom's cornet practice happens before 19:00 and is limited to 30 minutes.\n6. Food. Dinner is at 18:00 on Monday, Tuesday and Thursday, when the children are at home. On night shift days, Mark cooks something simple and leaves a note on the fridge.\n7. Pocket money. Ellie receives 5 pounds a week and Tom 8 pounds, paid on Friday after tea. Savings go into the jam jar for school trips, and at least a quarter must go in.\n8. Screens. No screens at the table. Tablets are switched off at 20:30 on school nights.\n9. Visitors. Friends can come round on Saturday afternoons only, and must be collected by a parent by 18:00.\n10. Review. The rules are reviewed every six months. The next review is in September 2026, and any family member can ask for it to be brought forward.\n\nSigned on the fridge by everyone present. Tom asked for an exception on rule 5 for his band practice week, and this was refused by a majority of two to one.",
+   "date": "2026-03-12"
+  },
+  "m057": {
+   "text": "Arran trip plan, Friday 14 to Monday 17 August 2026\n\nFour of us: Hannah, Mark, Ellie and Tom. We are staying in a rented farmhouse near Lochranza on the north of the Isle of Arran. The booking covers three nights, Friday to Monday, and the farmhouse keys are collected from the post office in Brodick.\n\nFriday 14 August. Drive from Manchester to Ardrossan by way of the M60, the M8 and the M77, and allow at least two and a half hours. The ferry for Brodick leaves at 08:50 and car check-in closes at 08:20, so we need to be in the queue by 07:50 at the latest. Hannah drives the Skoda and Mark rides with her; the children sit in the back with the bags. The crossing takes about fifty-five minutes. The post office in Brodick is open from 09:00 to 13:00 on Fridays, so we will collect the keys first. Drive north to Lochranza, about forty minutes, and arrive by 12:00 for lunch at the bakery by the pier. Afternoon free. Dinner at the farmhouse at 18:30: Mark is cooking his chicken curry, and Ellie has promised to lay the table.\n\nSaturday 15 August. Walk the Glen Catacol trail, starting at 09:30, around nine kilometres, and be back at the farmhouse by 15:00 for showers before the afternoon rain. Ellie can borrow the walking poles from the cupboard under the stairs. The boat trip to Holy Isle has been cancelled this year, so instead we will look for seals from the shore at Machrie Bay at 17:30, when the tide is low. Bring the binoculars. Tom has asked whether he can sit on the rocks alone; the answer is yes, but only where Mark can see him.\n\nSunday 16 August. Lazy morning. Visit the distillery shop in Lochranza, which is open from 10:00 to 16:30 every day, and buy honey for Mrs. Adeyemi, who has looked after Biscuit when we are away for years. Tom wants to try mountain bike hire at the centre near the castle; bikes must be booked before 12:00 on Saturday, so Mark has to phone the centre tonight. Sunday evening: card games in the front room, and Mark has agreed to lose at least twice.\n\nMonday 17 August. Check out of the farmhouse by 09:30 and leave the key in the lockbox as instructed. The ferry back from Brodick leaves at 13:10 and reaches Ardrossan at 14:05, so the drive home should finish by 17:00 if the M77 is clear. Hannah swapped her Monday night shift with Ian, so she is off duty and can drive. Be home by 19:00 so the children can go to bed on time, because school starts again on Tuesday 1 September.\n\nPacking and notes. The farmhouse wifi is poor, so download the ferry tickets and the map before leaving home. Bring midge spray, the big torch, a first aid kit with Tom's wrist support, and two spare phone chargers. Waterproofs for everyone. Mark has asked for a family film night on the Thursday before we go, but nobody has agreed to it yet. Cash for the bakery and the honesty box at the farm gate: about 30 pounds in coins and small notes.\n\nEmergency plan: if the car breaks down on the M77, call the breakdown cover number from the glove box, not the one on the website. If the weather closes in on Saturday, swap the walk for the Brodick castle grounds and the ice cream shop on the front, which is open until 18:00. Whatever happens, nobody goes out on the water in a dinghy, and the children wear life jackets on the rocks.",
+   "date": "2026-08-09"
+  },
+  "m058": {
+   "text": "Christmas plan, written for the family group chat, 14 December 2025\n\nChristmas Eve. We host at Brooklands Road. Carys and her partner come for dinner at 19:00, and the children get to stay up until 21:30 playing board games. Mark sets up the table on the 23rd. Mum is not coming on the 24th because she has her Bolton church choir rehearsal.\n\nChristmas Day. We leave for Bolton at 09:30 in the Skoda, with Mark driving. Lunch is at Mum's house at 13:00: turkey crown, roast potatoes, Mum's red cabbage and my pigs in blankets. Mum has asked everyone to bring one board game instead of a present, which the children have accepted. Presents are opened after the King's Christmas message, which we will watch at 15:00 on Mum's old television.\n\nCallum. He will ring from Perth on Christmas morning at 08:00 our time, which is 16:00 for him, so please keep the phone charged and set to loud. The video call will last about twenty minutes. Callum has asked that nobody mention his new job until the spring.\n\nBoxing Day. Nothing planned. Mark wants a lie-in, and I am on nights on the 27th, 28th and 29th, so I will sleep in the afternoon and be up in time for the evening meal at 18:00 on Sunday 28th. Mark will make chilli.\n\nFood shopping. Order from the supermarket for delivery on Monday 22 December, in the slot between 07:00 and 08:00. Use the list in the shared note. Mark will do the drinks. I will do the stuffing and the pigs in blankets.\n\nMoney. We agreed a limit of 60 pounds per child and 40 pounds for each adult. Tom has asked for a headphone set; Ellie wants the microscope from the catalogue she showed us. Everything is to be wrapped by 23 December, because the wrapping paper runs out at Mum's house and the shop on Chorlton Road is closed on Christmas Day.\n\nWho drives home: Mark, because I will be asleep on the 26th.",
+   "date": "2025-12-14"
+  },
+  "m059": {
+   "text": "Subject: Autumn rota and staffing changes for Larkfield Ward 6\n\nHi all,\n\nPlease read this carefully before you swap any shifts, because the autumn rota goes live on Monday 3 August and I cannot re-do it twice.\n\nStaffing. From 1 September we lose one band 5 nurse to the Ashgrove site for six months, so the night establishment drops from five registered nurses to four on Sunday, Monday and Wednesday. Tuesday, Thursday and Friday stay at five. I have asked the bank office for two bank nurses for the three affected nights, but I cannot promise them until I see their availability in writing.\n\nThe west side pilot. The four pilot beds on the west side continue until 30 September as agreed at the June meeting. Hannah is the named nurse for the pilot discharge checklist on nights, so please send her your questions about WardLink directly, not through the group thread.\n\nNights. The Sunday team has a new lead rotation. Ian will lead on the first and third Sunday of each month, and Hannah on the second and fourth. Ian has asked for the first Sunday in September off, and I have agreed on condition that Joe covers the outreach phone that night.\n\nAnnual leave. Requests for the Christmas period must be in by Friday 21 August. I will allocate on a first-come basis within each band, but I will not let any night team fall below three registered nurses over the festive period. Please do not put in for both Christmas Eve and New Year's Eve, as I have had three people do that already.\n\nNew starters. Two healthcare assistants start on Monday 17 August. Sam will show them the blue cupboard and the slide sheets on their first shift, and Gwen will do the medicines round induction on the Wednesday after that.\n\nMandatory training. The manual handling check-offs must be completed by 31 July, and anyone who has not booked yet must do so this week. The medicines safety refresher is on Tuesday 15 September at 14:00 in the seminar room, and it is compulsory for all nurses who give medicines on nights.\n\nRed lanyards. We will issue the red lanyards from the office on Monday 10 August. These are for the medicines round only. I have had reports of people wearing them for the whole shift, which defeats the point.\n\nThe staff room coffee machine will be replaced in the week of 24 August. Until then, the kiosk by the car park is the nearest option.\n\nI know this is a lot. Thank you for the work over a difficult spring, and please come and see me if your roster has a problem before you post in the group.\n\nGwen Okonjo\nWard Manager, Larkfield Ward 6",
+   "date": "2026-07-14"
+  },
+  "m060": {
+   "text": "Night handover notes, Larkfield Ward 6, Sunday 30 August 2026, written for the day team\n\nStaffing overnight: Hannah (in charge), Ian, one healthcare assistant (Joe), and a bank nurse, Freya, for the west pilot beds.\n\nBed 4. Pilot discharge. Discharge letter sent at 22:40 after the afternoon consultant review. Medicines reconciled by the pharmacist before the consultant review, as usual. Family collecting at 10:30. Transport booked with Greenway Cabs for 11:15 if the family cancels. Please check the WardLink timestamp for the discharge letter, because the column is now mandatory.\n\nBed 7. Chest pain assessed at 01:50. ECG repeated at 02:30, no change. The on-call registrar reviewed at 03:00 and ordered a repeat troponin at 06:00. Result to be chased by the day team. Patient comfortable, pain free since 02:10.\n\nBed 9. Sleeping well after the change to the night sedation plan. Do not wake for the 04:00 obs unless the saturations drop below 92. The family asked that the blinds stay closed until 08:00.\n\nBed 12. Two falls risk checks completed. Bed alarm switched on. The sensor mat by the bed was replaced at 23:15 because the old one would not reset. Physiotherapy to review on Monday morning.\n\nBed 15. Discharged overnight to the community team, transport arranged. Check that the bed linen is changed before the next admission, because the bank nurse did not sign for it.\n\nSluice and equipment. The sluice door has been sticking, so use the back door. The ceiling hoist in bay 2 has an error light; it is out of use until the engineer comes on Tuesday. Use the mobile hoist from the store room instead, and two people for any transfer.\n\nDay team, please note: the handover bell was loud at 07:30 again, so please ask estates to look at it. Do not change the handover time without a message from the office.\n\nFinal note: the coffee machine is still broken. The kiosk opens at 19:30.",
+   "date": "2026-08-30"
+  }
+ },
+ "cases": [
+  {
+   "id": "q01",
+   "type": "lexical",
+   "query": "What time does the coach leave for the Llandudno residential?",
+   "evidence": [
+    {
+     "id": "m041",
+     "quote": "the coach leaves from the school car park at 07:40 on Monday 13 October"
+    }
+   ],
+   "also_ok": [],
+   "why": "The permission email gives the coach departure time."
+  },
+  {
+   "id": "q02",
+   "type": "paraphrase",
+   "query": "Where should the child's puffer be kept by day on the school trip?",
+   "evidence": [
+    {
+     "id": "m041",
+     "quote": "Tom uses a blue reliever inhaler for his asthma. It must stay in his coat pocket during the day and never go in the suitcase."
+    }
+   ],
+   "also_ok": [],
+   "why": "The email says the reliever inhaler stays in the coat pocket by day."
+  },
+  {
+   "id": "q03",
+   "type": "lexical",
+   "query": "How many weeks does the pilot that starts on 7 April 2025 run for?",
+   "evidence": [
+    {
+     "id": "m042",
+     "quote": "The pilot starts Monday 7 April 2025 and runs for eight weeks."
+    }
+   ],
+   "also_ok": [],
+   "why": "The March 2025 meeting notes give the pilot length."
+  },
+  {
+   "id": "q04",
+   "type": "paraphrase",
+   "query": "On what date will the ward's senior doctor go through the numbers from the first six-bed trial?",
+   "evidence": [
+    {
+     "id": "m042",
+     "quote": "Dr. Bellamy will review the figures on Friday 6 June."
+    }
+   ],
+   "also_ok": [],
+   "why": "The notes say the consultant reviews the pilot figures on that Friday."
+  },
+  {
+   "id": "q05",
+   "type": "lexical",
+   "query": "What does Ruth take care of at the cottage?",
+   "evidence": [
+    {
+     "id": "m043",
+     "quote": "Ruth is in charge of the cottage keys and the bins."
+    }
+   ],
+   "also_ok": [],
+   "why": "The Lake District plan assigns the keys and bins to Ruth."
+  },
+  {
+   "id": "q06",
+   "type": "paraphrase",
+   "query": "Up to what hour do the overnight employees remain at work during the four-bed trial?",
+   "evidence": [
+    {
+     "id": "m044",
+     "quote": "Night staff will stay until 08:00 on pilot nights only."
+    }
+   ],
+   "also_ok": [],
+   "why": "The June 2026 decisions state the night staff hour on pilot nights."
+  },
+  {
+   "id": "q07",
+   "type": "lexical",
+   "query": "Did I ask Crossley for a rent reduction over the damp?",
+   "evidence": [
+    {
+     "id": "m047",
+     "quote": "Fourth, a rent reduction for the months since October until the room is usable, which I would like to discuss with you."
+    }
+   ],
+   "also_ok": [],
+   "why": "The letter lists the rent reduction as the fourth request."
+  },
+  {
+   "id": "q08",
+   "type": "lexical",
+   "query": "When did the F28 fault come back after the plumber replaced the pressure relief valve?",
+   "evidence": [
+    {
+     "id": "m048",
+     "quote": "The fault came back on 14 January after two days of cold weather."
+    }
+   ],
+   "also_ok": [],
+   "why": "The boiler write-up dates the return of the fault."
+  },
+  {
+   "id": "q09",
+   "type": "lexical",
+   "query": "What did Dr. Reyes say about potassium concentrate?",
+   "evidence": [
+    {
+     "id": "m051",
+     "quote": "For potassium chloride concentrate, the rule is that it must never be given undiluted"
+    }
+   ],
+   "also_ok": [],
+   "why": "The lecture notes record her rule for potassium concentrate."
+  },
+  {
+   "id": "q10",
+   "type": "paraphrase",
+   "query": "How many of the audited prescription records held a mistake that got through to a person in care?",
+   "evidence": [
+    {
+     "id": "m051",
+     "quote": "out of 400 drug charts reviewed over one winter, 14 contained an error that reached the patient, and in 3 of those the patient was harmed."
+    }
+   ],
+   "also_ok": [],
+   "why": "The lecture opens with the chart audit figures."
+  },
+  {
+   "id": "q11",
+   "type": "paraphrase",
+   "query": "At what heaviness do the hospital's regulations require hoists or a pair of colleagues?",
+   "evidence": [
+    {
+     "id": "m053",
+     "quote": "The Trust policy says any manual lift over 25 kg must use equipment or two trained people."
+    }
+   ],
+   "also_ok": [],
+   "why": "The training notes give the weight threshold for equipment or two people."
+  },
+  {
+   "id": "q12",
+   "type": "lexical",
+   "query": "What time does the Brodick ferry leave on Friday?",
+   "evidence": [
+    {
+     "id": "m057",
+     "quote": "The ferry for Brodick leaves at 08:50 and car check-in closes at 08:20"
+    }
+   ],
+   "also_ok": [],
+   "why": "The Arran plan gives the Friday sailing time."
+  },
+  {
+   "id": "q13",
+   "type": "paraphrase",
+   "query": "Starting early autumn, how many fewer people will be on the overnight roster for half a year?",
+   "evidence": [
+    {
+     "id": "m059",
+     "quote": "From 1 September we lose one band 5 nurse to the Ashgrove site for six months, so the night establishment drops from five registered nurses to four on Sunday, Monday and Wednesday."
+    }
+   ],
+   "also_ok": [],
+   "why": "The rota email gives the temporary drop from five to four."
+  },
+  {
+   "id": "q14",
+   "type": "lexical",
+   "query": "When is Callum's wedding?",
+   "evidence": [
+    {
+     "id": "m021",
+     "quote": "Callum's wedding in Perth is on 14 February 2026"
+    }
+   ],
+   "also_ok": [],
+   "why": "A short note gives the wedding date."
+  },
+  {
+   "id": "q15",
+   "type": "lexical",
+   "query": "What do I save forty pounds a month for?",
+   "evidence": [
+    {
+     "id": "m035",
+     "quote": "I put forty pounds a month into a jam jar for Ellie's school trip to the science museum in the city centre."
+    }
+   ],
+   "also_ok": [
+    "m056"
+   ],
+   "why": "The savings note says the jar is for Ellie's school trip."
+  },
+  {
+   "id": "q16",
+   "type": "lexical",
+   "query": "What is my personal best for the 10K?",
+   "evidence": [
+    {
+     "id": "m027",
+     "quote": "My personal best for the 10K is 52 minutes"
+    }
+   ],
+   "also_ok": [
+    "m054"
+   ],
+   "why": "A January 2026 note records the personal best time."
+  },
+  {
+   "id": "q17",
+   "type": "paraphrase",
+   "query": "How regularly do I speak face to face on a screen with my brother who lives overseas?",
+   "evidence": [
+    {
+     "id": "m001",
+     "quote": "we talk on a video call every second Thursday evening"
+    }
+   ],
+   "also_ok": [],
+   "why": "The brother note says the video calls happen every second Thursday."
+  },
+  {
+   "id": "q18",
+   "type": "paraphrase",
+   "query": "How often do I see my mother?",
+   "evidence": [
+    {
+     "id": "m010",
+     "quote": "My mum Eileen lives alone in Bolton, and I visit her every second Sunday afternoon for lunch."
+    }
+   ],
+   "also_ok": [],
+   "why": "The note says the visits to Mum happen every second Sunday afternoon."
+  },
+  {
+   "id": "q19",
+   "type": "paraphrase",
+   "query": "What drug should doctors steer clear of when they treat me?",
+   "evidence": [
+    {
+     "id": "m017",
+     "quote": "I am allergic to penicillin."
+    }
+   ],
+   "also_ok": [],
+   "why": "The note records the drug allergy."
+  },
+  {
+   "id": "q20",
+   "type": "paraphrase",
+   "query": "Who do I see about my teeth?",
+   "evidence": [
+    {
+     "id": "m020",
+     "quote": "My dentist is Mr. Lowry at Chorlton Dental"
+    }
+   ],
+   "also_ok": [],
+   "why": "The note names the dentist."
+  },
+  {
+   "id": "q21",
+   "type": "paraphrase",
+   "query": "When does the heating system get its annual check?",
+   "evidence": [
+    {
+     "id": "m013",
+     "quote": "it needs its yearly service in October"
+    }
+   ],
+   "also_ok": [],
+   "why": "The boiler note gives the yearly service month."
+  },
+  {
+   "id": "q22",
+   "type": "paraphrase",
+   "query": "How do I like my cup of tea made?",
+   "evidence": [
+    {
+     "id": "m024",
+     "quote": "I drink my tea with oat milk and no sugar"
+    }
+   ],
+   "also_ok": [],
+   "why": "The note describes how the owner takes tea."
+  },
+  {
+   "id": "q23",
+   "type": "paraphrase",
+   "query": "Which day of the week do I go to my management study?",
+   "evidence": [
+    {
+     "id": "m029",
+     "quote": "I started a part-time leadership course on Tuesdays at Manchester college"
+    }
+   ],
+   "also_ok": [],
+   "why": "The note gives the weekday of the leadership course."
+  },
+  {
+   "id": "q24",
+   "type": "paraphrase",
+   "query": "Which herb do I pull out of meals I eat?",
+   "evidence": [
+    {
+     "id": "m038",
+     "quote": "I dislike coriander so much that I pick every leaf out of a curry before I eat it."
+    }
+   ],
+   "also_ok": [],
+   "why": "The note says coriander is removed from every curry."
+  },
+  {
+   "id": "q25",
+   "type": "quiet",
+   "query": "What is my shoe size?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory says anything about this, so the search should find nothing."
+  },
+  {
+   "id": "q26",
+   "type": "quiet",
+   "query": "What is my annual salary?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory says anything about this, so the search should find nothing."
+  },
+  {
+   "id": "q27",
+   "type": "quiet",
+   "query": "Which football team does Mark support?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory says anything about this, so the search should find nothing."
+  },
+  {
+   "id": "q28",
+   "type": "quiet",
+   "query": "What is my favourite flower?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory says anything about this, so the search should find nothing."
+  },
+  {
+   "id": "q29",
+   "type": "quiet",
+   "query": "Which radio station do I listen to on the drive home?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory says anything about this, so the search should find nothing."
+  },
+  {
+   "id": "q30",
+   "type": "quiet",
+   "query": "How many languages can I speak besides English?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory says anything about this, so the search should find nothing."
+  }
+ ]
+}

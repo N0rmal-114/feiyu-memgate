@@ -1,0 +1,613 @@
+{
+ "world": "dev-en-02",
+ "language": "en",
+ "persona": "A freelance web developer in Toronto who works for small local businesses and looks after an elderly father.",
+ "memories": {
+  "m001": {
+   "text": "My father Stefan turned 79 last week, and he still insists on walking to the corner store for his newspaper.",
+   "date": "2025-01-08"
+  },
+  "m002": {
+   "text": "My brother Tomasz works as a surveyor in Calgary, and we talk on the phone on Sunday evenings.",
+   "date": "2025-01-15"
+  },
+  "m003": {
+   "text": "I charge my web clients a flat monthly retainer for hosting and small edits, not by the hour.",
+   "date": "2025-01-29"
+  },
+  "m004": {
+   "text": "Our family cat Pickles is fourteen years old and hates the car, so we never take her anywhere.",
+   "date": "2025-02-03"
+  },
+  "m005": {
+   "text": "Stefan used to be a machinist at a tool factory in Etobicoke for thirty-one years before he retired.",
+   "date": "2025-02-10"
+  },
+  "m006": {
+   "text": "I switched my main code editor to Zed in February, and I like its speed more than I expected.",
+   "date": "2025-02-22"
+  },
+  "m007": {
+   "text": "Stefan's prescriptions are delivered by the pharmacy on the ground floor of his building, on Tuesdays.",
+   "date": "2025-03-17"
+  },
+  "m008": {
+   "text": "I run a small Thursday evening group for freelancers in the back room of the Dundas library branch.",
+   "date": "2025-04-10"
+  },
+  "m009": {
+   "text": "Harbour Dental's office manager is Griff Sandoval, and he prefers email over phone calls.",
+   "date": "2025-05-06"
+  },
+  "m010": {
+   "text": "My mother Halina died in March 2022, and her birthday is the eleventh of October.",
+   "date": "2025-06-09"
+  },
+  "m011": {
+   "text": "I am allergic to shellfish, which matters when clients take me out for their celebration dinners.",
+   "date": "2025-07-21"
+  },
+  "m012": {
+   "text": "My favourite running route follows the Humber trail from the bridge up to the old mill and back.",
+   "date": "2025-08-14"
+  },
+  "m013": {
+   "text": "Reyes Plumbing wants a site where customers book emergency calls, and Eduardo insists it must work well on a phone.",
+   "date": "2025-09-03"
+  },
+  "m014": {
+   "text": "I keep my invoices in a spreadsheet called ledger-2025 and export it to PDF at the end of each quarter.",
+   "date": "2025-09-28"
+  },
+  "m015": {
+   "text": "Jules Marchetti is my oldest friend. She is a nurse at a hospital downtown, and we swim on Saturdays.",
+   "date": "2025-10-19"
+  },
+  "m016": {
+   "text": "The yoga studio Still Point is run by Marisol Yeo, who pays on the first business day of each month.",
+   "date": "2025-11-02"
+  },
+  "m017": {
+   "text": "Stefan's hearing aid batteries are size 312, and he buys them in packs of sixty because he forgets.",
+   "date": "2025-11-23"
+  },
+  "m018": {
+   "text": "Every year in late January I attend the Toronto Web Meetup, which is the one conference I never skip.",
+   "date": "2025-12-10"
+  },
+  "m019": {
+   "text": "Stefan calls me every Wednesday morning at ten, and I never miss that call if I can help it.",
+   "date": "2025-12-28"
+  },
+  "m020": {
+   "text": "I bought a standing desk from a company in Hamilton in January, and it is the best thing I bought this year.",
+   "date": "2026-01-06"
+  },
+  "m021": {
+   "text": "Tomasz is coming to Toronto for Easter in 2026 and wants to take Stefan to the Ontario Science Centre.",
+   "date": "2026-01-27"
+  },
+  "m022": {
+   "text": "Stefan's neighbour, Mrs. Abernethy, looks in on him every morning while I am working.",
+   "date": "2026-02-14"
+  },
+  "m023": {
+   "text": "I try to finish all client deliverables by Friday noon so that my weekends stay free for my father.",
+   "date": "2026-02-26"
+  },
+  "m024": {
+   "text": "My car is a grey Honda Fit that is nine years old, and it needs new brakes soon.",
+   "date": "2026-03-05"
+  },
+  "m025": {
+   "text": "Lorraine Pike at Crumb & Co. wants the bakery's online ordering page live before the summer market.",
+   "date": "2026-03-30"
+  },
+  "m026": {
+   "text": "Stefan's favourite soup is his mother's barley soup, which I have still not managed to make right.",
+   "date": "2026-04-18"
+  },
+  "m027": {
+   "text": "The bakery's delivery van is a white Ford Transit, and Lorraine's son drives it on weekdays.",
+   "date": "2026-04-29"
+  },
+  "m028": {
+   "text": "I am learning the ukulele, badly, from a free set of videos I watch during my lunch break.",
+   "date": "2026-05-02"
+  },
+  "m029": {
+   "text": "My accountant is Ruth Oyelaran, and she files my HST returns every March and September.",
+   "date": "2026-05-14"
+  },
+  "m030": {
+   "text": "Still Point changed its schedule in June, and Marisol moved the Sunday class to 9 a.m.",
+   "date": "2026-06-03"
+  },
+  "m031": {
+   "text": "My hiking boots are Salomon, and I bought them for the Bruce Trail weekend last October.",
+   "date": "2026-06-21"
+  },
+  "m032": {
+   "text": "Griff at Harbour Dental keeps a whiteboard of every booking change in the office, and he photographs it every Friday.",
+   "date": "2026-07-07"
+  },
+  "m033": {
+   "text": "I drink tea with honey in the afternoon and coffee only before noon, which my dentist disapproves of.",
+   "date": "2026-07-25"
+  },
+  "m034": {
+   "text": "Dr. Adeyemi is Stefan's family doctor at the Lakeshore clinic, and she reviews his blood pressure log.",
+   "date": "2026-08-04"
+  },
+  "m035": {
+   "text": "My client list is kept on a small Notion board, and I review it on the second Monday of every month.",
+   "date": "2026-08-18"
+  },
+  "m036": {
+   "text": "I sometimes edit video in a studio space above a print shop on Queen Street, which I rent by the day.",
+   "date": "2026-08-29"
+  },
+  "m037": {
+   "text": "I have a sourdough starter I named Gerald, and I feed him every morning before my first coffee.",
+   "date": "2026-09-01"
+  },
+  "m038": {
+   "text": "I plan to stop taking weekend client calls after the end of this year so I can spend more time with Stefan.",
+   "date": "2026-09-20"
+  },
+  "m039": {
+   "text": "I use the Hugo static site generator for my own portfolio, but I build client sites in WordPress.",
+   "date": "2025-03-28"
+  },
+  "m040": {
+   "text": "Stefan's birthday cake is always a honey cake from the bakery on Roncesvalles, which he orders himself.",
+   "date": "2025-01-30"
+  },
+  "m041": {
+   "text": "Hi Lorraine,\n\nThanks for the call on Tuesday. As promised, here is my written quote for the Crumb & Co. website rebuild.\n\nScope: a five-page site (home, menu, catering, about, contact), an online ordering page that connects to your current point-of-sale system, and a seasonal banner you can edit yourself. The total is 4,200 CAD before tax, paid in two parts: 2,100 on signing and 2,100 on launch.\n\nTimeline: I need the menu PDF and the new logo files by March 3. Design mockups will reach you on March 14. Three rounds of revisions are included; any extra round is billed at 95 CAD an hour.\n\nHosting and the domain renewal are 38 CAD a month, starting after launch. I will not touch the ordering integration until your payment processor account is approved, which usually takes about ten business days.\n\nPlease reply by February 28 if you want to hold the March slot. Otherwise I can start in May.\n\nNadia",
+   "date": "2025-02-14"
+  },
+  "m042": {
+   "text": "Kickoff meeting, Harbour Dental online booking\nAttendees: Dr. Yuki Haddad (owner dentist), Griff Sandoval (office manager), Nadia (developer)\n\n1. Goal: patients book cleanings and check-ups without calling the front desk. Griff estimates 60 percent of calls are for booking or rescheduling.\n2. Booking system: Dr. Haddad wants the existing practice software kept as the source of truth. We will sync appointments through its API nightly, not in real time, because the vendor limits calls to 500 a day.\n3. Forms: new patient intake forms must be filled out before the first visit. Griff will supply the current PDF, and we convert it to web forms by May 9.\n4. Privacy: no health information appears in confirmation emails. Confirmations only show the clinic name and the time.\n5. Reminders: text reminders go out 48 hours before. Opt-out wording to be approved by Griff.\n6. Budget: fixed fee of 6,800 CAD. The first milestone, the booking page on staging, is due June 20.\n\nOpen question: whether children may book without a parent present. Dr. Haddad will decide next week.\nNext meeting: May 15, 10 a.m., at the clinic.",
+   "date": "2025-04-03"
+  },
+  "m043": {
+   "text": "Harbour Dental progress meeting, June 18\nPresent: Griff Sandoval, Dr. Yuki Haddad, Nadia Kowalczyk\n\nWhat happened since the April kickoff:\n- The staging booking page went live on June 12 for internal testing only. Griff's team booked eleven test appointments and found two bugs: the Saturday slots showed the wrong closing time, and the cancel button did nothing on iPads.\n- The nightly sync with the practice software is working, but it failed twice in the last week because the vendor changed the date format. I fixed the parser on June 16.\n- Dr. Haddad has now decided that children under 14 can book only if a parent confirms the booking through the link in their email. This adds one step to the flow and about four days of work.\n\nDecisions made today:\n1. The go-live date moves from July 7 to August 4. The change is because of the vendor's sync testing window, not our code.\n2. Text reminders will be sent by the practice software, not by our site. That removes the opt-out wording from our scope, so the fixed fee drops by 400 CAD.\n3. Griff will write the new patient FAQ himself and send it by July 1.\n4. We will not add online payments in this phase. Griff asked, and Dr. Haddad said no, because the billing team wants to keep deposits manual.\n\nAction items:\n- Nadia: fix the cancel button on iPad and the Saturday hours by June 27.\n- Nadia: write the parent-confirmation flow and send a demo link by July 10.\n- Griff: send the list of dentists and their booking lengths. Cleanings are 45 minutes, check-ups 30, and emergency visits are always held at 8 a.m. on weekdays.\n- Dr. Haddad: approve the final consent text before go-live.\n\nNext review: July 22, same room. Bring the sync log so we can check the failures from last week.",
+   "date": "2025-06-18"
+  },
+  "m044": {
+   "text": "Quebec City long weekend plan, August 15 to 17\n\nFriday 15: Leave Toronto at 6:30 a.m. by train from Union to Montreal, then the connection to Quebec City at 1:10 p.m. Arrive 4:20 p.m. Check in at the hotel on rue Saint-Paul before 5. The hotel is booked under Kowalczyk for two nights, breakfast included.\nEvening: walk the Petit-Champlain shops and eat at the small bistro near the funicular. The reservation is for 7:30 p.m. for two.\n\nSaturday 16: Breakfast at 8. Citadel guard tour at 9:45 (book the English tour, the French one starts at 10:15). Lunch at the market hall. Afternoon: the Musee de la civilisation, which closes at 5 on Saturdays. Dinner not fixed.\n\nSunday 17: Walk the Plains of Abraham trail, about 6 km, leaving the hotel at 8. Bus back to the station at 2 p.m. Train to Montreal at 2:40. Arrive in Toronto around 9 p.m.\n\nThings to pack: rain jacket, the good walking shoes, and the printed ticket confirmation for the citadel, because the app keeps logging me out. Stefan asked for a postcard from the citadel, so buy one there.\n\nBudget: about 1,150 CAD for everything except the train, which was 210 return.",
+   "date": "2025-08-07"
+  },
+  "m045": {
+   "text": "Vancouver work trip, October 2 to 6\n\nThursday October 2: Flight WS 1421 leaves Toronto at 7:05 a.m. and lands in Vancouver at 9:50 a.m. local time. The hotel check-in is at 3 p.m., so I will leave my bags at the front desk. Lunch at the Granville Island market.\nAt 6:30 p.m. I speak at the Vancouver Web Meetup at the community centre on Burrard Street. My talk is called Forms Without Tears, 20 minutes long, and the slides are in the shared folder.\n\nFriday October 3: Conference day one. Keynote at 9 a.m. My session on accessibility testing runs from 1:15 to 2 p.m. in Room B. Bring the printed checklist, twenty copies. Dinner with the organiser, Ines Park, at 7 p.m. at the Japanese place in Gastown.\n\nSaturday October 4: Free morning. Stanley Park loop on a rented bike, leaving by 9 a.m. and returning the bike by 12:30. The afternoon is for rest; I will not book anything.\n\nSunday October 5: Sleep in. Coffee with Ines at 11 a.m. to talk about the spring conference proposal.\n\nMonday October 6: Check out by 10 a.m. Airport shuttle at 11:15. Flight home leaves at 2:40 p.m. Expense receipts go to the ledger folder by October 10.\n\nNotes: the hotel charges 18 dollars a day for parking, so I will take the SkyTrain from the airport. My phone plan roams in Canada without extra fees, so no local SIM is needed. Jules is covering Stefan's weekend care on October 4; confirm with her on September 30.",
+   "date": "2025-09-21"
+  },
+  "m046": {
+   "text": "Mom's pierogi dough, the version I finally got right\n\nYou need 450 grams all-purpose flour, one teaspoon of salt, one large egg, 180 ml sour cream, and 120 ml warm water. Add one tablespoon of melted butter at the end.\n\nMix the flour and salt first. Make a well, add the egg and sour cream, and work them in with a fork. Add the water a little at a time until the dough is soft but not sticky. Knead for eight minutes. Wrap it in cling film and rest it for at least forty minutes; an hour is better.\n\nFilling for about 30 pierogi: 500 grams potatoes, two medium onions, 150 grams aged farmer's cheese, 60 grams butter, black pepper. Boil the potatoes until they break apart easily, mash them with the butter, fry the onions until dark gold and fold them in, then add the cheese.\n\nRoll the dough to 3 mm, cut 9 cm rounds, put a teaspoon of filling in each, fold and crimp the edges firmly. Boil in salted water for three minutes after they float, then fry in butter with onions until golden. Mom always served them with sour cream and chives.\n\nStefan says the dough should be thinner than I make it. Freeze extra on a tray before bagging. They keep for three months.",
+   "date": "2025-10-30"
+  },
+  "m047": {
+   "text": "Borscht for Dad, the Sunday version\n\nServes six. Ingredients: 3 medium beets, 2 carrots, 1 parsnip, 1 small onion, 300 grams cabbage, 2 potatoes, 1 litre beef stock, 2 tablespoons tomato paste, 1 tablespoon cider vinegar, 1 bay leaf, 3 garlic cloves.\n\nPeel and grate the beets, then fry them in a little oil with the vinegar for four minutes so they keep their colour. Set aside. Cook the onion, carrot and parsnip for seven minutes, add the tomato paste and fry for one more minute.\n\nBring the stock to a boil, add the potatoes and cabbage, and simmer twelve minutes. Add the beets, the bay leaf and the vegetables from the pan. Simmer 20 minutes more.\n\nStir in the crushed garlic at the very end, off the heat, with a pinch of salt and a tablespoon of dill. Serve with sour cream and dark rye.\n\nStefan eats only half a bowl now because of his blood pressure, so cook it with less salt than the recipe says and add the dill to his bowl separately. Leftovers keep three days in the fridge and freeze fine without the cabbage.",
+   "date": "2025-11-12"
+  },
+  "m048": {
+   "text": "Instructions from Dr. Funmi Adeyemi, after the fall on January 17\n\nStefan has no fracture, but he has bruised ribs and a small cut on the left elbow. Please follow these steps:\n\n1. Ibuprofen is not to be used for the next ten days because of his kidney results from December. Use acetaminophen only, 500 mg, no more than four doses in 24 hours.\n2. Stefan should not be left alone overnight for the next two weeks. If you cannot stay, arrange someone to sleep over or call the night nurse line.\n3. Get up slowly. Sit on the edge of the bed for one minute before standing, and keep a night light on in the hallway.\n4. The physiotherapy referral has been sent to the Lakeshore clinic. The first appointment is February 4 at 11 a.m. Bring the walking frame.\n5. Call the clinic immediately if he has confusion, vomiting, or new headaches. Do not wait for the next routine visit.\n6. Recheck blood pressure at home each morning and write the numbers down. Bring the log to the February 4 appointment.\n\nStefan's blood thinner, warfarin, is unchanged. Do not add any new supplement without asking me first.",
+   "date": "2025-01-20"
+  },
+  "m049": {
+   "text": "Notice from the building office, March 9\n\nDear residents,\n\nThe laundry room on level B is open from 7 a.m. to 10 p.m. Please do not leave machines running overnight. Dryers must be cleaned after each use; the lint trays were blocked twice in February, which is a fire risk.\n\nRecycling pickup is every Tuesday. Flatten all boxes. Glass goes in the blue bin only, and no pizza boxes, even clean ones, go in the paper bin.\n\nGuest parking: visitors may park in spaces 14 to 17 for up to 4 hours. Longer stays need a permit from the building office, which costs 12 dollars a week. Permits are requested by email to the office only.\n\nNoise: quiet hours begin at 11 p.m. on weeknights and midnight on weekends. Renovation work is only allowed Monday to Saturday, 9 a.m. to 5 p.m.\n\nThe rooftop garden opens on April 1. Bring your own watering cans.\n\nThank you,\nHarjit Bhatt, Building Manager",
+   "date": "2025-03-09"
+  },
+  "m050": {
+   "text": "July 2. Diary.\n\nA rough week. Lorraine called on Monday to say the banner looked too dark on her old tablet, and that she wanted the logo bigger. I did both by Tuesday evening. On Wednesday she wanted the whole homepage in a pale green instead of cream, and she sent the request at 11:40 p.m. with three exclamation marks. I replied in the morning, politely, that the green would need a new contrast check and would cost a revision round. She wrote back that I was being difficult.\n\nWhat I did: I sent her a one-page summary of the revision count so far, five rounds used against three included, plus the hours billed. I did not argue about the colour. I put the green on a separate test page so she could see it herself.\n\nWhat I felt: tired, and annoyed at myself for answering the midnight email. My father asked on the phone why I sounded like I was going to cry. I said it was the heat.\n\nTo do: keep Crumb & Co. emails to office hours only. Ask Jules whether she still has the blue planner she offered me. Book a dentist appointment for my own teeth, which I keep forgetting.",
+   "date": "2025-07-02"
+  },
+  "m051": {
+   "text": "Subject: Checkout page loads blank after updating the ordering plugin, what I tried\n\nHi everyone, I am a freelance developer and I have a problem I have not been able to solve in three days. Please read the whole thing, because I think the answer is in the middle somewhere, and I am posting in case someone has seen this before.\n\nThe setup: a WordPress 6.4 site for a bakery, running on a shared host in Toronto. The ordering page uses the plugin OrderFlow Lite, version 2.8.1, plus a second plugin, CartSync, which my client uses for loyalty points. The theme is a child theme I built on top of a parent theme called Fieldstone.\n\nWhat happens: on the first of December, the client's ordering page started loading a blank white screen for about one visitor in five. Logged-in administrators see the page fine. Clearing the cache did nothing. The browser console shows an error, Uncaught TypeError: Cannot read properties of undefined (reading 'items'), coming from a file called orderflow-cart.js, line 412.\n\nTimeline, so you can see the order of events:\nNovember 28: I added a filter to the child theme's functions.php to change the currency symbol. Nothing broke that day, as far as I could tell.\nDecember 1: the client updated CartSync from 3.0.9 to 3.1.0 at 8 a.m. without telling me. The first blank page was reported by a customer at 10:15 a.m.\nDecember 2: I saw the blank page myself on my phone, but only in a private window. My normal browser always worked. This made me think it was a cookie problem.\nDecember 3: I disabled CartSync for a day and the blank page stopped. I re-enabled it on the morning of December 4 and the problem came back within two hours.\n\nWhat I tried, in order:\n1. Disabled CartSync. The blank page stopped for an hour and then came back. I thought I had fixed it, but that was a quiet hour on a Sunday, so I had no real evidence.\n2. Rolled back OrderFlow to 2.7.9. That did not help, and it made the admin dashboard show a database warning about a missing column called cart_meta.\n3. Turned off the object cache plugin the host provides. No change.\n4. Checked the PHP error logs. They were clean for the checkout route but full of notices from the loyalty plugin about session_start being called after headers were sent.\n5. Compared the child theme's functions.php with the version from my November backup. The only change was the new filter I added on November 28. I removed it. The blank screen still happened, so the filter was not the cause.\n6. Asked the host to check for a second copy of the site on the old server. They found one, cached and stale, which was serving the blank page to the subdomain www2. I had not known it existed.\n\nWhat I think is happening: CartSync stores loyalty points in the same session key that OrderFlow reads. When the session cookie is stale, OrderFlow gets an undefined cart object. I have not proven this. The one-in-five pattern fits with the cookie being set on two different subdomains, but I have not confirmed it with the host, and the host's support queue is slow in December.\n\nWhat I need: has anyone seen the session_start warning with CartSync 3.1? Did a fix come in 3.1.2? I could not find a changelog entry for either.\n\nWhat I will do this weekend if no one answers: set the session cookie domain explicitly in wp-config, test it on a staging copy with two browsers, and move the loyalty code out of the checkout page entirely. The client wants the ordering page stable before the holiday rush on December 20, so the deadline is firm. If I cannot make it stable by then, I will switch the loyalty points to the paper stamp card for the holidays and tell the client that plainly.\n\nThanks in advance, and sorry for the length.\n\nNadia",
+   "date": "2025-12-05"
+  },
+  "m052": {
+   "text": "Notes from the online course Accessibility for Forms, lecture 4\nInstructor: Dr. Caroline Mbeki, online extension course\n\nKey points:\n- Every input needs a visible label that stays on screen when the user types. Placeholder text is not a label; it disappears and usually fails contrast tests.\n- The minimum contrast ratio for normal body text is 4.5 to 1. For large text, meaning 18 point or 14 point bold, it is 3 to 1. Check with the browser inspector, not by eye.\n- Error messages must name the field and say how to fix the problem. 'Invalid input' is not acceptable. Her example: 'Enter a postal code like M5V 3L9'.\n- Group related radio buttons inside a fieldset with a legend. Screen readers announce the legend first.\n- Do not rely on colour alone to show a required field. Use an asterisk and the word required in the label.\n- Time limits: if a form times out, the user must get a warning at least 2 minutes before, with a way to extend it.\n\nLab exercise: take the Crumb & Co. catering form and list every failure. I found eleven. The worst were the date picker, which accepts only mouse input, and the file upload, which shows its error message below the fold where nobody sees it.\n\nReading for next week: chapter 6 of the course PDF, pages 88 to 101. Assignment due February 2: rewrite one client form, with a before and after screenshot and a short note on each change.\n\nQuestion for Dr. Mbeki: do the same rules apply to forms inside a WordPress plugin? She said to email her directly, and to attach the screenshots.",
+   "date": "2026-01-16"
+  },
+  "m053": {
+   "text": "Letter to the City of Toronto, 311 Customer Service, February 8\n\nTo whom it may concern,\n\nI am writing about the sidewalk on the north side of my father's building. The concrete slab nearest the bus stop has lifted about four centimetres, and on January 17 my father, who is 79, caught his foot on it and fell. He is fine now, but the slab is still there.\n\nI reported this by phone on January 20 and received reference number 4471-22, which I have written down here. I have not received a visit or any update since then.\n\nI am asking for three things: an inspection of the slab by February 28, a temporary ramp or fill at the edge until repairs are done, and written confirmation of the repair date. Please send replies to my email, which is on file with the 311 office.\n\nThe building manager has also asked the city to look at the same spot, so the two requests may be linked.\n\nThank you,\nNadia Kowalczyk",
+   "date": "2026-02-08"
+  },
+  "m054": {
+   "text": "Hi Nadia,\n\nThanks for sending the March invoice. Before we pay it, I need to raise a question about two lines.\n\nLine 3 shows 14 hours for the sync repair in February. Our records show the parser fix was logged on February 16 and took about three hours, and I could not find the other eleven in the shared timesheet. Could you send the detail?\n\nLine 5 is the consent text update. We agreed last summer that Dr. Haddad would approve the text, and she did so by email on July 2 of last year, but the invoice bills it as new work. I think it should be covered by the fixed fee.\n\nWe can pay the rest this week: the monthly hosting fee and the new patient FAQ page. Please hold the two lines until we have talked.\n\nI am also asking whether the booking page can show the clinic's Saturday hours in a bigger font. Two patients on Saturday said they could not read them on their phones.\n\nRegards,\nGriff Sandoval\nOffice Manager, Harbour Dental",
+   "date": "2026-03-22"
+  },
+  "m055": {
+   "text": "Project brief: Reyes Plumbing emergency booking site\nPrepared April 11 by Nadia Kowalczyk for Eduardo Reyes\n\nBackground: Reyes Plumbing takes about 40 emergency calls a month. Eduardo wants customers to book a callout online at any hour, see an estimated arrival window, and pay the call-out fee by card. The current site is a three-page brochure from 2019.\n\nMust-haves: a mobile-first booking form with five fields (name, area, problem type, preferred time, phone); an arrival window shown on the confirmation screen; a text message to the technician's phone when a job comes in; a page for the three service areas: Scarborough, North York and Etobicoke.\n\nNice-to-haves: reviews from past customers, a photo gallery of completed jobs, and an online quote for water heater replacement.\n\nOut of scope for this phase: scheduling software integration. Eduardo's dispatch tool is a spreadsheet and he will keep it for now.\n\nTimeline: content and photos from Eduardo by May 2. Design review on May 16. Launch target June 9, before the summer peak.\n\nBudget: 5,400 CAD fixed, with 1,000 CAD held back until the technician text alerts have run successfully for two weeks.\n\nOpen questions: whether to show prices publicly, and which phone number the text alerts should come from. Eduardo will decide on both by April 30.",
+   "date": "2026-04-11"
+  },
+  "m056": {
+   "text": "Crumb & Co. review meeting, May 19\nPresent: Lorraine Pike, Marcus Pike (her son, handles deliveries), Nadia Kowalczyk\n\nStatus: the ordering page has been on staging since April 22. Lorraine has placed eight test orders, and one of them failed at the payment step because the card reader's token had expired.\n\nDecisions:\n1. The summer market starts June 14, and the ordering page goes live June 1. We will not move that date.\n2. Orders close at 6 p.m. the day before pickup. Lorraine wants Saturday orders to close on Friday at noon, so Marcus can plan the van route. Agreed.\n3. Marcus will give us the delivery zones by May 28. The current zones are based on a postal code list from 2023, which Marcus says is out of date.\n4. The loyalty stamp card stays on paper. Lorraine does not want an app for it.\n5. Pickup reminders go out by text only, and only to customers who opted in at the counter.\n\nWhat went wrong: the ordering page showed the Saturday cutoff in the wrong time zone for two weeks in April. I found it on May 6 and fixed it the same day, but three customers had already missed their order windows. Lorraine asked us to refund the delivery fee on those three orders. I agreed; it was 9 CAD each.\n\nNext steps: Nadia adds the Friday noon cutoff by May 26. Marcus sends the zones. Lorraine drafts the market-day banner text. We review again on June 3, after the soft launch.",
+   "date": "2026-05-19"
+  },
+  "m057": {
+   "text": "Problem write-up for my notes: the Reyes Plumbing staging deploy that kept failing\n\nSummary: over three evenings in late June, the staging server for the Reyes Plumbing booking site refused to renew its certificate and then served an old build of the site. I lost most of two evenings and the first half of a third. This is the record of what happened, so I can avoid repeating it.\n\nThe setup: a small virtual server with 2 GB of memory, running Ubuntu 24.04, behind Nginx. The site is built with Hugo and uploaded by a shell script called deploy.sh, which runs from my laptop. The certificate comes from Let's Encrypt through certbot, installed with the snap package. The domain has an A record pointing at the server and an AAAA record that I had forgotten about, pointing at an old IPv6 address from a previous host.\n\nTimeline:\n\nJune 27, evening. I ran deploy.sh and it finished without errors. The site looked fine on my laptop, but my phone showed the old homepage, with the opening hours from March. I thought it was a browser cache issue. I cleared the cache on my phone and it still showed the old page.\n\nJune 27, later. I checked the directory on the server. The files had new timestamps, so the upload was working. Nginx was still serving from /var/www/reyes-old, which I had renamed in May but never updated in the server block. I changed the root path and reloaded Nginx. That fixed the homepage, but the contact page returned a 404.\n\nJune 28, morning. The contact page 404 was caused by Hugo's default permalink setting, which I had changed to include a trailing slash. The server did not redirect the old path. I added a rewrite rule, and that worked.\n\nJune 28, evening. The certificate renewal failed with the error that the challenge could not be validated. certbot said it could reach the domain over HTTP, so the problem was not the port. I then found the AAAA record. Let's Encrypt tried the IPv6 address first, which pointed at a host I no longer use, and the challenge failed there.\n\nWhat I tried that did not work: restarting certbot with the --force-renewal flag, which hit the rate limit for the domain and blocked me for a week; running certbot in standalone mode, which conflicted with Nginx on port 80; and editing the hosts file on my laptop, which does not affect Let's Encrypt at all.\n\nWhat worked: I deleted the AAAA record at the registrar on June 28 at 9:40 p.m. I waited ten minutes and then renewed the certificate with the webroot method. The renewal succeeded at 9:58 p.m.\n\nWhat I will do differently: the deploy script will check the server's root path before uploading. I will list every DNS record before blaming the browser. And I will keep a note of every rate limit so I do not trigger one again. I also want a checklist for the next renewal: check both the A and the AAAA records, confirm the webroot path in the server block, confirm the cron job points at the current config file, and count the rate-limit attempts before running anything with a force flag.\n\nOpen items: the cron job for certificate renewal still points at the old config file, so it will fail in September unless I fix it. Eduardo wants the staging link by July 3. I have told him it is ready, which is true for the homepage now.",
+   "date": "2026-06-30"
+  },
+  "m058": {
+   "text": "Calgary visit plan, July 24 to 27\n\nFriday July 24: Fly WestJet from Toronto Pearson at 8:15 a.m. Land in Calgary at 10:40 a.m. Mountain time. Tomasz picks me up at arrivals in his grey Subaru. Lunch at the Kensington bakery on 10th Street, which is his favourite.\nIn the afternoon, rest at Tomasz's place in Bowness. Dinner at home: he is making the Alberta beef stew he learned from his neighbour, Ferdinand. Bring nothing; he has bought the wine.\n\nSaturday July 25: Early start. Drive to Banff at 7 a.m. We want to be on the Johnston Canyon trail before the crowds, at 8:30 a.m. The lower falls are about 1.1 km each way and the upper falls are 2.6 km. Tomasz wants to do the upper falls, so we need to be back at the car by 1 p.m. Lunch in Banff, then the gondola at 3:15 p.m. if the weather holds.\nEvening: drive back. Tomasz has booked us a table at 7:45 p.m. at the restaurant near the Bow River. The table is under Kowalczyk.\n\nSunday July 26: Stay in Calgary. Tomasz's surveying friends are holding a barbecue at Prince's Island Park at noon. I promised to bring a salad and a rye bread, and I will buy the bread at the grocery store on Macleod Trail because I could not find a good bakery here.\nAfternoon: Stefan's phone call at 4 p.m. Toronto time, which means 2 p.m. in Calgary. Do not schedule anything over it.\n\nMonday July 27: Flight home departs YYC at 11:55 a.m. and arrives in Toronto at 6:20 p.m. Eastern. Jules will pick me up from Pearson if she is free; if not, I take the Union Pearson express train.\n\nThings to pack: sunscreen, the blue fleece, bug spray because the Johnston Canyon trail is buggy in July, and the gondola tickets, which I bought online on July 10.\n\nMoney: the flights were 480 CAD return. The gondola is 65 CAD for two people. I will pay for the restaurant dinner on Saturday as a thank-you.",
+   "date": "2026-07-14"
+  },
+  "m059": {
+   "text": "Stefan's weekly care schedule, updated August 25\n\nMonday: Mrs. Abernethy checks in at 8 a.m. and gives him his morning pills from the blister packs. I call at 9 a.m. after my first client call.\nTuesday: Pharmacy delivery between 10 and noon. Check the list against the bag before signing, every time.\nWednesday: Stefan's standing call with me at 10 a.m. Physiotherapy at the Lakeshore clinic is every second Wednesday at 1:30 p.m., starting September 3.\nThursday: Grocery run. Stefan's list is on the fridge. No more than two bags, because he cannot carry more since the fall.\nFriday: I visit in person after 4 p.m. I bring dinner, check the blood pressure log, and fill the weekly pill organiser.\nSaturday: Jules takes him to the Sunnyside pool for gentle swimming at 11 a.m. when she is free. Otherwise Tomasz calls by video at 6 p.m. Calgary time, which is 8 p.m. in Toronto.\nSunday: Rest day for Stefan. Nobody schedules visits before 2 p.m.\n\nAlarm rules: if Mrs. Abernethy does not answer her phone by 8:30 a.m. on any day, call the building office and then the night nurse line. Do not wait for me to finish a call.\n\nBackup carers: Jules for Saturdays, and Hannah Lindqvist from the agency if neither of us can cover a weekday. Hannah's rate is 32 CAD an hour, with a minimum of two hours per visit.",
+   "date": "2026-08-25"
+  },
+  "m060": {
+   "text": "September 12. Diary.\n\nMrs. Abernethy told me this morning that she is moving to her daughter's place in Hamilton at the end of October. She was crying a little when she said it, and so was I, which was embarrassing. She has checked on my father every morning since February, and I do not know how I will replace her.\n\nI have started a list of possible helpers. Hannah from the agency is an option, but at 32 an hour it adds up quickly. Jules offered to ask at her church, and my cousin in Mississauga said she might manage two mornings a week if her own schedule clears.\n\nI also need to remember that this is not only about money. Stefan asked me last night whether he was a burden. I said no, and I meant it, but I could hear that he did not believe me. Tomorrow I will take him for a drive to the lake and let him choose the route.\n\nThings to decide by September 30: the weekday cover, whether to cut my client calls on Mondays, and whether Stefan should try the day programme at the community centre on Wednesdays.",
+   "date": "2026-09-12"
+  }
+ },
+ "cases": [
+  {
+   "id": "q01",
+   "type": "lexical",
+   "query": "What size are the batteries for Stefan's hearing aids?",
+   "evidence": [
+    {
+     "id": "m017",
+     "quote": "Stefan's hearing aid batteries are size 312"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory states the battery size for Stefan's hearing aids."
+  },
+  {
+   "id": "q02",
+   "type": "lexical",
+   "query": "Who files my HST returns for me?",
+   "evidence": [
+    {
+     "id": "m029",
+     "quote": "My accountant is Ruth Oyelaran, and she files my HST returns every March and September."
+    }
+   ],
+   "also_ok": [],
+   "why": "The accountant named in the memory files the HST returns."
+  },
+  {
+   "id": "q03",
+   "type": "lexical",
+   "query": "What did I name my sourdough starter?",
+   "evidence": [
+    {
+     "id": "m037",
+     "quote": "I have a sourdough starter I named Gerald"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory gives the name of the sourdough starter."
+  },
+  {
+   "id": "q04",
+   "type": "lexical",
+   "query": "Do my Honda Fit's brakes need replacing?",
+   "evidence": [
+    {
+     "id": "m024",
+     "quote": "My car is a grey Honda Fit that is nine years old, and it needs new brakes soon."
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says the Honda Fit needs new brakes soon."
+  },
+  {
+   "id": "q05",
+   "type": "lexical",
+   "query": "Which hot drink do I have with honey, and when?",
+   "evidence": [
+    {
+     "id": "m033",
+     "quote": "I drink tea with honey in the afternoon"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says tea with honey is drunk in the afternoon."
+  },
+  {
+   "id": "q06",
+   "type": "lexical",
+   "query": "What time does the Musee de la civilisation close on Saturdays?",
+   "evidence": [
+    {
+     "id": "m044",
+     "quote": "the Musee de la civilisation, which closes at 5 on Saturdays"
+    }
+   ],
+   "also_ok": [],
+   "why": "The Quebec plan gives the Saturday closing time of the museum."
+  },
+  {
+   "id": "q07",
+   "type": "lexical",
+   "query": "What is the title of my talk at the Vancouver Web Meetup?",
+   "evidence": [
+    {
+     "id": "m045",
+     "quote": "My talk is called Forms Without Tears"
+    }
+   ],
+   "also_ok": [],
+   "why": "The Vancouver trip plan names the talk."
+  },
+  {
+   "id": "q08",
+   "type": "lexical",
+   "query": "How much does a longer guest parking permit cost each week?",
+   "evidence": [
+    {
+     "id": "m049",
+     "quote": "Longer stays need a permit from the building office, which costs 12 dollars a week"
+    }
+   ],
+   "also_ok": [],
+   "why": "The building notice gives the weekly cost of a longer guest parking permit."
+  },
+  {
+   "id": "q09",
+   "type": "lexical",
+   "query": "What TypeError appeared in the console on the blank checkout page?",
+   "evidence": [
+    {
+     "id": "m051",
+     "quote": "Uncaught TypeError: Cannot read properties of undefined (reading 'items')"
+    }
+   ],
+   "also_ok": [],
+   "why": "The forum write-up quotes the console error of the blank checkout page."
+  },
+  {
+   "id": "q10",
+   "type": "lexical",
+   "query": "When does Lorraine want Saturday orders to close?",
+   "evidence": [
+    {
+     "id": "m056",
+     "quote": "Lorraine wants Saturday orders to close on Friday at noon"
+    }
+   ],
+   "also_ok": [],
+   "why": "The May review records Lorraine's request for the Saturday cutoff."
+  },
+  {
+   "id": "q11",
+   "type": "paraphrase",
+   "query": "When did my late mum pass away?",
+   "evidence": [
+    {
+     "id": "m010",
+     "quote": "My mother Halina died in March 2022"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory gives the date of the mother's death."
+  },
+  {
+   "id": "q12",
+   "type": "paraphrase",
+   "query": "Is there any pet in our household that dislikes riding in automobiles?",
+   "evidence": [
+    {
+     "id": "m004",
+     "quote": "Our family cat Pickles is fourteen years old and hates the car, so we never take her anywhere."
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says the family cat hates the car."
+  },
+  {
+   "id": "q13",
+   "type": "paraphrase",
+   "query": "On which weekday does a chemist drop off Dad's medicine?",
+   "evidence": [
+    {
+     "id": "m007",
+     "quote": "Stefan's prescriptions are delivered by the pharmacy on the ground floor of his building, on Tuesdays."
+    }
+   ],
+   "also_ok": [
+    "m059"
+   ],
+   "why": "The memory says the pharmacy delivers the prescriptions on Tuesdays."
+  },
+  {
+   "id": "q14",
+   "type": "paraphrase",
+   "query": "Through which channel does the dentists' head administrator favour being contacted?",
+   "evidence": [
+    {
+     "id": "m009",
+     "quote": "Harbour Dental's office manager is Griff Sandoval, and he prefers email over phone calls"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says the dental office manager prefers email over phone calls."
+  },
+  {
+   "id": "q15",
+   "type": "paraphrase",
+   "query": "Can you name the food I cannot eat without a reaction?",
+   "evidence": [
+    {
+     "id": "m011",
+     "quote": "I am allergic to shellfish"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory states the allergy to shellfish."
+  },
+  {
+   "id": "q16",
+   "type": "paraphrase",
+   "query": "On which day of the week does my dad regularly telephone me before lunch?",
+   "evidence": [
+    {
+     "id": "m019",
+     "quote": "Stefan calls me every Wednesday morning at ten"
+    }
+   ],
+   "also_ok": [
+    "m059"
+   ],
+   "why": "The memory says the father calls on Wednesday mornings."
+  },
+  {
+   "id": "q17",
+   "type": "paraphrase",
+   "query": "How often do I go over my roster of customers?",
+   "evidence": [
+    {
+     "id": "m035",
+     "quote": "My client list is kept on a small Notion board, and I review it on the second Monday of every month"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says the client list is reviewed monthly on the second Monday."
+  },
+  {
+   "id": "q18",
+   "type": "paraphrase",
+   "query": "Which system handles the notifications that go out ahead of dental appointments?",
+   "evidence": [
+    {
+     "id": "m043",
+     "quote": "Text reminders will be sent by the practice software, not by our site."
+    }
+   ],
+   "also_ok": [],
+   "why": "The June meeting decided the practice software sends the reminder texts."
+  },
+  {
+   "id": "q19",
+   "type": "paraphrase",
+   "query": "What was the combined spend on the Quebec City trip apart from the rail fare?",
+   "evidence": [
+    {
+     "id": "m044",
+     "quote": "Budget: about 1,150 CAD for everything except the train, which was 210 return."
+    }
+   ],
+   "also_ok": [],
+   "why": "The Quebec plan gives the budget excluding the train ticket."
+  },
+  {
+   "id": "q20",
+   "type": "paraphrase",
+   "query": "By when do I have to file the spending slips from my business travel?",
+   "evidence": [
+    {
+     "id": "m045",
+     "quote": "Expense receipts go to the ledger folder by October 10."
+    }
+   ],
+   "also_ok": [],
+   "why": "The Vancouver plan sets the deadline for the travel receipts."
+  },
+  {
+   "id": "q21",
+   "type": "paraphrase",
+   "query": "What is the storage life of finished dumplings?",
+   "evidence": [
+    {
+     "id": "m046",
+     "quote": "Freeze extra on a tray before bagging. They keep for three months."
+    }
+   ],
+   "also_ok": [],
+   "why": "The pierogi recipe says the dumplings keep for three months."
+  },
+  {
+   "id": "q22",
+   "type": "paraphrase",
+   "query": "What health reason explains the smaller portions and reduced seasoning for my parent?",
+   "evidence": [
+    {
+     "id": "m047",
+     "quote": "Stefan eats only half a bowl now because of his blood pressure, so cook it with less salt than the recipe says"
+    }
+   ],
+   "also_ok": [],
+   "why": "The borscht recipe gives blood pressure as the reason for less salt and smaller portions."
+  },
+  {
+   "id": "q23",
+   "type": "paraphrase",
+   "query": "What symptoms mean I should phone the surgery without waiting?",
+   "evidence": [
+    {
+     "id": "m048",
+     "quote": "Call the clinic immediately if he has confusion, vomiting, or new headaches."
+    }
+   ],
+   "also_ok": [],
+   "why": "The doctor's instructions list the symptoms that require an immediate call."
+  },
+  {
+   "id": "q24",
+   "type": "paraphrase",
+   "query": "How much advance notice should a session-expiry alert give?",
+   "evidence": [
+    {
+     "id": "m052",
+     "quote": "if a form times out, the user must get a warning at least 2 minutes before, with a way to extend it"
+    }
+   ],
+   "also_ok": [],
+   "why": "The accessibility notes set the minimum warning time before a form times out."
+  },
+  {
+   "id": "q25",
+   "type": "quiet",
+   "query": "Which university did I graduate from for my computer science degree?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory says where the owner studied."
+  },
+  {
+   "id": "q26",
+   "type": "quiet",
+   "query": "What is my favourite board game to play on Friday nights?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory mentions board games."
+  },
+  {
+   "id": "q27",
+   "type": "quiet",
+   "query": "What was the name of my first employer?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory mentions the owner's first employer."
+  },
+  {
+   "id": "q28",
+   "type": "quiet",
+   "query": "Which streaming service do I subscribe to?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory mentions streaming subscriptions."
+  },
+  {
+   "id": "q29",
+   "type": "quiet",
+   "query": "Which country did I visit for my honeymoon?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory mentions a honeymoon."
+  },
+  {
+   "id": "q30",
+   "type": "quiet",
+   "query": "What breed is the dog that lives across the hall from me?",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory mentions a dog across the hall."
+  }
+ ]
+}

@@ -1,0 +1,606 @@
+{
+ "world": "dev-mixed-01",
+ "language": "mixed",
+ "persona": "深圳一家外企的嵌入式工程师，工作笔记中英文夹着写。",
+ "memories": {
+  "m001": {
+   "text": "I joined Veldt Dynamics as a firmware engineer in March 2022, and my desk is in the Nanshan R&D office.",
+   "date": "2025-01-06"
+  },
+  "m002": {
+   "text": "Ling 是 Futian 一家诊所的 pharmacist，她非常讨厌早上的 meeting。",
+   "date": "2025-01-14"
+  },
+  "m003": {
+   "text": "Mochi is our grey cat, nine years old, and she sleeps on the top shelf of the router cabinet.",
+   "date": "2025-02-03"
+  },
+  "m004": {
+   "text": "KESTREL 是我们的电池供电冷链温度记录仪，用 BLE 5.2 通信，跑在 STM32L476 上的 FreeRTOS。",
+   "date": "2025-02-20"
+  },
+  "m005": {
+   "text": "Dana Whitfield, my manager, works from Leeds and we have a one-on-one every Thursday at 10:00 Shenzhen time.",
+   "date": "2025-03-11"
+  },
+  "m006": {
+   "text": "Tomasz Wrona in Kraków owns the BLE stack, and I only touch the GATT profile files after he reviews them.",
+   "date": "2025-03-27"
+  },
+  "m007": {
+   "text": "Mei Zhou runs the Shenzhen test lab and books the thermal chamber on Tuesdays and Fridays.",
+   "date": "2025-04-08"
+  },
+  "m008": {
+   "text": "Ravi Kapoor, our hardware lead in Bangalore, keeps sending schematic PDFs with the ground pour marked in red.",
+   "date": "2025-04-22"
+  },
+  "m009": {
+   "text": "我的折叠自行车是三月份买的，从湾区骑到办公室大约三十五分钟。",
+   "date": "2025-05-30"
+  },
+  "m010": {
+   "text": "Our building guard in Nanshan calls me Hao-laoshi because I always arrive before seven.",
+   "date": "2025-06-12"
+  },
+  "m011": {
+   "text": "My younger brother Jian studies in Melbourne and calls our parents every Sunday night, Beijing time.",
+   "date": "2025-06-27"
+  },
+  "m012": {
+   "text": "医生建议我把咖啡减到每天一杯以内，因为我的血压偏高。",
+   "date": "2025-07-19"
+  },
+  "m013": {
+   "text": "Dr. Chen at the Futian clinic is my family doctor, and she prefers that patients book appointments online.",
+   "date": "2025-08-02"
+  },
+  "m014": {
+   "text": "我每周六早上去梧桐山爬山，走到观景台大概要两个小时。",
+   "date": "2025-08-21"
+  },
+  "m015": {
+   "text": "Our Futian balcony gets afternoon sun, so Ling grows basil and chilli in old paint buckets there.",
+   "date": "2025-09-05"
+  },
+  "m016": {
+   "text": "东莞的 contract manufacturer Jinhe EMS 负责我们第一批两百台 KESTREL 的贴片和组装。",
+   "date": "2025-10-09"
+  },
+  "m017": {
+   "text": "Our Jinhe contract includes a reflow profile check that Mei Zhou has to sign off before each lot ships.",
+   "date": "2025-10-28"
+  },
+  "m018": {
+   "text": "Mochi had her teeth cleaned in December, and the vet wants another checkup in June.",
+   "date": "2025-12-01"
+  },
+  "m019": {
+   "text": "我每晚用 language app 学二十分钟日语，目标是七月份考 JLPT N3 test。",
+   "date": "2026-01-15"
+  },
+  "m020": {
+   "text": "Mei Zhou's lab got a new power analyzer in January, so battery current tests now take half a day less.",
+   "date": "2026-01-22"
+  },
+  "m021": {
+   "text": "Ling's birthday is on 14 October, and I always cook her favourite braised pork belly that night.",
+   "date": "2026-02-14"
+  },
+  "m022": {
+   "text": "Ravi 说 rev C 板子会在 VDD 轨上加一个 10 uF 的 ceramic capacitor，防止 brownout。",
+   "date": "2026-02-27"
+  },
+  "m023": {
+   "text": "I will present our BLE interop results at the Kraków workshop in March.",
+   "date": "2026-03-08"
+  },
+  "m024": {
+   "text": "The Shenzhen office canteen closes at 14:00, so I order lunch from the Hunan place downstairs.",
+   "date": "2026-03-19"
+  },
+  "m025": {
+   "text": "我最喜欢的茶是安溪铁观音，每次都从我外公的老店买。",
+   "date": "2026-04-02"
+  },
+  "m026": {
+   "text": "Our KESTREL firmware tags follow the form kestrel-fw-MAJOR.MINOR.PATCH, 而且我们每周五切 tag。",
+   "date": "2026-04-17"
+  },
+  "m027": {
+   "text": "A pothos plant on my desk survives my travel schedule because Ling waters it on the days I am away.",
+   "date": "2026-05-05"
+  },
+  "m028": {
+   "text": "Mochi is allergic to chicken, so we buy the fish formula from the pet store on Shennan Road.",
+   "date": "2026-05-20"
+  },
+  "m029": {
+   "text": "我的护照在2027年到期，我打算提前几个月去领事馆换新的。",
+   "date": "2026-06-11"
+  },
+  "m030": {
+   "text": "The team card limit was raised to 8000 USD in June, so I can order dev kits without asking Dana.",
+   "date": "2026-06-25"
+  },
+  "m031": {
+   "text": "Tomasz 发来一个补丁，修复了 advertising channel 37 上的 notify queue overflow，我通宵测了一遍。",
+   "date": "2026-07-08"
+  },
+  "m032": {
+   "text": "我周日早上跟着跑步小组在深圳湾栈道集合，六点半出发。",
+   "date": "2026-07-23"
+  },
+  "m033": {
+   "text": "I bought a secondhand 200 MHz four-channel oscilloscope in Huaqiangbei and I am happy with it.",
+   "date": "2026-08-02"
+  },
+  "m034": {
+   "text": "Dana asked me to write a one-page onboarding guide for the next firmware hire, 交稿日期是九月底。",
+   "date": "2026-08-19"
+  },
+  "m035": {
+   "text": "我在内部 Wiki 上维护 KESTREL 的故障排查页面，上次更新是在八月底。",
+   "date": "2026-09-03"
+  },
+  "m036": {
+   "text": "Ling and I are looking at a flat in Longgang, but the commute from Futian would take double the time.",
+   "date": "2026-09-14"
+  },
+  "m037": {
+   "text": "Dana approved my trip to the embedded world conference in Nuremberg in March 2026.",
+   "date": "2025-12-18"
+  },
+  "m038": {
+   "text": "The new logger enclosure is IP67 rated, 外壳用的是佛山供应商提供的 silicone gasket。",
+   "date": "2026-09-22"
+  },
+  "m039": {
+   "text": "我们团队每周三午饭都吃拉面，因为地铁口那家日式店有优惠。",
+   "date": "2025-11-22"
+  },
+  "m040": {
+   "text": "My father Guodong fixes old radios as a hobby and keeps a bench in the spare room in Hangzhou.",
+   "date": "2025-09-29"
+  },
+  "m041": {
+   "text": "Hi Dana,\n\nFollowing up on our call, here is the KESTREL plan for Q1 2025 so you can check it before our next one-on-one.\n\n1. Firmware freeze for rev B is set for 2025-02-28. Tomasz will finish the GATT profile by 2025-02-14.\n2. The low-power sleep work moves to me. Target: average current below 18 uA in advertising at a 2 s interval, measured on the rev B boards Mei has in the lab.\n3. Ravi needs the connector pinout by 2025-01-31, otherwise the enclosure drawing from the Dalian supplier slips a week.\n4. I will run the OTA dry run on 2025-02-07 with twenty units from the first lot.\n\nI am not asking for more headcount yet. If the sleep target is missed in the first test, I will tell you the same week, not at the end of the quarter.\n\nBest,\nHao",
+   "date": "2025-01-20"
+  },
+  "m042": {
+   "text": "Kraków BLE 互操作测试行程，2025-05-12 到 2025-05-16。\n\n周一 5/12：早上 9:40 落地 Kraków John Paul II airport，Tomasz 在到达大厅接我。酒店是 Hotel Stare Miasto，我的房间是 214。下午 14:00 去 Tomasz 的办公室做 setup，把 KESTREL rev B 的 sample 接到他的 sniffer rig 上。\n\n周二 5/13：整天做 Android 测试。connection interval 用 7.5 ms，目标是丢包率低于 1%。Ilona 负责记录 log，每两小时同步一次到 shared drive。\n\n周三 5/14：iOS 手机做四小时 soak test，从 09:00 开始，18:00 前把完整 log 交给 Tomasz。晚上 19:30 在老城的 pierogi 店吃饭，Tomasz 请客。\n\n周四 5/15：10:30 和 Ilona、Tomasz 开 RSSI 结果复盘会，大概一个小时。下午整理 slides，我要在 9 月的内部分享会里讲 15 分钟。\n\n周五 5/16：07:15 的航班回深圳，所以周四晚上要把行李收好。预算每天 180 zloty 的 per diem，超出的发票要单独交给 Dana 审批。",
+   "date": "2025-04-28"
+  },
+  "m043": {
+   "text": "妈妈的酿豆腐做法，我每次都照着写下来，这次是给自己做的版本。\n\n材料（两人份）：\n- 老豆腐 2 块，约 400 克，切成四方块\n- 猪肉馅 250 克，要肥瘦五五开\n- 虾米 15 克，提前泡软剁碎\n- 蒜末 1 大勺，葱花 2 根\n- 生抽 1.5 汤匙，老抽半勺，糖 1 小勺，料酒 1 汤匙\n- 水淀粉：淀粉 1 勺加水 2 勺\n\n步骤：\n1. 豆腐从中间挖一个小坑，挖出的豆腐碎留着备用，不要扔掉。\n2. 肉馅加虾米、蒜末、一半的生抽和料酒，顺时针搅拌到有黏性，大约要三分钟。\n3. 把肉馅塞进豆腐坑里，表面抹一点点淀粉，这样煎的时候不会散。\n4. 平底锅放 2 汤匙油，中小火把豆腐有肉的那面先煎到金黄，大约 5 分钟，再翻面煎另一面。\n5. 加入剩下的生抽、老抽、糖和一碗热水，盖上盖子焖 10 分钟。\n6. 开盖收汁，汤汁剩一半时倒入水淀粉勾芡，撒葱花出锅。\n\n妈妈的习惯：豆腐一定要用老豆腐，嫩豆腐一翻面就碎了。焖的时候不要频繁开盖，开一次香味就跑掉一半。那一小块挖出来的豆腐碎可以拌进剩下的肉馅里，做成第二天的早饭。\n\n这个做法是我高中的时候跟着妈妈学的，那时候我只会站在旁边递碗。后来在深圳自己做，才发现家里的厨房油烟机声音太大，焖的时候听不见锅里的动静，所以我改成了定时器。另外，我试过用嫩豆腐，结果翻面的时候碎成一片，还是老豆腐靠谱。下次想试试加一点点香菇末，不过妈妈说那样就不是她的味道了。",
+   "date": "2025-08-10"
+  },
+  "m044": {
+   "text": "物业通知（福田区某小区，11 月份）\n\n各位业主：\n一、11 月 12 日（周三）上午 9:00 至 13:00 将进行 B 座的供水管道检修，期间会停水。请大家提前储水，洗衣机和热水器不要使用。\n二、垃圾分类新规从 11 月 15 日起执行。厨余垃圾每天 19:00 前投放到楼下绿色桶，可回收物每周二、周五上午收集。\n三、大堂禁止停放电动自行车和折叠车，已经有两辆被贴了整改单。请把车放到地下二层的指定区域。\n四、电梯维保安排在 11 月 20 日，当天 8:00 到 12:00 只能使用 A 座的电梯。\n五、业主如有装修需求，需提前三天在管理处登记，周末和法定节假日不允许施工。\n六、门禁卡遗失请到管理处补办，工本费 30 元。\n七、停车位出租需要到管理处备案，外来车辆在地下停车场最多停留 24 小时，超时的车辆会被贴单。\n八、宠物牵绳必须全程使用，电梯内请抱好，不要在绿化带里大小便，物业会定期抽查。\n九、12 月起，公共区域的灯改为定时开关，晚上 23:00 后走廊灯只保留一盏，安全通道灯常亮。\n\n如有疑问，请直接到管理处咨询，或在小区公告栏留言。感谢大家的配合。\n\n福田管理处\n2025 年 11 月 4 日",
+   "date": "2025-11-04"
+  },
+  "m045": {
+   "text": "Battery sag bug write-up (2025-04-15)，写给自己看，也发给 Ravi 和 Tomasz。\n\nSymptom: KESTREL 用 2.8 V 的纽扣电池供电时，如果在 BLE advertising 的同时启动 flash write，MCU 会在 brownout 阈值附近复位。复现率大约是 1/12，只有电池接近放完电的时候才出现。\n\nSetup: rev B board 三块，Keysight 的示波器测 VBAT，电流探头夹在 VBAT 串联的电阻上。Mei 帮我做了温度箱里 25 C 和 0 C 两个点的对照。\n\nWhat I tried:\n1. 把 TX power 从 0 dBm 降到 -4 dBm。sag 从 310 mV 降到 260 mV，但仍然复位，所以不是唯一原因。\n2. 换了另一个 coin cell holder，同一批料。没有变化，所以不是 holder 的接触问题。\n3. 把 LDO 从 XC6206 换成 TLV70，在三块板子上各测一次。sag 变成 240 mV，复位还在。\n4. 在示波器上看 VBAT 波形，sag 形状后面有一条 40 ms 的尾巴，时间正好和 flash program 的电流脉冲吻合。这是关键线索。\n5. 把 flash write 挪到两次 advertising event 中间的空档执行，300 次循环里复位数量是 0。\n\nConclusion: 根因是 flash program 脉冲和 advertising 的 TX 脉冲同时发生，电池内阻在低电量时压降超过 brownout 阈值。两个修复方向：(a) 固件把 flash write 排在广播间隙里执行；(b) 在 VBAT 上加大容量的 bulk cap。Ravi 说 rev B 的 VBAT pad 旁边没有空间放大电容，所以 (b) 只能等 rev C 再评估。\n\nDecision: 我会先在固件 2.0.4 里做 (a)，(b) 留到之后再说。Ravi 同意，但要求我把所有测量数据放进 kestrel-docs 的 bug 目录，文件名用 sag-2025-04-15-*.csv。\n\nOpen items:\n- 低温 (0 C) 下 sag 是否会更大？我的数据只有两个点，还不能下结论。\n- TLV70 的 quiescent current 比 XC6206 高，会不会吃掉 sleep 的预算？我还没算。\n- Tomasz 担心 (a) 会让 BLE 的连接事件抖动，需要他在 Kraków 的 sniffer 上确认。\n\n备注：这个 bug 不是今天才有的，我在 3 月的 log 里其实已经看到过三次类似的复位，当时没有连起来。以后 log 里的 reset cause 要单独存一个字段，不能再混在普通的 info 里。",
+   "date": "2025-04-15"
+  },
+  "m046": {
+   "text": "杭州家庭聚会行程（8 月 14 日到 17 日），Ling 和我一起去。\n\n8 月 14 日 周四：下午 15:20 高铁到杭州东站，爸爸开车来接。晚上住在家里，妈妈准备了鱼。\n8 月 15 日 周五：上午去龙井村看茶园，中午回家吃饭。下午 Jian 要开视频会议，我们把客厅让给他。\n8 月 16 日 周六：晚上 19:00 在西湖边的老字号餐厅订了一张十四人的大桌。这是妈妈的六十岁生日宴。Jian 从 Melbourne 视频连线，时差要注意，他那边是早上。\n8 月 17 日 周日：上午 10:30 高铁回深圳，Ling 在深圳北站接。\n\n预算：餐厅定金已经付了 2000 元，剩下的尾款当天结。爸爸想请摄影师，我说先别定，等看了场地再说。\n\n注意事项：妈妈不吃香菜，8 月 16 日的菜单不要放香菜。亲戚里有一位阿姨对海鲜过敏，Ling 已经提前告诉餐厅。舅舅会开车从宁波过来，他停车的位置要提前问清楚。\n\n行程安排里还有一件事：8 月 15 日晚上我要把爸爸的收音机老物件打包寄回深圳，快递公司是我们小区楼下的那家，我已经在他们的小程序上下了单。这件事和聚会没关系，但是我怕忘了，先记在这里。另外，Ling 想在西湖边多拍几张照片，我answered 说可以，只是不要耽误吃饭的时间。",
+   "date": "2025-07-30"
+  },
+  "m047": {
+   "text": "Dongguan line audit trip plan, 18-19 November 2025.\n\nPurpose: first article inspection and line audit at Jinhe EMS for the KESTREL rev B run. Mei Zhou leads the audit, I cover firmware and the test fixture.\n\nTravel:\n- Mon 17 Nov, 18:50: high-speed train from Shenzhen North to Dongguan, arrive 19:20. Hotel is the Lakeside Inn near Songshan Lake, room booked under Veldt Dynamics.\n- Tue 18 Nov, 08:30: pickup by Jinhe's logistics van at the hotel lobby.\n- Tue 18 Nov, 09:00: opening meeting with the line supervisor, Mr. Feng.\n- Tue 18 Nov, 10:00 to 13:00: walk the SMT line and check the reflow profile printouts.\n- Tue 18 Nov, 14:00: first article inspection of the 30 boards.\n- Tue 18 Nov, 17:00: debrief.\n- Wed 19 Nov, 08:30: functional test of the first article on our fixture. Goal: 100 percent pass on the 30 boards.\n- Wed 19 Nov, 13:00: leave for Shenzhen North, train at 15:10.\n\nItems to bring: the fixture cable (spare), two USB-C cables, the calibrated thermocouple, the printed inspection checklist v3.\n\nOpen risk: the solder paste batch from the supplier expires on 2025-12-05, so Jinhe must use it in the first week or reorder. Mei will raise this at the opening meeting.\n\nExpenses: hotel is capped at 600 RMB per night; keep all receipts for Dana's review. Meals on the trip are covered by the daily allowance, not by the team card.",
+   "date": "2025-10-25"
+  },
+  "m048": {
+   "text": "Thermal chamber test report, KESTREL rev B, lot 3 (boards 07 to 11)\nRun dates: 2026-01-28 and 2026-01-29\nPrepared by: Mei Zhou, Shenzhen test lab. Pasted here by Hao for the record.\n\nPurpose: verify the battery-powered logger under cold and hot soak, with the sleep current and the BLE link budget both checked at each step.\n\nEquipment:\n- Thermal chamber TC-450 (calibration valid to 2026-08)\n- Keysight power analyzer, new unit installed in January\n- Sniffer with 4 dBm external antenna\n- Coin cell rated 240 mAh, fresh from the same reel\n\nProcedure:\n1. Ramp from 25 C to -20 C at 2 C per minute.\n2. The cold soak at -20 C ran for six hours, with the logger advertising every 2 s and logging one reading every 60 s.\n3. Ramp to 25 C and rest for 30 minutes.\n4. Hot soak at 60 C for four hours, same logging rate.\n5. Final check at 25 C, reading sleep current and link budget.\n\nResults:\n- Cold soak: all five units kept logging. The lowest battery voltage read 2.61 V at the end of the soak. Advertising current rose by about 9 percent compared with 25 C.\n- The unit that started at -20 C reset once during the first 15 minutes of the soak. Reset cause was brownout. The same unit passed the second run without a reset.\n- Hot soak at 60 C: no resets in five units. Sleep current measured 14 uA average at 60 C, which is below the 18 uA target.\n- Link budget at 25 C after the test: RSSI at 3 m stayed between -58 and -61 dBm for all five units. No change from the baseline.\n- Hot soak end state: the coin cell held 2.94 V, so the hot case is not the battery limiting factor.\n\nObservations:\n- Boards 09 and 10 had slightly higher advertising current than the others, possibly from the antenna matching. Ravi will check the matching network on the next spin.\n- The chamber door seal was loose on the first run. Mei replaced the gasket before the second run.\n- The new power analyzer shortened the logging setup by about half a day, as expected.\n\nConclusion: rev B meets the cold and hot targets except for the single brownout at -20 C, which matches the sag issue already filed in the battery bug log. Further tests at -20 C after the firmware fix are required before the rev B release is signed off.\n\nNext steps:\n- Hao: apply the advertising-gap flash write change and prepare the -20 C rerun.\n- Mei: book the chamber for the rerun next week.\n- Ravi: review the antenna matching for boards 09 and 10.",
+   "date": "2026-01-29"
+  },
+  "m049": {
+   "text": "KESTREL sprint review #2 notes（2026-02-19，视频会议，Hao 记录）\n\nPresent: Dana, Tomasz, Ravi, Mei, Hao. Dana opened with the OKR for the year: return rate down 20 percent from the rev B baseline.\n\nUpdates:\n1. Rev C tapeout is planned for 2026-03-06. Ravi confirmed the layout freeze on Friday.\n2. Sleep current measured 16 uA on the rev C prototypes, down from 22 uA on rev B at the same temperature. Mei attributes most of the gain to the new LDO on the power rail, and the number still needs a second run.\n3. Mei wants a second thermal chamber for the EMC pre-scan. Dana will decide after the tapeout, and no purchase order has been raised.\n4. Apple connection issue: Tomasz still has it open. His patch is blocked until the sniffer capture from an iPhone 15 comes in, so the GATT profile stays frozen.\n5. OTA signing key rotation: Dana agreed to own it and will publish the rotation plan by 2026-03-31.\n6. Dongguan ramp: Jinhe moves to a second shift from April, subject to the first-article results from rev B lot 3.\n7. EMC pre-scan: Mei confirmed a slot at the Shenzhen lab on 2026-03-18, which is in the calendar already.\n8. Documentation: Dana wants every bug report to include the reset cause and the log file name, so that the next person can search them.\n\nDiscussion:\n- Ravi asked whether rev C can drop the second LDO. Answer: not for rev C, maybe for rev D. Ravi to check the noise budget and send numbers next week.\n- Tomasz asked for the GATT profile to be frozen until the Apple fix lands. Agreed by everyone in the call.\n- Mei raised a gap in the thermal test coverage: we need one run at -20 C on rev C before release. Hao to write the rev C test plan.\n- Dana asked whether the new OKR changes the priority of the sleep work. Answer: no, sleep work stays with me, but the return-rate work comes first if they conflict.\n\nAction items:\n- Ravi: send the rev C layout package to Mei by 2026-02-27.\n- Hao: write the rev C test plan, including the -20 C soak, by 2026-03-05.\n- Dana: publish the OTA key rotation plan by 2026-03-31.\n- Tomasz: share the iPhone 15 sniffer capture before the Kraków workshop.\n- Mei: confirm the EMC pre-scan slot and the operator for it.\n\nPersonal note (中文): 这次 review 的会议时长大概 55 分钟，比上次短。Dana 的 OKR 讲得很清楚，我们这个季度终于有一个可以量化的目标了。我需要把 -20 C 的测试计划写得更具体一点，不能只写 soak，要把每个时间点的 log 字段都列出来。另外 Tomasz 那边的 capture 如果三月初还没到，我就得自己先用 Android 手机做一版对比，不然 workshop 的数据会不完整。",
+   "date": "2026-02-20"
+  },
+  "m050": {
+   "text": "这道酿青椒是我自己改过的版本，和妈妈的酿豆腐不一样，我把馅料换成了鸡肉和香菇。\n\n材料（三人份）：\n- 青椒 8 个，大小差不多的，去籽\n- 鸡腿肉 300 克，去骨切碎\n- 干香菇 4 朵，提前泡发后切丁\n- 咸蛋黄 1 个，压碎\n- 姜末 1 小勺，葱白 1 根\n- 生抽 1 汤匙，蚝油半汤匙，白胡椒粉少许\n- 玉米淀粉 1 小勺\n\n步骤：\n1. 青椒从蒂的位置切开，去掉籽，焯水一分钟捞出沥干。\n2. 鸡肉加姜末、生抽、蚝油、白胡椒，顺一个方向搅拌，腌 20 分钟。\n3. 香菇丁和咸蛋黄碎一起下锅小火炒香，盛出放凉，再拌进鸡肉馅里。\n4. 把馅料塞进青椒里，尖口朝上放进蒸锅，大火蒸 12 分钟。\n5. 煮一小碗汤汁：蒸鱼的汁、一点水、玉米淀粉勾薄芡，浇在青椒上。\n\nLing 的评价：青椒太软就不好吃了，蒸的时候不要超过 15 分钟。我这次蒸了 12 分钟刚好。下次可以试试用红椒，颜色会更好看，但是味道会偏甜，所以要少放一点蚝油。另外，咸蛋黄一定要压得很碎，否则会有一块一块的硬口感，Ling 说那样不像她吃过的版本。\n\n冷藏的剩菜第二天加热一下也行，但是青椒皮会发皱，口感差很多，所以我一般一次只做够吃的量。",
+   "date": "2026-04-12"
+  },
+  "m051": {
+   "text": "Email from the Jinhe QA lead, forwarded to the team on 2026-03-03.\n\nSubject: Lot 3 NCR summary and corrective action\n\nHi Hao and Mei,\n\nPlease find the NCR summary for KESTREL rev B lot 3 below. I know this is not the news you wanted, but we would rather tell you early.\n\nWe inspected 500 boards from lot 3. We logged 9 non-conformances, which is a rate of 1.8 percent. The target agreed in January is below 1 percent.\n\nRoot cause: 7 of the 9 were solder bridges under the U4 regulator. The stencil aperture on that pad was larger than the drawing, because the stencil was cut from the older revision. The other two were cold joints on the USB-C connector, which came from a lot of connectors we received late in February.\n\nCorrective actions:\n1. We replaced the stencil on 2026-02-27. The new one has the correct aperture, and we checked it with the coordinate measuring machine before use.\n2. We added an extra AOI check after reflow for U4 and the connector. This adds about four minutes per board.\n3. We will hold any connector lot that arrives without a certificate of conformance. The next shipment from the supplier has to come with one.\n4. Yan Xiaolan will run a 100-board sample on lot 4 and send the results directly to you.\n\nWe would also like to agree on a cost split for the extra AOI time. Our proposal is that the extra time is at our cost for lot 3 and shared for lot 4 onwards, but we are open to discussion.\n\nPlease let us know if you can join the call on Thursday at 10:00 Beijing time, so we can close the cost question together.\n\nBest regards,\nYan Xiaolan\nQA Lead, Jinhe EMS\n\nForwarded note from Hao: Mei, can you confirm the 100-board sample plan is OK? I will reply to Yan after Dana sees this.",
+   "date": "2026-03-03"
+  },
+  "m052": {
+   "text": "Kraków BLE workshop 2026 - 我的笔记（3/10 到 3/12）\n\nDay 1 (Mon 9 Mar): 只到了下午，主要是 registration 和 welcome drinks。Tomasz 在门口拿到了 badge，他的 badge 上写的是 chair，所以他很忙。\n\nDay 2 (Tue 10 Mar):\n- 09:15 keynote 是一位 Nordic 的工程师讲 connection event scheduling。信息量很大，我记了四页。\n- 11:00 session: 'Field interop of a battery-powered BLE logger'. This is my talk. 15 minutes, slot 14:30 on Tuesday 10 March, Room B. I had 22 slides, cut to 14 after Tomasz's comments on Monday night.\n- 14:30 my talk. Q&A had 5 questions. The hardest was from a Nordic engineer about connection event jitter during flash writes. I said we are moving flash writes into the gaps between advertising events in firmware 2.0.4, and he asked for the scope traces. I promised to upload them.\n- 16:00 lightning talks. One speaker from a Polish medical device company said Android 15 changed the default PHY for some phones, so anyone testing 2M PHY should check the phone model list first. I wrote this down for Ilona.\n\nDay 3 (Wed 11 Mar):\n- 09:00 session on OTA dual-bank updates. The speaker showed a state machine with five states. I want to copy the diagram into the kestrel-docs wiki.\n- 13:00 panel on regulatory work for BLE devices. Useful for Ravi, who is handling the CE file. Key point: the RF test report must match the exact firmware tag used for the test. Writing it down for him.\n- 17:00 poster session. Two people asked about our thermal chamber setup. One of them runs a lab in Gdańsk and offered to share calibration notes.\n\nDay 4 (Thu 12 Mar): travel day, flight back to Shenzhen via Frankfurt at 11:40, so I left the hotel at 07:30.\n\nAction items:\n- Ilona: share the iPhone sniffer captures by 3/20.\n- Me: post the slides and the scope traces on kestrel-docs by 3/18.\n- Tomasz: check whether the Apple connection fix needs the new GATT profile version, and tell me before the next sprint review.\n- Ravi: read the regulatory panel notes and check the RF report template against the firmware tag rules.\n- Me: email the Gdańsk lab contact to ask for their calibration checklist, with a short note about our -20 C soak plan.\n\nPersonal notes (中文): 这次 workshop 的收获比我预想的大。最重要的是 Tomasz 当面讲清楚了 GATT profile 的版本管理，以后不用再靠邮件猜。Ilona 很细心，她提醒我 scope trace 的采样率要写进文件名，不然没法比较。晚上在 bar 里和几个 Nordic 的人聊到很晚，回酒店的时候已经快十二点了，所以第二天的 keynote 我迟到了五分钟，错过了一半。",
+   "date": "2026-03-16"
+  },
+  "m053": {
+   "text": "今天是很难熬的一周的最后一天。周一 Mei 的测试结果跑出来一半数据丢失，周三我们开会吵了两个小时，Dana 说的话让我很不舒服。晚上回家 Ling 给我煮了面，我们没怎么说话，但是她把最后一个鸡蛋留给了我。\n\n我想了很久，觉得问题不在任何人身上，而是我们缺一个统一的测试数据存放位置。每个人都把 log 放在自己的电脑里，文件名也各有各的规则，所以出了问题的时候，没有人能很快找到当时的原始数据。我要周五之前写一个提案，把 kestrel-docs 的 test 目录按日期和板子编号整理出来，每次测试的 log 都要带上 reset cause 和温度。\n\n睡前我翻了一下日语的单词本，才背了 12 个，比计划少了一半。明天要早点到公司，去取 bench 上的示波器探头，那个探头昨天被 Ravi 拿去了，他说会放回原位。\n\n给自己的承诺：周末不看 Slack，去梧桐山走一次，哪怕只走到一半。也要跟 Ling 说清楚我这周的状态，不要再一个人憋着。最近的睡眠也不好，我决定这周开始晚上十点以后不看手机。想到这些，我好像稍微轻松了一点。今天就先写到这里，明天再说。另外提醒自己：下周一把 Mochi 的疫苗本带去宠物医院，她上次的记录还是两年前的，前台说要补一下。",
+   "date": "2026-05-02"
+  },
+  "m054": {
+   "text": "Instructions from Dr. Chen, Futian clinic, visit on 2025-12-08.\n\nDiagnosis: sprain of the right wrist, grade 1, after a fall on the stairs at the Nanshan office. No fracture on the X-ray.\n\nWhat to do:\n1. Ice the wrist for 15 minutes every two hours during the first 48 hours. Wrap the ice in a towel. Never put ice directly on the skin.\n2. Wear the elastic support during the day for two weeks. Take it off at night, but keep the fingers moving.\n3. Avoid lifting anything over 5 kg with the right hand. This includes the cat carrier, which Ling should carry for now.\n4. Start the gentle range-of-motion exercises on day four: slow circles and wrist flexion, ten repetitions, twice a day.\n5. If you need a painkiller, take ibuprofen only with food, and no more than 400 mg three times a day.\n6. Come back if the swelling does not go down after ten days, or if you cannot make a fist.\n\nWarning signs: numbness in the fingers, a cold or pale hand, or pain that wakes you at night. If any of these happen, go to the emergency department the same day and do not wait for the next review.\n\nNext review: 2025-12-22. The nurse will check the range of motion and decide whether the support can stop.\n\nNote from Hao: I did not do the exercises on day four because the first week was busy with the Dongguan preparation. Restarted on day nine.",
+   "date": "2025-12-10"
+  },
+  "m055": {
+   "text": "Dear Mr. Zhong,\n\nThank you for showing us the flat in Longgang last Saturday. We are writing to confirm the terms we discussed, so that we can prepare the lease before the end of the month.\n\nWe would like a twelve-month lease starting on 2026-10-01. The monthly rent of 6,800 RMB is acceptable to us, provided the deposit is two months' rent, paid at signing, and the agency fee is paid by you as the landlord, as we understood in the first meeting.\n\nWe ask for three repairs before we move in:\n1. The bathroom exhaust fan in the main bathroom needs a new motor. The current one makes a loud noise after ten minutes of use.\n2. The kitchen tap leaks at the base. A plumber should check the seal and the flexible hose.\n3. The balcony door lock does not latch from the outside. We would like it replaced before the first cold weekend in November.\n\nWe have one cat, Mochi, who is calm and used to living in a flat. We would like the lease to say clearly that small pets are allowed, so that there is no discussion later.\n\nIf you agree to these terms, please send the draft lease to my email by Friday 2026-09-04. Ling will be available on weekday evenings for the signing, and I can come on the Saturday morning of 2026-09-12 if that is more convenient for you.\n\nKind regards,\nHao Lin and Ling",
+   "date": "2026-08-27"
+  },
+  "m056": {
+   "text": "Dongguan second run plan (July 2026) - 中文和英文混在一起的工作笔记\n\nRun: 500 units in two lots of 250, both on Jinhe SMT line 2. Lot A starts first, lot B follows after the first-article sign-off.\n\nDates:\n- 7 月 6 日 周一：stencil 到货并做 incoming inspection。新的 stencil 厚度 0.12 mm，aperture 按 Ravi 的 rev C 文件改过。\n- 7 月 8 日 周三：lot A 上线，首件检验由 Yan Xiaolan 主持，我远程看 log。\n- 7 月 13 日 周一：lot B 上线。Mei 在现场，负责 final functional test with fixture B.\n- 7 月 17 日 周五：500 台全部通过 burn-in，24 小时 soak at 45 C。\n- 7 月 20 日 周一：包装，装箱单 must include the firmware tag.\n\nResources:\n- Hao 带两根 spare pogo pin、两个 USB-C cable、校准过的 thermocouple。fixture B 的 pogo pin 六月已经换过了，不需要再带一套。\n- Jinhe 提供 3 名 operator per shift，夜班不安排。\n- Mei 的 test lab 在 7 月中旬只有一台 power analyzer 可用，另一台送去校准了。\n\nRisks:\n1. 焊膏供应商换了批次，新批次需要重新做 reflow profile。Jinhe 说会在 7 月 1 日前给出结果，如果不过就要用旧批次，那样良率目标要调低。\n2. Lot B 的 firmware（tag kestrel-fw-2.4.1）还没有 freeze。如果到 7 月 1 日还没 freeze，我们就出 2.3.x 的版本，并且要写一份 deviation 给 Dana。\n3. Jinhe 额外给了 20 块板子做 failure analysis，这部分费用由我们和 Jinhe 各承担一半，Dana 已经签字。\n\nTargets:\n- First-pass yield target is 97 percent. Anything below 95 percent stops the line and triggers a review the same day.\n- Burn-in failures are counted per lot, not per board, so that one bad batch does not hide behind a good average.\n\nDecision logged: lot B uses fixture B only after Mei verifies the calibration sticker on the thermocouple, not before. I agreed with Ravi that the sticker check is the cheapest way to avoid repeating the lot 3 false alarm.\n\nOpen questions for Dana:\n- Do we ship lot A early if lot B slips? My answer is yes, but Dana wants to see the yield numbers first.\n- Who signs the final shipping release? Dana said she will sign, with Mei as the second signature.\n\nAfter the run: write the summary in the kestrel-docs release folder by 7 月 24 日. The summary must list every deviation, every replaced part and the final yield for each lot.",
+   "date": "2026-06-20"
+  },
+  "m057": {
+   "text": "BLE connection parameter update fails on iPhone - bug report (2026-07-10)\n\nSummary: during the connection parameter update that we request after bonding, iPhone devices reject the change. Android devices and one older iPhone accept it. The sensor stays connected but the interval never changes, so the logger keeps the high-power setting for the rest of the session.\n\nEnvironment:\n- Firmware: kestrel-fw 2.4.0 candidate, built on 2026-07-08 from the rev C tree.\n- Hardware: rev C prototype boards, lot 4, five units.\n- Phones tested: iPhone 15 (iOS 19.1), iPhone 13 mini (iOS 18.6), Pixel 8 (Android 15), Galaxy S24 (Android 15), and an older iPhone 11 used as the reference.\n- Sniffer: Nordic nRF52840 dongle with the BLE sniffer firmware, running on Tomasz's test bench in Kraków and on mine in Shenzhen.\n\nSteps to reproduce:\n1. Pair the phone with a fresh board. Bonding completes in about 2 seconds.\n2. The firmware requests the connection parameter update with a minimum interval of 15 ms, a maximum of 30 ms, a slave latency of 0 and a supervision timeout of 4000 ms.\n3. The phone returns the request as valid at the link layer.\n4. Watch the sniffer for the LL_CONNECTION_PARAM_REQ and the LL_REJECT_EXT_IND.\n\nObservation:\nOn the iPhone 15 the phone rejects the update with status 0x3B roughly four seconds later, after the first connection event on the new interval. On the iPhone 13 mini the rejection comes at the same point. The iPhone 11 accepts the change without any reject. Android accepts all parameters we tried.\n\nLog excerpt from the board (trimmed):\n[12.304] BLE: conn update req sent min=15 max=30 lat=0 to=400\n[16.611] BLE: peer rejected update status=0x3B\n[16.612] BLE: keeping conn interval 7.5 ms\n[16.613] PWR: high power profile held (session policy)\n\nHypotheses and what I tried:\n1. The supervision timeout is too short for the interval combination. Result: changing it to 6000 ms did not help the iPhone 15. Rejected.\n2. The interval is too narrow. Result: widening min and max to 10 to 50 ms still rejected. Rejected.\n3. Slave latency is the problem. Result: setting latency to 4 gave the same reject. Rejected.\n4. The phone wants the update only after service discovery. Result: no difference on the iPhone 15; the iPhone 11 now also rejects.\n5. The request is sent too early after bonding. Result: adding a delay of 2 seconds before the request made the iPhone 15 accept the change in 3 out of 10 runs. This is the best lead so far, but three out of ten is not a fix.\n\nWhat we know:\n- The change is only refused on iPhone when the request comes in the first few seconds after bonding.\n- Android is unaffected by timing in our tests.\n- The sniffer shows the phone's reject happens after its own internal check, not after a timeout.\n\nWhat we do not know:\n- Whether the iOS 19 stack has a rule we cannot see from the public spec.\n- Whether the rejection depends on the GATT profile version. Tomasz thinks the profile change from last month may matter.\n\nProposed next steps:\n- Tomasz: compare the GATT profile version history for the Apple request and check whether the notify queue change touches it.\n- Hao: run the delay test on 20 more connections with the iPhone 15 and the iPhone 13 mini, and capture every sniffer trace.\n- Ilona: repeat the test in Kraków with the new profile and send the captures before the sprint review.\n\nWorkaround for the release, if the fix is not ready: keep the high-power setting for the first 30 seconds and then request the update again. This costs about 0.6 mA average for the first minute and should be documented in the release notes.",
+   "date": "2026-07-10"
+  },
+  "m058": {
+   "text": "看门狗与恢复策略 读书笔记（2025-03-02）\n\n这本书是 Ravi 推荐的，讲的是资源受限设备的可靠性。我读了前六章，记下几个对 KESTREL 有用的点。\n\n第一，看门狗不是越频繁喂越好。书里的例子是一个设备每 10 毫秒喂一次狗，结果任务卡死的时候也一直在喂，狗根本起不到作用。正确做法是让每个关键任务自己报告一个活跃标记，由一个监控任务统一判断。\n\n第二，复位原因必须保存。断电复位、看门狗复位、软件复位、brownout 复位，看起来都是复位，但处理方式完全不同。作者建议把 reset cause 写进一个不会被擦掉的 RAM 区域，启动以后先读出来再清零。\n\n第三，恢复策略要分级。第一级是重试当前操作；第二级是重启某个子系统；第三级才是整机复位。书里给了一张表，每一级都写了允许的最大次数，超过以后要进入安全模式。我觉得 KESTREL 也应该这样做，尤其是 flash 写入失败的时候，不应该直接复位。\n\n第四，不要在中断里做太多事。作者用一个温度传感器的例子说明，如果在中断里做 I2C 读取，遇到总线挂起会直接卡住整个系统。\n\n第五，测试比代码更重要。作者建议每个恢复路径都要有一个专门的故障注入测试，例如在 flash erase 中间强制断电，然后检查设备能不能正常启动。这一点我们目前做得很少，Mei 说她可以在温度箱里加一个断电开关来做。\n\n读完前六章以后，我的第一个行动是把 flash erase 的喂狗间隔写成常量，放在配置头文件里。第二个行动是问 Tomasz，BLE 的断线重连是不是也有分级。剩下的四章下周再读。",
+   "date": "2025-03-02"
+  },
+  "m059": {
+   "text": "Notes from Mei's lab scheduling call, 8 Sep 2026.\nAttendees: Mei Zhou, Dana (async, comments below), Ravi (joined for the first 10 minutes), Hao.\n\nLab calendar for September and October:\n- Thermal chamber: only mornings from now on, 08:00 to 12:00, because the afternoon slot is needed for the power analyzer calibration. The Tuesday and Friday rule stays as it was.\n- EMC retest for the rev C enclosure is planned for the week of 12 October 2026. Mei needs the final enclosure drawing by 25 September.\n- Battery cycling test: 500 cycles on three coin cells, starting 14 September. Results due 2 October. Hao to write the summary.\n- Sniffer bench: one unit is broken and waiting for a replacement part from the supplier, expected in 3 weeks.\n\nDana's comments, sent by email before the call:\n1. The EMC retest is the first milestone for the rev C release. If it slips, the beta date moves too.\n2. She asks for a one-page summary after the battery cycling test, in English, with a clear pass or fail at the top.\n3. Dana asked whether we can run the EMC retest with the new firmware tag. Answer from Mei: yes, if the tag is frozen before 25 September.\n\nAgreements:\n- Mei will send the lab booking form to the team on Friday 11 September.\n- Ravi will confirm the enclosure drawing revision, which must match the one sent to Jinhe.\n- Hao will add the cycling test results to the kestrel-docs battery folder as soon as they are available.\n\nNot decided:\n- Whether the lab should buy a second sniffer bench. Mei thinks yes, Dana wants a cost estimate first.\n- Who covers the lab on the two days Mei is away in October. Nobody yet.\n\nNext call: 15 September 2026, same time, 10:00 Shenzhen time. Mei asked everyone to send their booking requests before that call so we can avoid double bookings.",
+   "date": "2026-09-08"
+  },
+  "m060": {
+   "text": "KESTREL sprint review #1 会议记录（2025-09-18，Nanshan 4F Lotus 会议室）\n参会：Dana（远程）、Tomasz（远程）、Ravi、Mei、我。记录：Hao。\n\n议程：\n- 上次 action items 的状态\n- rev B 现场退货分析\n- BLE 互操作进展\n- Q4 成本和产能\n- Dongguan 爬坡\n- 测试治具和文件管理\n- 下个 sprint 的范围\n\n0. 上次 action items。上一次 review 的 6 条 action 完成了 4 条。OTA 的 bootloader 验证还没做完，Tomasz 说会在本周五给出结果。治具 A 的校准记录已经补齐。Dana 问为什么 bootloader 那条拖了两周，我解释说是因为等 Tomasz 的 stack 版本。\n\n1. 现场退货。Qingdao 的冷库试点回来 14 台，其中 9 台有同一个问题：打开外壳后，环境 40 C 下纽扣电池的触点压力不够。Ravi 认为是电池座里的弹簧夹。Action：Ravi 在 2025-09-26 前把弹簧力的规格发过来。另外 5 台的问题各不相同，两台是 PCB 上的虚焊，一台是 BLE 天线的 matching 偏了，两台是 log 里找不到原因。我们决定把两台没找到原因的板子寄回 Shenzhen 做 X 光检查。\n\n2. 固件看门狗。两台设备出现循环重启，log 显示 IWDG 在 flash erase 过程中触发。决定：flash erase 的函数每 200 ms 喂一次狗。我负责这个改动，进 2.1.0 tag。Tomasz 问我为什么不把 erase 拆成小块，我的回答是拆块会让总擦除时间变长，而且 KESTREL 的 erase 只在 OTA 的时候发生，所以先喂狗更简单。Tomasz 同意但要求写进设计文档。\n\n3. BLE 互操作。Android 手机在 7.5 ms connection interval 下全部通过。iPhone 12 在绑定期间改变 interval 时会断开。Tomasz 说这是 stack 的已知问题，他会检查 GATT profile 里给 Apple 的 connection parameter 请求。Tomasz 要求我在他 review 完 diff 之前不要改 profile 文件。我问他 review 大概需要多久，他说取决于 Apple 的文档什么时候更新，所以没有明确日期。\n\n4. 功耗。Mei 在 rev B 板子上测到广播平均电流 22 uA，高于 18 uA 的目标。我负责看 LDO 的静态电流，下周给出数据。Mei 提醒，测量的时候要关掉 USB 调试口，否则 debugger 的电流会混进来。上一次的数据里可能就有这个问题，所以我们要重新测一遍。\n\n5. 成本。Dana 要求 Q4 订单前 BOM 降 6%。Ravi 会确认能不能把 47 uF 的 bulk cap 换成 22 uF 而不改稳压器。决定：先不换，等热测试的结果。Dana 说如果热测试通过，她会同意换，但是要 Ravi 先给出 ESR 的数据。\n\n6. Dongguan 爬坡。Jinhe 从 11 月起可以做到每月 300 台。首批的样品评审由 Mei 负责，我在电话里参加。Dana 问 Jinhe 的 SMT 线是不是只有一条，Mei 说目前是一条，第二条要等明年。\n\n7. 文档。每个固件改动都要在 kestrel-docs 仓库里加一行 changelog，Dana 要求 changelog 用英文写。我提出 changelog 的格式可以参考开源项目，Dana 说先按她的模板来，下个季度再统一。\n\n8. 测试治具。Mei 的治具 B 的 pogo pin 有两根磨损，需要更换，供应商在深圳宝安，三周交货。Action：Mei 下单。\n\n9. 文件服务器。kestrel-fw 的编译产物要归档到 build server，保留 90 天。Dana 说不要保留本地副本，以免版本混乱。Ravi 问那 90 天以前的版本怎么办，Dana 说需要的时候再找我们要。\n\n10. 蓝牙配对。我们决定 bonding 数据存在 external flash 的 sector 7，不再放在内部 flash。理由是 OTA 的时候内部 flash 会被整体擦掉。这个决定有一个代价：外部 flash 的读写速度慢，连接建立会多花大约 80 毫秒。Tomasz 说可以接受。\n\n11. 客户反馈。一家冷链公司要求每 10 分钟记录一次，而不是现在的 15 分钟。Dana 说先给他们看数据量的影响，不承诺。我算了一下，10 分钟的记录间隔会让每台设备的 flash 写入量增加一倍，寿命大概会从两年变成一年半。\n\n12. 面试。我们这周要面试一个 firmware 候选人，技术面由我主持，题目是 RTOS 里的优先级反转。Dana 希望我把评分表在周三之前交给 HR。\n\n13. 风险登记。风险 R3：BLE 认证审核可能延后两周，影响 11 月的 beta 发布。Ravi 负责跟进。风险 R4：Jinhe 的人员流动率很高，如果 SMT 的操作员换人，首件检验要重做。Mei 会和 Jinhe 的人事确认。\n\n14. 合规。CE 文件由 Ravi 负责，需要的 RF 测试报告在 10 月底前交给公证机构。Ravi 问能不能用我们自己的测试数据，Dana 说要用公证机构认可的实验室，所以我们只能提供原始数据。\n\n未决问题：\n- OTA 签名 key 的轮换谁负责？目前没人。Dana 下个 sprint 之前决定。\n- 深圳实验室 10 月份的 EMC 预扫描有没有档期？Mei 周二去查日历。\n- 低温下的 sleep 电流是否需要单独测？Tomasz 觉得需要，我觉得热测试里已经包含了。我们决定先问 Mei 的意见。\n\n下个 sprint：2025-09-22 到 2025-10-03。目标：关掉 rev B 的退货问题，合并 Apple 连接修复，拿到 BOM 签收。我个人的目标是 10 月 1 日之前完成 sleep mode 的回归测试，覆盖所有 advertising 的间隔配置。\n\n会后补充（中文）：这次 review 的节奏比上次好很多，Dana 没有一直打断。下次要把 Tomasz 的时间提前到 16:00 之前，不然他那边已经下班了。Ravi 的 PDF 命名还是很乱，我们说好统一叫 rev-B-schematic-vN.pdf。Mei 提醒大家，每次测试都要把环境温度和湿度写进表格第一行，不然没法对比。会议总共 70 分钟，比计划多了 10 分钟，主要是退货那一项讨论得太久。下次我会把时间盒子定死，每项不超过 8 分钟，超过的放到会后单独约。Dana 说她很满意我们把 14 项都过了一遍，她希望以后每次 review 都保留这种清单格式。最后，Ravi 提醒我把 sleep mode 的测试脚本放到共享目录里，不要只放在我的笔记本上，我答应周五之前做完。另外 Dana 还提醒我，下次 review 之前要先把上一次的 action items 状态发到群里，不要等到会上再说，这样大家可以提前准备。",
+   "date": "2025-09-19"
+  }
+ },
+ "cases": [
+  {
+   "id": "q01",
+   "type": "lexical",
+   "query": "How long should I ice my wrist according to Dr. Chen's instructions?",
+   "evidence": [
+    {
+     "id": "m054",
+     "quote": "Ice the wrist for 15 minutes every two hours during the first 48 hours."
+    }
+   ],
+   "also_ok": [],
+   "why": "Dr. Chen's list says how long each icing session lasts."
+  },
+  {
+   "id": "q02",
+   "type": "lexical",
+   "query": "青椒蒸多久会太软？",
+   "evidence": [
+    {
+     "id": "m050",
+     "quote": "青椒太软就不好吃了，蒸的时候不要超过 15 分钟。"
+    }
+   ],
+   "also_ok": [],
+   "why": "The note gives the steaming limit for the pepper dish."
+  },
+  {
+   "id": "q03",
+   "type": "lexical",
+   "query": "What is the first-pass yield target for the second Dongguan run?",
+   "evidence": [
+    {
+     "id": "m056",
+     "quote": "First-pass yield target is 97 percent."
+    }
+   ],
+   "also_ok": [],
+   "why": "The targets section of the July plan states the yield goal."
+  },
+  {
+   "id": "q04",
+   "type": "lexical",
+   "query": "Who will run the 100-board sample on lot 4?",
+   "evidence": [
+    {
+     "id": "m051",
+     "quote": "Yan Xiaolan will run a 100-board sample on lot 4 and send the results directly to you."
+    }
+   ],
+   "also_ok": [],
+   "why": "The corrective action list names the person who runs the lot 4 sample."
+  },
+  {
+   "id": "q05",
+   "type": "lexical",
+   "query": "How much current does the release workaround cost during the first minute?",
+   "evidence": [
+    {
+     "id": "m057",
+     "quote": "This costs about 0.6 mA average for the first minute and should be documented in the release notes."
+    }
+   ],
+   "also_ok": [],
+   "why": "The workaround paragraph gives the current cost for the first minute."
+  },
+  {
+   "id": "q06",
+   "type": "paraphrase",
+   "query": "At what times of day may the heat chamber be used starting now?",
+   "evidence": [
+    {
+     "id": "m059",
+     "quote": "only mornings from now on, 08:00 to 12:00, because the afternoon slot is needed for the power analyzer calibration."
+    }
+   ],
+   "also_ok": [],
+   "why": "The lab call notes restrict the chamber to mornings from now on."
+  },
+  {
+   "id": "q07",
+   "type": "paraphrase",
+   "query": "二月份视频形式的那次冲刺回顾，耗时多久？",
+   "evidence": [
+    {
+     "id": "m049",
+     "quote": "这次 review 的会议时长大概 55 分钟，比上次短。"
+    }
+   ],
+   "also_ok": [],
+   "why": "The personal note at the end gives the length of the February video review meeting."
+  },
+  {
+   "id": "q08",
+   "type": "paraphrase",
+   "query": "How many times did the device that began at the lowest temperature restart?",
+   "evidence": [
+    {
+     "id": "m048",
+     "quote": "The unit that started at -20 C reset once during the first 15 minutes of the soak."
+    }
+   ],
+   "also_ok": [],
+   "why": "The results list says the -20 C unit reset once during the soak."
+  },
+  {
+   "id": "q09",
+   "type": "paraphrase",
+   "query": "Which place did I reserve to stay during the Dongguan visit?",
+   "evidence": [
+    {
+     "id": "m047",
+     "quote": "Hotel is the Lakeside Inn near Songshan Lake, room booked under Veldt Dynamics."
+    }
+   ],
+   "also_ok": [],
+   "why": "The travel bullet names the hotel booked for the audit trip."
+  },
+  {
+   "id": "q10",
+   "type": "paraphrase",
+   "query": "What do we want the contract to state about animals?",
+   "evidence": [
+    {
+     "id": "m055",
+     "quote": "We would like the lease to say clearly that small pets are allowed, so that there is no discussion later."
+    }
+   ],
+   "also_ok": [],
+   "why": "The letter asks the lease to say small pets are allowed."
+  },
+  {
+   "id": "q11",
+   "type": "paraphrase",
+   "query": "那道塞肉的豆腐菜，最初是从谁那里学来的？",
+   "evidence": [
+    {
+     "id": "m043",
+     "quote": "这个做法是我高中的时候跟着妈妈学的，那时候我只会站在旁边递碗。"
+    }
+   ],
+   "also_ok": [],
+   "why": "The recipe note says the dish was learned from the mother."
+  },
+  {
+   "id": "q12",
+   "type": "paraphrase",
+   "query": "Which colleague reminded me to put the sampling rate into each capture's file name?",
+   "evidence": [
+    {
+     "id": "m052",
+     "quote": "Ilona 很细心，她提醒我 scope trace 的采样率要写进文件名，不然没法比较。"
+    }
+   ],
+   "also_ok": [],
+   "why": "The workshop notes say Ilona pointed out the sampling rate belongs in the file name."
+  },
+  {
+   "id": "q13",
+   "type": "lexical",
+   "query": "Which shelf does Mochi sleep on?",
+   "evidence": [
+    {
+     "id": "m003",
+     "quote": "she sleeps on the top shelf of the router cabinet"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says the cat sleeps on the top shelf of the router cabinet."
+  },
+  {
+   "id": "q14",
+   "type": "lexical",
+   "query": "折叠自行车是哪个月买的？",
+   "evidence": [
+    {
+     "id": "m009",
+     "quote": "我的折叠自行车是三月份买的"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory gives the month the folding bike was bought."
+  },
+  {
+   "id": "q15",
+   "type": "lexical",
+   "query": "Which supplier made the silicone gasket for the enclosure?",
+   "evidence": [
+    {
+     "id": "m038",
+     "quote": "外壳用的是佛山供应商提供的 silicone gasket"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory names the Foshan supplier of the silicone gasket."
+  },
+  {
+   "id": "q16",
+   "type": "lexical",
+   "query": "What is my JLPT target for July?",
+   "evidence": [
+    {
+     "id": "m019",
+     "quote": "目标是七月份考 JLPT N3 test"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory states the July JLPT N3 target."
+  },
+  {
+   "id": "q17",
+   "type": "lexical",
+   "query": "安溪铁观音是在哪里买的？",
+   "evidence": [
+    {
+     "id": "m025",
+     "quote": "我最喜欢的茶是安溪铁观音，每次都从我外公的老店买。"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says the tea is bought from the grandfather's old shop."
+  },
+  {
+   "id": "q18",
+   "type": "paraphrase",
+   "query": "Where is my workspace located?",
+   "evidence": [
+    {
+     "id": "m001",
+     "quote": "my desk is in the Nanshan R&D office"
+    }
+   ],
+   "also_ok": [
+    "m054",
+    "m024"
+   ],
+   "why": "The memory places the desk in the Nanshan R&D office."
+  },
+  {
+   "id": "q19",
+   "type": "paraphrase",
+   "query": "How does my family doctor like people to schedule visits?",
+   "evidence": [
+    {
+     "id": "m013",
+     "quote": "she prefers that patients book appointments online"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says the family doctor prefers online booking."
+  },
+  {
+   "id": "q20",
+   "type": "paraphrase",
+   "query": "我每年在伴侣生日那天做什么菜？",
+   "evidence": [
+    {
+     "id": "m021",
+     "quote": "Ling's birthday is on 14 October, and I always cook her favourite braised pork belly that night."
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says the owner cooks braised pork belly on the partner's birthday."
+  },
+  {
+   "id": "q21",
+   "type": "paraphrase",
+   "query": "Who needs to approve the heating settings before a batch goes out?",
+   "evidence": [
+    {
+     "id": "m017",
+     "quote": "a reflow profile check that Mei Zhou has to sign off before each lot ships"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says Mei Zhou signs off the reflow profile check before each lot ships."
+  },
+  {
+   "id": "q22",
+   "type": "paraphrase",
+   "query": "我现在自己拍板采购硬件的金额上限是多少？",
+   "evidence": [
+    {
+     "id": "m030",
+     "quote": "The team card limit was raised to 8000 USD in June, so I can order dev kits without asking Dana."
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory states the raised limit for ordering dev kits without approval."
+  },
+  {
+   "id": "q23",
+   "type": "paraphrase",
+   "query": "Which meat does my cat have a reaction to?",
+   "evidence": [
+    {
+     "id": "m028",
+     "quote": "Mochi is allergic to chicken"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says the cat is allergic to chicken."
+  },
+  {
+   "id": "q24",
+   "type": "paraphrase",
+   "query": "周末晨跑什么时候动身？",
+   "evidence": [
+    {
+     "id": "m032",
+     "quote": "我周日早上跟着跑步小组在深圳湾栈道集合，六点半出发。"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory gives the Sunday morning departure time for the run."
+  },
+  {
+   "id": "q25",
+   "type": "quiet",
+   "query": "What is the name of the university where I did my master's degree?",
+   "evidence": [],
+   "also_ok": []
+  },
+  {
+   "id": "q26",
+   "type": "quiet",
+   "query": "我的汽车是什么牌子的？",
+   "evidence": [],
+   "also_ok": []
+  },
+  {
+   "id": "q27",
+   "type": "quiet",
+   "query": "我小学是在哪个城市读的？",
+   "evidence": [],
+   "also_ok": []
+  },
+  {
+   "id": "q28",
+   "type": "quiet",
+   "query": "我的孩子叫什么名字？",
+   "evidence": [],
+   "also_ok": []
+  },
+  {
+   "id": "q29",
+   "type": "quiet",
+   "query": "What is my shoe size?",
+   "evidence": [],
+   "also_ok": []
+  },
+  {
+   "id": "q30",
+   "type": "quiet",
+   "query": "我最喜欢的足球队是哪一支？",
+   "evidence": [],
+   "also_ok": []
+  }
+ ]
+}

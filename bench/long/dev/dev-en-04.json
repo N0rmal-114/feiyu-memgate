@@ -1,0 +1,611 @@
+{
+ "world": "dev-en-04",
+ "language": "en",
+ "persona": "A retired history teacher from Ohio spending a year travelling around New Zealand in a campervan.",
+ "memories": {
+  "m001": {
+   "text": "I taught American history at Harlan Ridge High School in Ohio for 31 years before I retired.",
+   "date": "2025-01-06"
+  },
+  "m002": {
+   "text": "My daughter Ruth lives in Columbus with her husband and my grandson Owen, who is nine and loves dinosaurs.",
+   "date": "2025-01-22"
+  },
+  "m003": {
+   "text": "My sister Carol lives in Tucson and phones me every Sunday evening, usually after her tennis lesson.",
+   "date": "2025-02-03"
+  },
+  "m004": {
+   "text": "The campervan is a 2014 Mercedes Sprinter that I named Juniper; I bought it from a retired nurse in Dayton.",
+   "date": "2025-02-17"
+  },
+  "m005": {
+   "text": "My blood pressure medicine is lisinopril, 10 mg, one tablet each morning with a glass of water.",
+   "date": "2025-03-09"
+  },
+  "m006": {
+   "text": "I have given a talk to the Miami Valley history society every March for nine years running.",
+   "date": "2025-03-28"
+  },
+  "m007": {
+   "text": "Priya Raman, my old chemistry colleague, has agreed to join me in the van for the Queenstown leg in January.",
+   "date": "2025-04-12"
+  },
+  "m008": {
+   "text": "My editor at Blue Heron Press is Lydia Corvin; she prefers email to phone calls before ten in the morning.",
+   "date": "2025-05-30"
+  },
+  "m009": {
+   "text": "The working title of my canal book is Water Level, and the publisher wants the full draft by 1 September 2026.",
+   "date": "2025-06-14"
+  },
+  "m010": {
+   "text": "Juniper's diesel heater draws from the same tank as the engine, so I never let the fuel drop below a quarter.",
+   "date": "2025-07-04"
+  },
+  "m011": {
+   "text": "Hemi Walker runs a campground in Taupo and offered me a free powered site if I helped him fix his fencing.",
+   "date": "2025-07-21"
+  },
+  "m012": {
+   "text": "I am allergic to penicillin; my doctor wrote that on the card I keep in my wallet.",
+   "date": "2025-08-09"
+  },
+  "m013": {
+   "text": "My hiking boots are Salomon size 11, and I had the soles replaced in Columbus in July.",
+   "date": "2025-08-27"
+  },
+  "m014": {
+   "text": "Our flight from Columbus to Auckland leaves on 2 September and connects through Los Angeles.",
+   "date": "2025-09-03"
+  },
+  "m015": {
+   "text": "I booked only one walk in advance, the Tongariro Alpine Crossing, and the shuttle leaves the car park at 6:45 am.",
+   "date": "2025-10-11"
+  },
+  "m016": {
+   "text": "I bought a second-hand Kindle and loaded it with eleven biographies of Abraham Lincoln.",
+   "date": "2025-11-02"
+  },
+  "m017": {
+   "text": "Ruth thinks I should not drive Juniper on the Desert Road after dark, and I have promised to follow her advice.",
+   "date": "2025-11-18"
+  },
+  "m018": {
+   "text": "My dentist in Columbus, Dr. Haldane, says tooth 19 needs a crown before I travel abroad.",
+   "date": "2025-12-01"
+  },
+  "m019": {
+   "text": "On Christmas Day I ate cold ham at a campsite in Kaikoura and video-called Carol from the picnic table.",
+   "date": "2025-12-24"
+  },
+  "m020": {
+   "text": "Priya wants to swim with seals at Kaikoura; I would rather watch them from the car park.",
+   "date": "2026-01-09"
+  },
+  "m021": {
+   "text": "The fridge in Juniper died near Te Anau, and a mechanic in Invercargill repaired it for 240 dollars.",
+   "date": "2026-01-16"
+  },
+  "m022": {
+   "text": "Carol mailed me a box of buckeye candies to Dunedin, and it arrived half melted.",
+   "date": "2026-02-02"
+  },
+  "m023": {
+   "text": "Our Thursday quiz team at a pub in Wanaka is called the Dusty Archivists, and we came second in February.",
+   "date": "2026-02-20"
+  },
+  "m024": {
+   "text": "I learned the ukulele in Wanaka from a retired dentist named Gus, who charges nothing but scones.",
+   "date": "2026-02-27"
+  },
+  "m025": {
+   "text": "Hemi's wife Aroha cooks the best hangi I have ever eaten, and she still uses the same corrugated iron lid.",
+   "date": "2026-03-13"
+  },
+  "m026": {
+   "text": "Juniper's registration has to be renewed by 30 April, and the post office in Nelson can do it.",
+   "date": "2026-03-21"
+  },
+  "m027": {
+   "text": "I stopped drinking coffee after noon in March, because it kept me awake in the van.",
+   "date": "2026-04-03"
+  },
+  "m028": {
+   "text": "Ruth is flying out to meet me in Queenstown on 16 May and will stay one week.",
+   "date": "2026-04-26"
+  },
+  "m029": {
+   "text": "A cheap prepaid SIM from a corner shop in Hamilton lasted me 30 days and cost 30 dollars.",
+   "date": "2026-05-08"
+  },
+  "m030": {
+   "text": "The mud pools at Rotorua smell like rotten eggs, and Priya says the smell stays in your clothes for days.",
+   "date": "2026-05-21"
+  },
+  "m031": {
+   "text": "My favourite pub in Hokitika is the Blue Duck, which keeps a whiteboard of the local rainfall records.",
+   "date": "2026-06-03"
+  },
+  "m032": {
+   "text": "I bought a fishing licence for the Mataura River in Southland for the 2026 season.",
+   "date": "2026-06-18"
+  },
+  "m033": {
+   "text": "Dr. Ngaio Fenwick in Nelson is my local doctor while I am in the South Island.",
+   "date": "2026-07-02"
+  },
+  "m034": {
+   "text": "My favourite biscuits are Ginger Nuts; a tin from the supermarket lasted me two days.",
+   "date": "2026-07-29"
+  },
+  "m035": {
+   "text": "Lydia asked me to cut the Lincoln anecdote from chapter four because it repeats the introduction.",
+   "date": "2026-08-11"
+  },
+  "m036": {
+   "text": "The Milford road closed for avalanche control on the day I planned to drive it, so I went to Te Anau instead.",
+   "date": "2026-08-25"
+  },
+  "m037": {
+   "text": "I plan to sell Juniper in Wellington on 5 October and fly home to Ohio through Auckland and Honolulu.",
+   "date": "2026-09-04"
+  },
+  "m038": {
+   "text": "Priya and I agreed to split the Wellington flat rent 55 percent to me and 45 percent to her.",
+   "date": "2026-09-12"
+  },
+  "m039": {
+   "text": "The first thing I bought in New Zealand was a pair of wool socks from a shop in Paihia.",
+   "date": "2025-09-20"
+  },
+  "m040": {
+   "text": "My late wife Joan died in 2022, and I still keep her reading glasses in the glovebox of the van.",
+   "date": "2025-05-11"
+  },
+  "m041": {
+   "text": "Dear Lydia,\n\nThank you for your note of 3 January. I have read your comments on the first six chapters twice, and I agree with most of them. Chapter two is too long; the lock-tenders' wages can move into an appendix. I am not yet persuaded about cutting the Zanesville flood story, because it is the only place where a reader can see how the canal board really made decisions under pressure.\n\nHere is what I propose for the next stage. First, I will deliver a revised chapter one by 28 February. Second, I will ask Dr. Imogen Hartwell at Ohio State to check my dates for the 1825 survey against the state archive microfilm, because I could not get to Columbus myself before the holidays. Third, I will send the bibliography in its final form by 15 April, with the canal board minutes listed separately from the newspapers.\n\nOn the budget question: I accept the reduced fee for illustrations, but I would like to keep the map of the Miami Valley lock sequence in full colour. The one you sketched has the wrong position for Lock 27, which sits closer to Piqua than to Troy. I have attached my own tracing.\n\nRegarding the schedule, my travel plans are fixed for the next ten months. I leave Auckland in the van on 8 September, so any proof corrections must reach me by email. Please send them to the address on my letterhead and copy my daughter Ruth, who has agreed to forward anything urgent.\n\nWith thanks and warm regards,\nDale Whitcomb",
+   "date": "2025-01-14"
+  },
+  "m042": {
+   "text": "Notes for my March talk, Ohio's Water Road, Miami Valley history society, Thursday 13 March, 7 pm, the lecture room on the second floor.\n\n1. Why the canal mattered. Before the canals, moving a barrel of flour forty miles overland cost more than shipping it to New Orleans. Say this slowly and let the room do the arithmetic.\n2. The Miami and Erie Canal ran about 250 miles from Cincinnati to Toledo. Construction began on 4 July 1825 at Licking Summit, near Newark. Start with the groundbreaking photograph, not the map.\n3. Packet boats: the passenger packet carried people at about five miles an hour, and the driver blew a horn at every lock so the lock-keeper could get ready.\n4. Lock-keepers were paid about 200 dollars a year by the state. Wives often kept the books, and several ledgers survive in the county archive. Mention Mrs. Adah Pruett, whose ledger I have photocopied.\n5. Slides: fourteen in total. Slide nine is the 1831 toll schedule from the commissioners report. Hand out copies of that schedule only, not the whole report.\n6. Timing: 25 minutes of talk, 10 minutes for questions. Ask Ruth to check the projector cable before I arrive, because the adapter in the church hall did not fit last year.\n7. Likely questions. Why did the canal die? Mainly the railroads, though the 1913 flood finished off the last sections. Who paid for the locks? The state, through bonds that were not repaid until the 1860s. If time allows, mention the Dayton branch.\n\nTo do before Thursday: print the schedule, buy a spare slide carousel, email the society secretary to confirm the room, and bring the green folder with the photocopies. Do not forget the water bottle; the heating in that room is unreliable.",
+   "date": "2025-03-02"
+  },
+  "m043": {
+   "text": "Juniper, first proper week on the road. I wrote this in the evening with my boots off and a blanket over my knees.\n\nThe heater in the van ran dry at three in the morning on the Coromandel road. I had to pull into a layby near Tapu and sit with the engine idling until the sun came up over the hills. The fuel gauge had been lying to me for a day, and I had been trusting it. Lesson noted: I now check the dipstick and the tank by hand every morning, before the coffee.\n\nThe people at the holiday park in Thames were kinder than I deserved. A woman named Bev walked over in her dressing gown to show me how to empty the grey water tank without splashing my shoes. She said her husband did the same thing for thirty years and never once learned it.\n\nI wrote to Ruth from the park. The message was short, because the signal drops if you stand anywhere but the washroom doorway. I told her I had driven nearly two hundred kilometres without touching a motorway. She replied that I had sounded like a man who had discovered fire.\n\nTomorrow I plan to go to Whitianga and see the boat harbour. Nothing about it is urgent. The map says there is a cafe on the wharf that sells pies, and I intend to test that claim.",
+   "date": "2025-09-10"
+  },
+  "m044": {
+   "text": "Plan for the North Island leg, 8 September to 3 October 2025. Tentative, but I intend to keep to the days and the times where I can.\n\nDay 1, Monday 8 September: collect Juniper from the depot in Papakura at 9:00 am. Paperwork takes about forty minutes. Lunch in Thames. Overnight at the Kauaeranga Valley DOC campsite, which costs 15 dollars a night and has no power.\n\nDay 2, Tuesday 9 September: Hot Water Beach at low tide. The tide table says low water is 7:12 am, so I will dig from 6:30 am. Drive on to Whitianga and stay at the holiday park by the harbour.\n\nDay 3, Wednesday 10 September: Coromandel town in the morning. The Driving Creek railway runs at 11:00 am and must be booked ahead; the ticket is 35 dollars. Overnight at the Coromandel campground, and check the water pressure before bed.\n\nDay 4, Thursday 11 September: drive to Rotorua via Tauranga. Te Puia geothermal valley at 2:00 pm, then the lakefront campground. Buy diesel in Rotorua because the price drops after the Taupo turnoff.\n\nDay 5, Friday 12 September: Taupo. Arrive at Hemi Walker's campground by 4:00 pm and go to bed early.\n\nDays 6 and 7, Saturday 13 and Sunday 14 September: slow lake walk on Saturday, a long lie-in, and dinner at Hemi and Aroha's house on Sunday evening.\n\nDay 8, Monday 15 September: Huka Falls walk at 10:00 am, then a slow afternoon. Tongariro is not booked yet; leave that decision for the Ohakune visitor centre.\n\nDay 9, Tuesday 16 September: check the forecast the night before. If the Desert Road is windy, wait. Otherwise leave Taupo by 6:00 am so that the Desert Road is clear before dusk, and reach Ohakune for an early lunch.\n\nDay 10, Wednesday 17 September: Ohakune to Napier by the Napier-Taihape road. Stop at the lookout above the gorge. Napier campground check-in at 5:00 pm. Walk the art deco district on Saturday, not today.\n\nDay 11, Thursday 18 September: rest day. Laundry at 8:00 am, before the queue forms. Write the postcards to Carol and to Owen.\n\nDay 12, Saturday 20 September: Napier art deco walk at 2:00 pm, booked through the visitor centre for 20 dollars per person. Then the tearoom on Emerson Street, if it is still open.\n\nDays 13 to 15, Sunday 21 to Tuesday 23 September: Masterton, then Featherston, then the Wairarapa wine trail. Priya will message me the names of two wineries she wants to avoid.\n\nDay 16, Wednesday 24 September: Wellington. Park at the campground in Petone. Check the ferry timetable for Picton on Friday.\n\nDays 17 to 20, Thursday 25 to Sunday 28 September: spare days. Use them for repairs, the museum, and the trip to the lighthouse. Do not spend more than two nights in one place without a reason.\n\nDay 21, Monday 29 September: Wellington to Picton on the early ferry, departure at 6:30 am. Book the vehicle space in advance and tell the crew the van is taller than it looks.\n\nDays 22 to 25, Tuesday 30 September to Friday 3 October: Marlborough, then the Nelson post office for the mail, then a slow return to the Picton terminal for the crossing to the South Island.\n\nBudget for the leg: 1,900 dollars for fuel, campsites, tickets and food, not counting the ferry. Priya keeps the fuel log. I keep the map and the list of meeting points. Neither of us is allowed to change the plan without telling the other.",
+   "date": "2025-08-30"
+  },
+  "m045": {
+   "text": "Juniper and the Desert Road, again, but this time the trouble was the cold.\n\nWe left Taupo late, which was my fault. I had spent too long in the laundry queue, and by the time I reached the top of the plateau the wind had come round from the west and the temperature on the dash read four degrees. The heater came on, ran for ten minutes, and then stopped. I could hear it clicking like a clock with a stone in it.\n\nI pulled into the Ohakune lookout and sat with the hazard lights on. A lorry driver stopped to ask if I was all right. He had a dog in the cab that looked at me as though I should have known better. I told him I did, and that the dog was right.\n\nThe fault turned out to be the fuel line, which had cooled and been slow to prime. I bled it with the little hand pump under the seat, and the heater came back on about twenty minutes later. I am writing down the procedure in the back of the logbook so that I do not have to remember it. It is a single page.\n\nI did not sleep well that night in Ohakune. The campground is quiet, but my knees were sore from kneeling on the floor of the van. I thought about Joan, who would have had the whole thing fixed in a tenth of the time with a cup of tea and a paperclip.\n\nTomorrow I will go to Napier and walk the art deco streets. The forecast is good. I will check the wind forecast again before leaving Taupo tomorrow.",
+   "date": "2025-09-27"
+  },
+  "m046": {
+   "text": "Joan's chili con carne, the way I make it now, for four people. Makes about two litres, freezes well.\n\nIngredients:\n- 1 kg lean ground beef\n- 2 tablespoons olive oil\n- 1 large yellow onion, diced small\n- 1 green pepper, diced\n- 4 cloves garlic, crushed\n- 3 tablespoons chili powder, the mild Ohio brand is fine\n- 2 teaspoons ground cumin\n- 1 teaspoon dried oregano\n- 1 teaspoon smoked paprika\n- 1 can crushed tomatoes, 800 g\n- 1 can kidney beans, 400 g, drained and rinsed\n- 250 ml beef stock\n- 1 tablespoon cocoa powder, unsweetened\n- 1 teaspoon brown sugar\n- salt and black pepper\n\nMethod:\n1. Heat the oil in the heavy pot over medium heat. Add the onion and pepper and cook for eight minutes, until soft.\n2. Add the garlic and stir for one minute. Add the chili powder, cumin, oregano and paprika and cook for thirty seconds, stirring all the time, so that the spices bloom but do not burn.\n3. Turn the heat to high. Add the beef and break it up. Brown it properly, about ten minutes. Do not drain it unless there is more than two tablespoons of fat.\n4. Add the tomatoes, stock, cocoa and sugar. Bring to a simmer, then lower the heat and cook uncovered for 45 minutes, stirring every ten minutes.\n5. Add the drained beans and cook for another 20 minutes. Taste, then add salt and pepper. If the chili is too thick, add a splash of water, not more stock.\n\nServe with grated cheddar, sour cream and a pan of cornbread. Joan always said the chili is better the second day. She was right every time, and I have stopped arguing about it.",
+   "date": "2025-10-03"
+  },
+  "m047": {
+   "text": "Dale, this is the list of house rules you and Priya agreed for the Wellington flat from 1 October. Please read it once and then stick it on the fridge.\n\n1. Quiet hours run from 10:00 pm to 7:00 am on weeknights and from 11:00 pm to 8:00 am at weekends. Headphones are fine at any time.\n2. Bins: the yellow recycling goes out on Tuesday night, the general rubbish on Thursday night. Whoever sees the bin lorry first is not responsible for taking the bins in.\n3. Kitchen rota: Dale takes Mondays and Thursdays, Priya takes Tuesdays, Wednesdays and Saturdays. Sundays are shared and nobody cooks for anyone else on Sundays unless invited.\n4. Guests may stay at most two nights in a row and no more than four nights in any calendar month. Tell the other person at least a day ahead.\n5. Showers are limited to five minutes when the water heater is on the low setting. There is a timer on the wall by the sink. Respect it.\n6. The second bedroom has no heater. Priya has agreed to use the electric blanket and to keep the door shut. Dale will not borrow the blanket without asking.\n7. Shopping: buy shared items on the list stuck inside the cupboard door. Keep receipts in the blue tray. Anything over 30 dollars needs the other person's agreement first.\n8. Smoking is not allowed anywhere in the flat, including the balcony.\n9. Repairs: report any fault to the landlord's agent in writing, with a photograph. Do not call the plumber directly without telling the other person.\n10. Either of us may end this arrangement with one calendar month's notice in writing. We will review these rules in March.",
+   "date": "2026-09-19"
+  },
+  "m048": {
+   "text": "Note from Dr. Sione Taufa, Dunedin, after my knee appointment on 5 December. Written up on the back of the clinic card so I would have it in the van.\n\nThe injury is a sprain of the medial ligament, grade two. There is no fracture on the X-ray. Expect six weeks before you can kneel comfortably and about ten weeks before you can walk the long hills without a brace.\n\nFor the first ten days: rest the knee, elevate it at night with a pillow under the calf, and use ice in a cloth for fifteen minutes, four times a day. Do not ice it directly on the skin.\n\nIbuprofen 400 mg is permitted with food, up to three times a day, for no more than five days. Do not take it on an empty stomach. Do not accept any antibiotic that a pharmacist offers without first reading out your full drug history to them.\n\nStart the exercises on day eleven: heel slides in the morning, ten repetitions, then the stationary bike for ten minutes at low resistance. Stop at any sharp pain. A dull ache the next morning is acceptable.\n\nReturn to the clinic if the knee swells again overnight, if it locks, or if you develop a fever above 38.5 degrees. Do not wait for a routine appointment in those cases; go to the after-hours desk at the hospital in Dunedin.\n\nYou may drive once you can brake fully without pain, which should be about two weeks. Use the automatic transmission setting on Juniper only if you have the manual version of the knee support on the seat, otherwise leave the van parked.",
+   "date": "2025-12-08"
+  },
+  "m049": {
+   "text": "Plan for the South Island, from Kaikoura to Queenstown, January 2026. Written on 5 January on the back porch of the campground in Kaikoura. Priya is in the room behind me, pretending she is not reading this over my shoulder.\n\nFriday 9 January, Kaikoura. Priya has booked the seal swim tour for 8:00 am with a company near the wharf. Pick up sandwiches from the bakery before 7:30 am, because it sells out. Afternoon free for the walk to the peninsula lookout, about ninety minutes return.\n\nSaturday 10 January, Kaikoura to Christchurch. Driving time is about two hours and forty-five minutes without stops. Leave by 9:00 am. Arrive at the Richmond holiday park by 4:00 pm and check in at the desk. The gate code is on the back of the booking email, not on the website.\n\nSunday 11 January, Christchurch. Canterbury Museum opens at 10:00 am. Spend at least two hours in the natural history gallery and the Maori collection. Priya wants the cathedral square in the afternoon; I want the tram ticket office, which is open until 4:30 pm. We have agreed to split the day in half.\n\nMonday 12 January, Christchurch to Arthur's Pass. Leave by 8:30 am. Stop at the Devil's Punchbowl Falls, a fifteen minute walk from the car park, and do not attempt the track to the top of the falls in these conditions. Overnight at the Arthur's Pass campground, which has no shower.\n\nTuesday 13 January, Arthur's Pass to Greymouth. The descent to the coast is steep. Use the lower gears and keep the speed under 60. The brewery tour in Greymouth starts at 11:00 am, and the tasting room closes at 2:00 pm, so do not dawdle over lunch.\n\nWednesday 14 January, Greymouth to Franz Josef. The glacier guided walk departs at 9:30 am from the visitor centre and costs 60 dollars each. Book the day before, not on the morning. Afternoon: drive the lake road slowly and stop at every lookout that has a bench.\n\nThursday 15 January, Franz Josef to Wanaka via the Haast Pass. Expect six hours of driving with the pass in the middle. Lunch at Makarora café, which closes at 3:00 pm. Overnight at the Wanaka lakeside campground, where the wifi works only in the office.\n\nFriday 16 January, Wanaka to Te Anau. Leave by 9:30 am. Arrive at the Lakeside Holiday Park in Te Anau by 2:00 pm. Check the fridge and the gas before you leave Wanaka, because the mechanics in Te Anau are busy after lunch.\n\nSaturday 17 January, Milford Sound day trip. The boat is at 11:20 am from the terminal. Tickets must be booked by Thursday night. Expect the road to be closed for an hour at roadworks at Eglinton; allow for it in the timing.\n\nSunday 18 January, Te Anau. Rest day. Laundry, fuel, groceries and a walk along the lake shore to the wildlife centre. Do the fridge test again in the afternoon.\n\nMonday 19 January, Te Anau to Queenstown. Two hours and thirty minutes by the lake road. Check in at the Queenstown campground by 3:00 pm. Priya's flight from Christchurch lands at 1:15 pm on Tuesday, so I will collect her from the airport at 2:30 pm on Tuesday 20 January.\n\nWednesday 21 January, Queenstown. Gondola up the hill at 2:30 pm, and the luge run afterwards if the knee allows. Dinner at the place by the lake that Hemi recommended.\n\nThursday 22 January, Arrowtown walk in the morning, then a slow drive to Dunedin to arrive by Friday evening. Carol has asked me to send her a photograph of the van in front of the lake.\n\nBudget for the South Island leg: 2,400 dollars, not including the Queenstown week with Priya, which we split evenly. Priya keeps the receipts. Fuel is my responsibility on the Haast and Lindis passes, because the van burns more on the climbs.",
+   "date": "2026-01-05"
+  },
+  "m050": {
+   "text": "Notice for guests of the holiday park, Te Anau. Please read on arrival and keep the card in the van.\n\nQuiet hours: 10:00 pm to 7:00 am. Generators may be run only between 9:00 am and 6:00 pm, and never for longer than two hours at a time. Please use the electric hook-up instead where the site has one.\n\nWater: the tap at the dump station is for grey water only. Do not wash the bicycles at the dump station. The potable tap is by the amenities block, and the hose is marked with a blue band.\n\nRubbish: general waste goes into the green bins behind site 14. Recycling goes into the blue crates, which are emptied on Mondays and Thursdays. Cardboard must be flattened.\n\nFires: fires are not permitted anywhere on the grounds. Barbecues must be used on the stone platforms only, and never under the trees.\n\nFridge and gas: guests should check that their gas is switched off at night. The office can refill cylinders from 8:00 am to 5:00 pm on weekdays and from 9:00 am to noon on Saturdays. There is no refilling on Sundays.\n\nVisitors: day visitors must register at the office before 6:00 pm. Vehicles not registered at the office will be moved from the grounds at the owner's cost.\n\nWe are sorry for the closure of the laundry on the second Tuesday of the month, for the regular drain clearance. The dishwashing sink in the shared kitchen is also out of order until the plumber returns, so please use the sinks by the laundry block.\n\nThe owners wish you a safe journey and good weather on the lake road.",
+   "date": "2026-01-27"
+  },
+  "m051": {
+   "text": "Notes from the call with Lydia, 11 February, about the revised draft. She was on speaker in her kitchen and the dog kept barking at the end, so I have tidied these up afterwards.\n\nStructure: Lydia wants the book to open with the survey and close with the railroads, which I think is right. She proposes moving the lock-keepers chapter to position three, not position two. I said I would look at the page count before agreeing.\n\nWord count: the manuscript now stands at about 84,000 words, which is 9,000 over the contract figure. Lydia says the press will accept up to 88,000 if the illustrations are kept. We agreed that the appendix on wages goes, provided the figures appear in the chapter text as a table of three rows.\n\nImages: we have permission for fourteen images from the county archive and two from the historical society. The lock map from my own tracing stays in colour. The photograph of the groundbreaking needs a credit line that reads Courtesy of the county archive, and the archive wants a copy of the final page proofs before publication.\n\nIndex: Lydia will hire the indexer, a Mrs. Tova Brennan who has done two canal histories already. The index is to be delivered by 30 June. I need to send the list of proper names by 15 May so she has time to cross-check.\n\nCopyedit: the copyeditor will return the marked manuscript on 17 July. I have agreed to answer queries within five working days. Lydia says the answers are more important than the speed of my replies, and I agreed.\n\nOpen points: the title of the chapter on the Zanesville flood. Lydia dislikes Flood at Zanesville. I suggested High Water. She will think about it.\n\nNext call: Thursday 14 May, 10:00 am my time, which is 4:00 pm in the UK office. She will send a calendar invitation. Do not accept it from the phone; use the laptop.",
+   "date": "2026-02-11"
+  },
+  "m052": {
+   "text": "Problem description for Harold at the garage in Greymouth, which I am sending to my own notes so that I can explain it clearly if I need to ring a second mechanic.\n\nOn Thursday 5 March, about 20 kilometres north of Haast, the coolant warning light came on for the first time. The temperature gauge had not moved above the middle mark. I pulled over, let the engine cool for forty minutes, and checked the expansion tank. It was about a third full. I topped it up with the premixed coolant I carry in the back, roughly 2 litres.\n\nI drove on for another 30 kilometres. The light came on again, then went out after the climb to the top of the pass. I kept the speed below 80 and avoided the long hills in the top gear.\n\nWhat I checked on the roadside: the radiator cap, which seals correctly; the top radiator hose, which is warm but not swollen; the drive belt, which has no visible cracks. I could not see any leak under the van. There was a faint sweet smell from the engine bay on the second stop.\n\nWhat I tried in Haast: nothing useful, because the garage there was closed for the day and the owner had gone fishing. I bought a bottle of water and a sandwich and drove on.\n\nWhat I have now: the warning light stays off when the engine is cold, comes on after about twenty minutes of steady driving at 90 kilometres an hour, and goes off after I stop for ten minutes. I have not yet checked the thermostat. The van has 118,000 kilometres on the clock, and the water pump was replaced in 2022 according to the logbook from the nurse in Dayton.\n\nWhat I want from the garage: a pressure test of the cooling system, a check on the thermostat, and an opinion on whether the head gasket could be the cause. I have been told that the sweet smell is a warning sign. If you find a leak, please give me the price before doing the work. I can wait in Greymouth until Monday.\n\nFor the record, the last service was in Nelson in November, and the mechanic there charged me 380 dollars for the oil, filters and brake fluid.",
+   "date": "2026-03-06"
+  },
+  "m053": {
+   "text": "Aroha's pavlova, as written down by me in her kitchen on 22 March. Serves eight, and it must be eaten the same day.\n\nIngredients:\n- 4 egg whites, at room temperature, about 120 g\n- 220 g caster sugar\n- 1 teaspoon cornflour\n- 1 teaspoon white vinegar\n- 1 teaspoon vanilla essence\n- 300 ml cream, lightly whipped to soft peaks\n- 2 kiwifruit, sliced thin\n- 1 cup of passionfruit pulp, about 4 fruit\n- a handful of fresh raspberries\n\nMethod:\n1. Heat the oven to 130 degrees, fan forced. Draw a circle of about 20 centimetres on a sheet of baking paper and put it on a tray.\n2. Whisk the egg whites in a very clean bowl until they hold stiff peaks. Make sure no yolk has got in, because it will stop them rising.\n3. Add the sugar one spoonful at a time, whisking well after each addition. The meringue should be glossy and not gritty when rubbed between two fingers.\n4. Fold in the cornflour, vinegar and vanilla with a metal spoon, gently.\n5. Spread the meringue inside the circle, making a well in the middle. Put it in the oven and immediately turn the oven down to 100 degrees.\n6. Bake for 75 minutes, then turn the oven off and leave the pavlova inside with the door ajar for at least one hour. Aroha says the cooling is the important part.\n7. Just before serving, spoon the cream into the middle, top with the kiwifruit, the raspberries and the passionfruit pulp.\n\nAroha's rule: the outside should crack when you cut it, but the inside must still be soft like marshmallow. If it is hard all the way through, the oven was too hot. Serve it within two hours of building it.",
+   "date": "2026-03-29"
+  },
+  "m054": {
+   "text": "Dear Ruth,\n\nI am writing this at the table in the van with the heater on, which is a sign that it is cold here already. The campground at Tekapo gave me a site facing the lake and I have spent the last two evenings watching the light change on the hills. I thought you would like to know that I have finally been to the observatory, the one with the telescope the public can look through on clear nights, and that I saw Saturn for the first time since I was a boy.\n\nYou asked about the money. I am fine. The pension arrives on the first of the month and I have set the monthly budget at 1,400 dollars for the van, the fuel and the food, which is tight but workable. The biggest expense this quarter was the fridge repair in January, which I will not complain about, and the new tyre in February, which cost more than I like to say out loud.\n\nAbout Owen: please give him my love and tell him that the fossil shop in Greymouth had a replica of a dinosaur tooth in a plastic box for six dollars, and I bought him one. It is in the top drawer of the wardrobe at your house. I was going to post it but the post office in Franz Josef would have taken three weeks, so I am keeping it until I see you. He may not believe it is from New Zealand. Tell him it is genuine, which is partly true.\n\nI have started on the chapter about the lock-keepers and it is going better than I expected. Lydia's notes are harsh but fair. I have realised that the best material in the book is the material that the county archive nearly threw away, which seems fitting for a history of ditches and water.\n\nI have also been going through the box of Joan's photographs that you sent me in the autumn. There is one of the two of us at the Cedar Point beach in 1989 with you on my shoulders, and I have propped it on the dashboard. It makes the drive to the coast more pleasant, though it has been bumped loose twice.\n\nCarol rang from Tucson on Sunday, as always. She says the saguaro in her front yard has put out a new arm and that she is convinced it is showing off. Give my regards to Thomas as well.\n\nPlease take care of your back when you lift the storage boxes. Do not let Owen help with the heavy ones.\n\nAll my love,\nDad",
+   "date": "2026-04-14"
+  },
+  "m055": {
+   "text": "Talk notes, Otago goldfields, for the volunteer evening at the museum in Lawrence, 2 May. Fifteen minutes, then questions.\n\nThe basic story: alluvial gold was found in the Tuapeka district in 1861. A prospector named Harry Dolan is credited with finding the first payable gold at a gully that now bears his name. Be careful with the exact date; the museum's own label says 1861, and the archive record says the discovery was reported in June.\n\nNumbers to quote: by the end of 1862 the district had roughly 11,000 miners in the Tuapeka field alone, according to the government returns that I photographed at the archive. The population of Dunedin nearly doubled in two years. Do not say doubled without the qualifier roughly; the census is not reliable for those years.\n\nTools and methods: the early miners used cradles, which were rockers with a sieve on top. Later came the tail-races, where water was brought in through channels from the hills, sometimes for many kilometres. The Tuapeka races are the thing to show on the lantern slides; the photograph on slide six is the best one, the one with the stone walls.\n\nWho was there: the notes in the archive list miners from Victoria, New South Wales and Ireland, and from several Chinese districts. The museum is keen for this to be included, so spend a minute on it. Do not invent names; use only the ones in the register.\n\nWhat ended the rush: the easy gold ran out in the 1860s and mining shifted to quartz reefs, which needed capital and machinery. Many people left for the West Coast. I will say that plainly without moralising.\n\nTo bring: the slide carousel, the two folders of photocopies, the grey cardigan, and a bottle of water. The room in Lawrence has a radiator that clanks during the second half of every talk.",
+   "date": "2026-05-02"
+  },
+  "m056": {
+   "text": "Fox Glacier, cold morning, slow evening.\n\nWoke at six to a grey sky and a light drizzle on the roof of the van. The glacier was hidden in cloud, which I was told would happen. I walked to the viewing platform anyway, with a thermos and the good gloves, and waited forty minutes. Nothing changed except the rain, which got a little heavier.\n\nThe guide at the visitor centre, a young man called Ferdi with a beard and an enormous coat, said the ice had retreated about two kilometres since the 1980s. He showed me a photograph on his tablet from the old lookout, and the difference was like the difference between a river and a puddle. I could not stop thinking about it on the drive south.\n\nIn the afternoon I sat in the van with the window open and read the chapter about the Ohio canal boat crews, the men who slept in the cargo holds. I have a theory that the boatmen were more literate than the people who wrote about them, and I want to test it in the archive when I am home. Put that on the list.\n\nDinner was tinned soup and a slice of bread, which is all the fridge will allow until the new part arrives. I did not mind. I am beginning to understand the appeal of plain meals and the cold dark outside the window.\n\nTomorrow: Lake Matheson at first light if it is clear, otherwise a walk around the town and a visit to the library.",
+   "date": "2026-05-30"
+  },
+  "m057": {
+   "text": "Email to the insurer, Kiwi Harbour Insurance, sent 18 July, about the hail damage to the roof vent. Copied to my daughter Ruth for her records.\n\nHello,\n\nI am writing to report damage to my campervan, a 2014 Mercedes Sprinter, registered to me. The damage occurred on Saturday 4 July at about 2:30 pm, during a hailstorm while the van was parked at the lakeside campground at Lake Tekapo. The hail was roughly the size of marbles.\n\nThe damage is to the roof vent over the kitchen area. The acrylic cover is cracked in two places and the seal around the frame has lifted on one side, which I noticed when water came through during the night. I have photographs of the damage taken the following morning, and I have attached them to this email along with the campground's written confirmation of the storm.\n\nI have obtained one repair estimate, from a body shop in Timaru, for 1,140 dollars including parts and labour. I have attached the quote. The shop can complete the repair within four working days of my approval.\n\nI understand that my policy has an excess of 200 dollars, which I accept. I would be grateful if you could confirm whether the claim will be assessed on the estimate or whether an assessor will need to visit the van. The van is currently at Tekapo and will remain in the Timaru area until the 25th of this month.\n\nPlease let me know if you need anything else from me. I would prefer to be contacted by email rather than by phone, as I am often out of signal.\n\nYours faithfully,\nDale Whitcomb",
+   "date": "2026-07-18"
+  },
+  "m058": {
+   "text": "Notes from the Zoom talk I gave to the Ohio historical society group on 20 August, roughly 40 minutes with questions. Recorded on my laptop, but I am writing up the key points for the file.\n\nThe question I was asked to address: what did a canal boat carry, and who decided what it carried? My answer was fourteen categories of freight in the 1840s toll books, with flour, whiskey and salt pork at the top by weight. Salt pork is the surprise for most listeners.\n\nThe toll books: the state kept them by county. The clerk at each lock recorded the tons, the weight per barrel and the destination. I have counted the entries for one season at the Lockport station and the total is 2,314 entries, though some of the pages are water-damaged and cannot be read.\n\nWho decided: the merchants who consigned the goods, not the boatmen. The boat captain was paid by the ton. This explains why there was so much pressure to overload the boats in the autumn, and why the tolls on the upper sections were so frequently disputed.\n\nA member of the group, Mr. Lyle Ostrander, asked whether the same records exist for the railroads. I do not know. I will check with the state library before I say anything more.\n\nAnother question asked whether I had been to the lock at Dayton itself. I have, twice, and the original stone is still there under the modern concrete. I did not say that the concrete is a mistake, but I thought it.\n\nAction items: send the list of toll-book references to the group secretary by the first of September. Email Lyle the reference for the railroad question. Ask Ruth whether the video can be uploaded to the society's website.",
+   "date": "2026-08-02"
+  },
+  "m059": {
+   "text": "Diary, 22 August, on the bus from Te Anau back to Queenstown, which I have taken because the van is in the workshop in Invercargill again.\n\nI spent most of the morning reading the chapter on the lock-keepers for the last time. I changed three sentences and then changed them back. Lydia's comments on chapter four are on the table in front of me, and her note in the margin asks whether I really need the story about the boy who fell into the lock. I do not know. I think I do. It is the only place where the reader meets a child in the book, and I am afraid that cutting it will make the lock-keepers into statistics.\n\nThe index is nearly ready, which means Mrs. Brennan has sent back the first pass with a request for two hundred more entries. I do not understand how one book can hold so many names. There are at least forty people who appear only once, who had a single sentence in a toll book, and I have grown fond of them.\n\nMy right hand is sore from the pen. I have been writing corrections by hand because the laptop keyboard keeps sticking on the letter e, which is the worst letter to stick on a book about water and locks.\n\nThe bus was full of backpackers with enormous packs. One young woman from Germany asked me what I was writing. I said a book about ditches. She laughed and said that was the most honest thing anybody had told her all week.\n\nThe manuscript has to be with the press within the next week. I have decided not to look at it again until it has gone, because I will only find something else to fix.",
+   "date": "2026-08-22"
+  },
+  "m060": {
+   "text": "Dale, here are the flights for the last week, and a few things I need you to do before I leave.\n\nI am on the Wednesday 9 October flight from Wellington to Brisbane, connecting in Auckland. The first leg leaves at 6:10 am, which means a taxi at 4:45 am from the flat. I have booked the taxi for 4:30 am to be safe. Please do not offer to drive me; you will be asleep.\n\nThe seat I asked for is 14A. The airline sent a confirmation by email, but the reference is in the email folder labelled Travel, and I have not put it in this message because you can find it yourself.\n\nBefore you go on the 5th, please sell the van on the Tuesday if you can, because the buyer from Porirua can only come on that day. He will ask for the registration papers, the service records and the spare keys. The keys are in the drawer by the sink. The logbook with the heater notes is in the glovebox.\n\nFor the flat: please give the keys back to the agent by 10 October, and take a photo of the sink and the oven before you hand them in. The agent will want to see that the bin is empty. We agreed the deposit split on the Friday; the agent has the figures.\n\nI have loved this year more than I expected. You were a terrible navigator and a wonderful companion, and I would do most of it again.\n\nPriya",
+   "date": "2026-09-15"
+  }
+ },
+ "cases": [
+  {
+   "id": "q01",
+   "query": "On what date do I begin my road trip from New Zealand's biggest city?",
+   "type": "paraphrase",
+   "evidence": [
+    {
+     "id": "m041",
+     "quote": "I leave Auckland in the van on 8 September"
+    }
+   ],
+   "also_ok": [
+    "m044"
+   ],
+   "why": "The letter to the editor gives the day the van journey starts."
+  },
+  {
+   "id": "q02",
+   "query": "At what pace did the craft that ferried travellers along the ditch move?",
+   "type": "paraphrase",
+   "evidence": [
+    {
+     "id": "m042",
+     "quote": "the passenger packet carried people at about five miles an hour"
+    }
+   ],
+   "also_ok": [],
+   "why": "The lecture notes give the speed of the passenger boats."
+  },
+  {
+   "id": "q03",
+   "query": "What sum had I set aside for the leg that runs from early September into October, leaving out the boat crossing?",
+   "type": "paraphrase",
+   "evidence": [
+    {
+     "id": "m044",
+     "quote": "Budget for the leg: 1,900 dollars for fuel, campsites, tickets and food, not counting the ferry."
+    }
+   ],
+   "also_ok": [],
+   "why": "The North Island plan ends with the budget for the leg, excluding the ferry."
+  },
+  {
+   "id": "q04",
+   "query": "How long do the kidney beans cook in Joan's chili?",
+   "type": "lexical",
+   "evidence": [
+    {
+     "id": "m046",
+     "quote": "Add the drained beans and cook for another 20 minutes."
+    }
+   ],
+   "also_ok": [],
+   "why": "The chili recipe gives the cooking time after the beans go in."
+  },
+  {
+   "id": "q05",
+   "query": "Is lighting a cigarette on the terrace permitted in our rented place?",
+   "type": "paraphrase",
+   "evidence": [
+    {
+     "id": "m047",
+     "quote": "Smoking is not allowed anywhere in the flat, including the balcony."
+    }
+   ],
+   "also_ok": [],
+   "why": "The Wellington flat rules ban smoking anywhere in the flat."
+  },
+  {
+   "id": "q06",
+   "query": "What does the guided glacier walk cost per person?",
+   "type": "lexical",
+   "evidence": [
+    {
+     "id": "m049",
+     "quote": "The glacier guided walk departs at 9:30 am from the visitor centre and costs 60 dollars each."
+    }
+   ],
+   "also_ok": [],
+   "why": "The South Island plan gives the price of the guided glacier walk."
+  },
+  {
+   "id": "q07",
+   "query": "Which May date was the next call with Lydia set for?",
+   "type": "lexical",
+   "evidence": [
+    {
+     "id": "m051",
+     "quote": "Next call: Thursday 14 May, 10:00 am my time, which is 4:00 pm in the UK office."
+    }
+   ],
+   "also_ok": [],
+   "why": "The call notes give the date of the next call."
+  },
+  {
+   "id": "q08",
+   "query": "How many kilometres were on the clock of the van with the coolant problem?",
+   "type": "lexical",
+   "evidence": [
+    {
+     "id": "m052",
+     "quote": "The van has 118,000 kilometres on the clock"
+    }
+   ],
+   "also_ok": [],
+   "why": "The garage problem description gives the odometer reading."
+  },
+  {
+   "id": "q09",
+   "query": "How soon after assembling should the dessert be eaten?",
+   "type": "paraphrase",
+   "evidence": [
+    {
+     "id": "m053",
+     "quote": "Serve it within two hours of building it."
+    }
+   ],
+   "also_ok": [],
+   "why": "The pavlova recipe says how soon after building it to serve."
+  },
+  {
+   "id": "q10",
+   "query": "How much was the dinosaur tooth replica for Owen?",
+   "type": "lexical",
+   "evidence": [
+    {
+     "id": "m054",
+     "quote": "the fossil shop in Greymouth had a replica of a dinosaur tooth in a plastic box for six dollars"
+    }
+   ],
+   "also_ok": [],
+   "why": "The letter to Ruth gives the price of the replica tooth bought for Owen."
+  },
+  {
+   "id": "q11",
+   "query": "Around the close of which year were the gold seekers in that region numbered in the thousands?",
+   "type": "paraphrase",
+   "evidence": [
+    {
+     "id": "m055",
+     "quote": "by the end of 1862 the district had roughly 11,000 miners in the Tuapeka field alone"
+    }
+   ],
+   "also_ok": [],
+   "why": "The museum talk notes give the miner count at the end of a named year."
+  },
+  {
+   "id": "q12",
+   "query": "How much of my own money must I cover first before the insurer pays out?",
+   "type": "paraphrase",
+   "evidence": [
+    {
+     "id": "m057",
+     "quote": "I understand that my policy has an excess of 200 dollars"
+    }
+   ],
+   "also_ok": [],
+   "why": "The insurer email states the excess the owner must bear first."
+  },
+  {
+   "id": "q13",
+   "query": "How much did the Invercargill mechanic charge to repair the fridge?",
+   "type": "lexical",
+   "evidence": [
+    {
+     "id": "m021",
+     "quote": "a mechanic in Invercargill repaired it for 240 dollars"
+    }
+   ],
+   "also_ok": [],
+   "why": "The short memory gives the price of the fridge repair in Invercargill."
+  },
+  {
+   "id": "q14",
+   "query": "What date is Ruth flying out to Queenstown?",
+   "type": "lexical",
+   "evidence": [
+    {
+     "id": "m028",
+     "quote": "Ruth is flying out to meet me in Queenstown on 16 May"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory gives the date Ruth flies out to Queenstown."
+  },
+  {
+   "id": "q15",
+   "query": "Which doctor looks after me in Nelson while I am in the South Island?",
+   "type": "lexical",
+   "evidence": [
+    {
+     "id": "m033",
+     "quote": "Dr. Ngaio Fenwick in Nelson is my local doctor while I am in the South Island."
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory names the local doctor in Nelson."
+  },
+  {
+   "id": "q16",
+   "query": "What share of the Wellington flat rent is mine?",
+   "type": "lexical",
+   "evidence": [
+    {
+     "id": "m038",
+     "quote": "Priya and I agreed to split the Wellington flat rent 55 percent to me and 45 percent to her."
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory gives the owner's share of the flat rent."
+  },
+  {
+   "id": "q17",
+   "query": "Where do I keep Joan's reading glasses?",
+   "type": "lexical",
+   "evidence": [
+    {
+     "id": "m040",
+     "quote": "I still keep her reading glasses in the glovebox of the van"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says where the late wife's glasses are kept."
+  },
+  {
+   "id": "q18",
+   "query": "Which antibiotic family do I react badly to?",
+   "type": "paraphrase",
+   "evidence": [
+    {
+     "id": "m012",
+     "quote": "I am allergic to penicillin"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory names the drug the owner is allergic to."
+  },
+  {
+   "id": "q19",
+   "query": "Which former workmate has promised to travel with me in the camper?",
+   "type": "paraphrase",
+   "evidence": [
+    {
+     "id": "m007",
+     "quote": "Priya Raman, my old chemistry colleague, has agreed to join me in the van"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory names the former colleague who will join the trip."
+  },
+  {
+   "id": "q20",
+   "query": "Until what time of day should I hold off on ringing my publisher's contact?",
+   "type": "paraphrase",
+   "evidence": [
+    {
+     "id": "m008",
+     "quote": "she prefers email to phone calls before ten in the morning"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says before what hour the editor prefers no calls."
+  },
+  {
+   "id": "q21",
+   "query": "Which waterway did I get an angling permit for in 2026?",
+   "type": "paraphrase",
+   "evidence": [
+    {
+     "id": "m032",
+     "quote": "I bought a fishing licence for the Mataura River in Southland"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory names the river the licence covers."
+  },
+  {
+   "id": "q22",
+   "query": "What hazard prompted the shutdown that changed my route to the fjord?",
+   "type": "paraphrase",
+   "evidence": [
+    {
+     "id": "m036",
+     "quote": "The Milford road closed for avalanche control on the day I planned to drive it, so I went to Te Anau instead."
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory gives the reason the road was shut that day."
+  },
+  {
+   "id": "q23",
+   "query": "Who taught me to play a small four-stringed instrument, and what was his fee?",
+   "type": "paraphrase",
+   "evidence": [
+    {
+     "id": "m024",
+     "quote": "from a retired dentist named Gus, who charges nothing but scones"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory names the ukulele teacher and what he asks in return."
+  },
+  {
+   "id": "q24",
+   "query": "What made me cut out my afternoon caffeine, and from which month?",
+   "type": "paraphrase",
+   "evidence": [
+    {
+     "id": "m027",
+     "quote": "I stopped drinking coffee after noon in March, because it kept me awake in the van"
+    }
+   ],
+   "also_ok": [],
+   "why": "The memory says when and why the owner stopped drinking coffee."
+  },
+  {
+   "id": "q25",
+   "query": "What is my favourite colour?",
+   "type": "quiet",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory says anything about this, so the search should find nothing."
+  },
+  {
+   "id": "q26",
+   "query": "Have I ever visited Antarctica?",
+   "type": "quiet",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory mentions travel to Antarctica."
+  },
+  {
+   "id": "q27",
+   "query": "Which football club do I support?",
+   "type": "quiet",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory mentions a football club."
+  },
+  {
+   "id": "q28",
+   "query": "Which band did I see at my first concert?",
+   "type": "quiet",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory says anything about this, so the search should find nothing."
+  },
+  {
+   "id": "q29",
+   "query": "Which bank holds my savings account?",
+   "type": "quiet",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory names a bank."
+  },
+  {
+   "id": "q30",
+   "query": "How many languages do I speak besides English?",
+   "type": "quiet",
+   "evidence": [],
+   "also_ok": [],
+   "why": "No memory says which other languages the owner speaks."
+  }
+ ]
+}
