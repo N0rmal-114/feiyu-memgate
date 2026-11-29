@@ -44,6 +44,14 @@ no redirects (any non-2xx answer is a failure), the response size is bounded, on
 deadline per call, the socket is attached to `ctl` so the gateway can cut a late call.
 Errors are BackendError and never carry upstream text, memory text or the key.
 
+Refused texts: when the service answers a request with 400, 413, 422 or 500 (what services say to an input
+they will not take: too long for the model, too large a body, a validation error) the write does not fail at
+once. A refused batch is sent again one text per request, a refused text again cut to half its characters,
+until the service takes it; a text of 256 characters or fewer that is still refused fails the write as before.
+The stored text is always the full text, only the text sent for its vector is shorter (the vector then stands
+for the first part of the text; `shortened` counts such texts). Any other failure (401, 403, 404, 429, 502, 503,
+504, no connection, a timeout, an answer that cannot be read) fails the write at once, as it always did.
+
 Thread safety: one writer connection under a lock (`_lock`), and a bounded pool of read-only reader
 connections (`max_readers`) for everything that reads, so a search never waits for a write (file
 databases use WAL; a ":memory:" database cannot be shared between connections and keeps the one
@@ -137,6 +145,10 @@ QUERY_CACHE = 256
 MAX_READERS = 8  # read connections of one store (default of the max_readers option)
 MAX_PREFIX = 512  # characters; the longest recommended instruction is about 100
 SCORE_CHECK_EVERY = 256  # vectors scored between two deadline checks
+# The answers a service gives to an input it will not take: too long for the model (400, 422, some answer 500),
+# too large a body (413). A refused batch is sent again one text per request, a refused text cut in half.
+REFUSAL_STATUSES = (400, 413, 422, 500)
+MIN_REFUSED_CHARS = 256  # a text this short that is still refused means the service itself is failing
 
 try:
     _sumprod = math.sumprod  # type: ignore[attr-defined]  # Python 3.12+: the dot product in C
@@ -176,6 +188,15 @@ def _blob_to_vector(blob):
     return vec
 
 
+class EmbeddingRefused(BackendError):
+    """The service answered a request with one of REFUSAL_STATUSES. `status` is the integer status; the
+    message is the usual public one and the response body is never kept."""
+
+    def __init__(self, status):
+        super().__init__("embeddings request failed")
+        self.status = status
+
+
 class _Http:
     """The only network code of this backend: one POST to <url>/embeddings per call."""
 
@@ -193,7 +214,8 @@ class _Http:
         self._ssl = ssl.create_default_context() if self.https else None
 
     def embed(self, texts, total, ctl):
-        """Embeddings (lists of floats, in input order) for `texts`, inside `total` seconds."""
+        """Embeddings (lists of floats, in input order) for `texts`, inside `total` seconds. EmbeddingRefused
+        when the service answers with one of REFUSAL_STATUSES, BackendError for every other failure."""
         if total <= 0:
             raise BackendError("deadline exceeded")
         ctl = ctl if ctl is not None else _NoCtl()
@@ -223,6 +245,8 @@ class _Http:
             sock.settimeout(left())
             resp = conn.getresponse()
             if not 200 <= resp.status < 300:  # includes 3xx: redirects are never followed
+                if resp.status in REFUSAL_STATUSES:
+                    raise EmbeddingRefused(resp.status)  # the body is not read
                 raise BackendError("embeddings request failed")
             chunks, size = [], 0
             while not resp.isclosed():  # the response closes the socket itself at the end
@@ -352,6 +376,8 @@ class EmbeddingBackend(MemoryBackend):
         self._load_lock = threading.Lock()
         self._qcache = collections.OrderedDict()
         self._qlock = threading.Lock()
+        self._shortened = 0  # texts embedded from a cut text; guarded by _count_lock (taken alone, no HTTP in it)
+        self._count_lock = threading.Lock()
         self._db = _sqlfile.open_store(self._path, _SCHEMA)
         try:
             self._check_model()
@@ -406,17 +432,61 @@ class EmbeddingBackend(MemoryBackend):
     # ------------------------------------------------------------ embedding
 
     def _embed(self, texts, total, ctl, prefix=""):
-        """Unit vectors for `prefix + text` of each text. `total` is the whole budget in seconds; None
-        gives every request the default budget (for writes, where the batch count is the caller's choice)."""
-        if prefix:
-            texts = [prefix + t for t in texts]
-        out: list[Any] = []
+        """Unit vectors for `prefix + text` of each text, in input order. `total` is the whole budget in
+        seconds, retries included; None gives every request the default budget (for writes, where the batch
+        count is the caller's choice).
+
+        When the service refuses a request (EmbeddingRefused: one of REFUSAL_STATUSES) the texts are not
+        failed with it: a refused batch is sent again one text per request, and a refused text again cut to half
+        its characters (`text[:len(text) // 2]`), until the service takes it. A text of at most
+        MIN_REFUSED_CHARS characters (the prefix not counted) that is still refused means the service itself is
+        failing, and the plain BackendError is raised (the write fails, nothing was stored). The caller keeps
+        the full text; only what is sent is shorter, so the vector of a cut text stands for its first part
+        (`shortened` counts those). Any other failure raises at once, as does a `ctl` that was cancelled
+        between two requests ("cancelled") and a budget that ran out ("deadline exceeded")."""
         end = None if total is None else time.monotonic() + total
+
+        def send(group):
+            if getattr(ctl, "cancelled", False):
+                raise BackendError("cancelled")
+            budget = self._timeout if end is None else end - time.monotonic()
+            return [_unit(v) for v in self._http.embed([prefix + t for t in group], budget, ctl)]
+
+        def send_one(text, refused):
+            """The vector of one text; `refused` when this very text was already refused at full length."""
+            cut = False
+            while True:
+                if refused:
+                    if len(text) <= MIN_REFUSED_CHARS:
+                        raise BackendError("embeddings request failed")
+                    text, cut = text[:len(text) // 2], True
+                try:
+                    vec = send([text])[0]
+                except EmbeddingRefused:
+                    refused = True
+                    continue
+                if cut:
+                    with self._count_lock:
+                        self._shortened += 1
+                return vec
+
+        out: list[Any] = []
         for start in range(0, len(texts), self._batch):
             chunk = texts[start:start + self._batch]
-            budget = self._timeout if end is None else end - time.monotonic()
-            out.extend(_unit(v) for v in self._http.embed(chunk, budget, ctl))
+            try:
+                out.extend(send(chunk))
+            except EmbeddingRefused:
+                if len(chunk) == 1:
+                    out.append(send_one(chunk[0], True))
+                else:
+                    out.extend(send_one(t, False) for t in chunk)
         return out
+
+    @property
+    def shortened(self):
+        """How many texts were embedded from a cut text since this backend was opened (see `_embed`)."""
+        with self._count_lock:
+            return self._shortened
 
     def _query_vector(self, query, total, ctl):
         with self._qlock:
@@ -445,7 +515,9 @@ class EmbeddingBackend(MemoryBackend):
         Each item is a text, a (text, ref, date) tuple (ref and date optional) or a dict with
         "text" and optionally "ref", "date" and "fields" (a dict of model.FIELDS; text and tuple items have
         none). All embeddings are fetched before anything is
-        written, so a failing endpoint leaves the store unchanged."""
+        written, so a failing endpoint leaves the store unchanged. A text the endpoint refuses is embedded from
+        a shorter beginning of it and stored in full (see `_embed`); only a text it keeps refusing fails the
+        write."""
         require_writable(self)
         rows = [parse_record(i) for i in items]
         if not rows:
@@ -508,7 +580,8 @@ class EmbeddingBackend(MemoryBackend):
 
     def remember(self, messages, timeout=None, ctl=None):
         """Keep the messages whose role is in `roles`. Returns a receipt id, or None when
-        nothing matched (nothing was embedded or stored)."""
+        nothing matched (nothing was embedded or stored). Like put_many, it stores every message in full even
+        when the endpoint made it embed a shorter beginning of one."""
         require_writable(self)
         today = _today()
         kept = kept_messages(messages, self.roles, today)

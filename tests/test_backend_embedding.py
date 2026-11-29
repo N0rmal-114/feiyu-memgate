@@ -48,6 +48,9 @@ class _Handler(http.server.BaseHTTPRequestHandler):
         with server.lock:
             server.requests.append({"path": self.path, "body": body, "auth": self.headers.get("Authorization")})
         mode = server.mode
+        rule = server.refusal
+        if rule is not None and any(len(t) > rule[1] for t in body["input"]):
+            return self._send(rule[0], rule[2])
         if mode == "slow":
             time.sleep(server.delay)
         if mode == "error":
@@ -93,6 +96,7 @@ class FakeEmbeddingServer:
         self._srv.mode = "ok"
         self._srv.delay = 0.0
         self._srv.dims = DIMS
+        self._srv.refusal = None
         self.url = "http://127.0.0.1:%d/v1" % self._srv.server_address[1]
         self._thread = threading.Thread(target=self._srv.serve_forever, daemon=True)
         self._thread.start()
@@ -104,6 +108,15 @@ class FakeEmbeddingServer:
 
     def set(self, mode="ok", delay=0.0, dims=DIMS):
         self._srv.mode, self._srv.delay, self._srv.dims = mode, delay, dims
+
+    def refuse(self, status, over, body=b"{}"):
+        """Answer `status` (with `body`) to every request that holds an input longer than `over` characters;
+        `over=0` refuses everything. `refuse(None, 0)` lifts the rule."""
+        self._srv.refusal = None if status is None else (status, over, body)
+
+    def sizes(self):
+        """The number of inputs and their lengths of every request received so far, in order."""
+        return [[len(t) for t in r["body"]["input"]] for r in self.requests]
 
     def stop(self):
         self._srv.shutdown()
@@ -975,6 +988,253 @@ class SearchesDoNotWaitForWritesTest(EmbeddingTestBase):
             if os.path.exists(self.path + suffix):
                 os.remove(self.path + suffix)
         self.assertFalse(os.path.exists(self.path))
+
+
+def cut_until_accepted(text, limit, prefix=""):
+    """What the backend sends in the end when the service takes at most `limit` characters per input."""
+    while len(prefix + text) > limit:
+        text = text[:len(text) // 2]
+    return text
+
+
+class RefusedTextTest(EmbeddingTestBase):
+    """A text the service refuses is cut and retried; the write does not fail and the full text is stored."""
+
+    LONG = "abcdefghij" * 300  # 3000 characters
+    LIMIT = 1000
+
+    def stored_vector(self, be, ref):
+        return dict(be._snapshot())[ref]
+
+    def fake(self, text):
+        return embedding_module._unit(fake_vector(text))
+
+    def test_constants_and_the_error_class(self):
+        self.assertEqual(embedding_module.REFUSAL_STATUSES, (400, 413, 422, 500))
+        self.assertEqual(embedding_module.MIN_REFUSED_CHARS, 256)
+        self.assertTrue(issubclass(embedding_module.EmbeddingRefused, BackendError))
+        error = embedding_module.EmbeddingRefused(413)
+        self.assertEqual(error.status, 413)
+        self.assertEqual(str(error), "embeddings request failed")
+
+    def test_a_batch_with_one_over_long_text_is_stored_in_full(self):
+        be = self.open(document_prefix="doc: ")
+        self.server.refuse(400, self.LIMIT)
+        texts = ["first short memory", "second short memory", self.LONG, "fourth short memory", "fifth one"]
+        refs = be.put_many([(t, "r%d" % i) for i, t in enumerate(texts)])
+        self.assertEqual(refs, ["r0", "r1", "r2", "r3", "r4"])
+        self.assertEqual(be.count(), 5)
+        for ref, text in zip(refs, texts):
+            self.assertEqual(be.read(ref), text)
+        # the batch (refused), then one request per text; the long one at 3000, 1500 (refused), 750 (taken)
+        self.assertEqual(self.server.sizes(), [
+            [23, 24, 3005, 24, 14], [23], [24], [3005], [1505], [755], [24], [14]])
+        self.assertEqual(be.shortened, 1)
+        cut = self.LONG[:750]
+        self.assertEqual(self.stored_vector(be, "r2"), self.fake("doc: " + cut))
+        for index in (0, 1, 3, 4):
+            self.assertEqual(self.stored_vector(be, "r%d" % index), self.fake("doc: " + texts[index]))
+
+    def test_without_a_prefix_the_cut_text_is_the_prefix_of_the_text(self):
+        be = self.open()
+        self.server.refuse(422, self.LIMIT)
+        be.put_many([("short one", "a"), (self.LONG, "b")])
+        self.assertEqual(be.read("b"), self.LONG)
+        self.assertEqual(self.stored_vector(be, "b"), self.fake(self.LONG[:750]))
+        self.assertEqual(be.shortened, 1)
+
+    def test_a_single_put_of_an_over_long_text(self):
+        be = self.open()
+        self.server.refuse(413, self.LIMIT)
+        ref = be.put(self.LONG, ref="only")
+        self.assertEqual(be.read(ref), self.LONG)
+        self.assertEqual(self.server.sizes(), [[3000], [1500], [750]])  # no batch to split first
+        self.assertEqual(be.shortened, 1)
+
+    def test_remember_stores_full_messages(self):
+        be = self.open()
+        self.server.refuse(400, self.LIMIT)
+        messages = [{"role": "user", "content": "a short message"}, {"role": "user", "content": self.LONG},
+                    {"role": "user", "content": "another short one"}]
+        receipt = be.remember(messages)
+        refs = be.receipt_refs(receipt)
+        self.assertEqual(len(refs), 3)
+        self.assertEqual([be.read(r) for r in refs], ["a short message", self.LONG, "another short one"])
+        self.assertEqual(self.stored_vector(be, refs[1]), self.fake(self.LONG[:750]))
+        self.assertEqual(be.shortened, 1)
+
+    def test_put_many_dict_items_keep_fields_and_dates(self):
+        be = self.open()
+        self.server.refuse(400, self.LIMIT)
+        refs = be.put_many([{"text": self.LONG, "ref": "x", "date": "2026-01-02", "fields": {"speaker": "ann"}},
+                            {"text": "short", "ref": "y"}])
+        self.assertEqual(refs, ["x", "y"])
+        record = be.record("x")
+        self.assertEqual((record["text"], record["date"], record["fields"]["speaker"]), (self.LONG, "2026-01-02", "ann"))
+
+    def test_two_long_texts_in_a_batch_of_four_keep_their_order(self):
+        be = self.open()
+        self.server.refuse(400, self.LIMIT)
+        long_a, long_b = "A" + "x" * 2999, "B" + "y" * 5999
+        texts = ["zero", long_a, "two", long_b]
+        be.put_many([(t, "r%d" % i) for i, t in enumerate(texts)])
+        for index, text in enumerate(texts):
+            self.assertEqual(be.read("r%d" % index), text)
+            self.assertEqual(self.stored_vector(be, "r%d" % index), self.fake(cut_until_accepted(text, self.LIMIT)))
+        self.assertEqual(be.shortened, 2)
+
+    def test_shortened_counts_per_text_across_writes(self):
+        be = self.open()
+        self.assertEqual(be.shortened, 0)
+        self.server.refuse(400, self.LIMIT)
+        be.put_many(["small", self.LONG])
+        be.put_many([self.LONG + "z", "tiny"])
+        be.put("plain")
+        self.assertEqual(be.shortened, 2)
+        with self.assertRaises(AttributeError):
+            be.shortened = 5
+
+    def test_each_refusal_status_triggers_the_retry(self):
+        for status in embedding_module.REFUSAL_STATUSES:
+            with self.subTest(status=status):
+                server = FakeEmbeddingServer()
+                self.addCleanup(server.stop)
+                server.refuse(status, self.LIMIT)
+                be = self.open(os.path.join(self._tmp.name, "s%d.db" % status), url=server.url)
+                be.put_many([("small", "a"), (self.LONG, "b")])
+                self.assertEqual(be.count(), 2)
+                self.assertEqual(server.sizes(), [[5, 3000], [5], [3000], [1500], [750]])
+
+    def test_other_failures_do_not_trigger_the_retry(self):
+        for status in (401, 403, 404, 429, 502, 503, 504):
+            with self.subTest(status=status):
+                server = FakeEmbeddingServer()
+                self.addCleanup(server.stop)
+                server.refuse(status, self.LIMIT)
+                be = self.open(os.path.join(self._tmp.name, "s%d.db" % status), url=server.url)
+                with self.assertRaises(BackendError) as cm:
+                    be.put_many([("small", "a"), (self.LONG, "b")])
+                self.assertNotIsInstance(cm.exception, embedding_module.EmbeddingRefused)
+                self.assertEqual(str(cm.exception), "embeddings request failed")
+                self.assertEqual(len(server.requests), 1)
+                self.assertEqual(be.count(), 0)
+                self.assertEqual(be.shortened, 0)
+
+    def test_a_server_that_refuses_everything_fails_the_write(self):
+        be = self.open()
+        self.server.refuse(400, 0)
+        with self.assertRaises(BackendError) as cm:
+            be.put_many(["one text", "two text", "three text"])
+        self.assertEqual(str(cm.exception), "embeddings request failed")
+        self.assertEqual(be.count(), 0)
+        self.assertEqual(self.server.sizes(), [[8, 8, 10], [8]])  # the batch, then the first single, then give up
+        self.assertEqual(be.shortened, 0)
+
+    def test_a_long_text_is_halved_down_to_the_floor_and_then_given_up(self):
+        be = self.open()
+        self.server.refuse(500, 0)
+        with self.assertRaises(BackendError):
+            be.put("q" * 5000)
+        self.assertEqual(self.server.sizes(), [[5000], [2500], [1250], [625], [312], [156]])
+        self.assertEqual(be.count(), 0)
+
+    def test_a_text_at_the_floor_that_is_refused_fails_without_another_request(self):
+        be = self.open(document_prefix="a prefix that does not count: ")
+        self.server.refuse(400, 0)
+        with self.assertRaises(BackendError):
+            be.put("w" * embedding_module.MIN_REFUSED_CHARS)
+        self.assertEqual(len(self.server.requests), 1)
+        self.server.refuse(None, 0)
+        be.put("w" * embedding_module.MIN_REFUSED_CHARS)  # taken once the service takes it
+
+    def test_a_text_just_above_the_floor_gets_one_more_try(self):
+        be = self.open()
+        self.server.refuse(400, 0)
+        with self.assertRaises(BackendError):
+            be.put("w" * (embedding_module.MIN_REFUSED_CHARS + 1))
+        self.assertEqual(self.server.sizes(), [[257], [128]])
+
+    def test_the_total_budget_covers_the_retries(self):
+        be = self.open()
+        real = be._http.embed
+        calls = []
+
+        def slow_refusal(texts, total, ctl):
+            calls.append(total)
+            if len(calls) == 1:
+                time.sleep(0.08)
+                raise embedding_module.EmbeddingRefused(400)
+            return real(texts, total, ctl)
+
+        with mock.patch.object(be._http, "embed", side_effect=slow_refusal):
+            with self.assertRaises(BackendError) as cm:
+                be.put_many(["one", "two"], timeout=0.05)
+        self.assertEqual(str(cm.exception), "deadline exceeded")
+        self.assertEqual(be.count(), 0)
+        self.assertEqual(len(self.server.requests), 0)
+
+    def test_without_a_total_every_request_has_the_default_budget(self):
+        be = self.open(timeout=7.0)
+        self.server.refuse(400, self.LIMIT)
+        seen = []
+        real = be._http.embed
+
+        def spy(texts, total, ctl):
+            seen.append(total)
+            return real(texts, total, ctl)
+
+        with mock.patch.object(be._http, "embed", side_effect=spy):
+            be.put_many(["small", self.LONG])
+        self.assertEqual(seen, [7.0] * 5)
+
+    def test_a_cancelled_call_stops_between_retries(self):
+        server = self.server
+
+        class CancelAfterFirstRequest:
+            @property
+            def cancelled(self):
+                return len(server.requests) >= 1
+
+        be = self.open()
+        server.refuse(400, self.LIMIT)
+        with self.assertRaises(BackendError) as cm:
+            be.put_many(["small", self.LONG], ctl=CancelAfterFirstRequest())
+        self.assertEqual(str(cm.exception), "cancelled")
+        self.assertEqual(len(server.requests), 1)
+        self.assertEqual(be.count(), 0)
+
+    def test_a_ctl_that_is_none_or_has_no_cancelled_never_cancels(self):
+        be = self.open()
+        self.server.refuse(400, self.LIMIT)
+        be.put_many(["small", self.LONG], ctl=None)
+        be.put_many(["small two", self.LONG + "!"], ctl=FakeCtl())
+        self.assertEqual(be.count(), 4)
+
+    def test_a_refused_over_long_query_still_finds(self):
+        be = self.open(floor=0.0, ceil=1.0)
+        stored = ("abc" * 100)[:250]
+        be.put(stored, ref="m")
+        self.server.refuse(400, 300)
+        hits = be.find(stored + "q" * 1750, 3)  # 2000, 1000, 500 refused; 250 is taken and is the stored text
+        self.assertEqual([h.ref for h in hits], ["m"])
+        self.assertEqual(be.shortened, 1)
+
+    def test_the_response_body_never_reaches_the_error(self):
+        marker = "SECRET-MARKER-7731"
+        body = json.dumps({"error": {"message": "input too long " + marker}}).encode("utf-8")
+        be = self.open()
+        self.server.refuse(400, 0, body)
+        with self.assertRaises(embedding_module.EmbeddingRefused) as cm:
+            be._http.embed(["text"], 5.0, None)
+        self.assertEqual(cm.exception.status, 400)
+        with self.assertRaises(BackendError) as write:
+            be.put("a text the service refuses")
+        for error in (cm.exception, write.exception):
+            self.assertNotIn(marker, str(error))
+            self.assertNotIn(marker, repr(error))
+            self.assertTrue(all(marker not in str(a) for a in error.args))
+            self.assertNotIn(marker, str(vars(error)))
+            self.assertIsNone(error.__cause__)
 
 
 if __name__ == "__main__":

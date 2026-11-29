@@ -300,6 +300,17 @@ class HybridRealChildrenTest(HybridCase):
         sizes = [len(r["body"]["input"]) for r in self.server.requests]
         self.assertEqual(sizes, [32, 8])
 
+    def test_a_refusing_vector_side_still_stores_everything_in_both_children(self):
+        be = self.make()
+        long_text = "abcdefghij" * 300
+        self.server.refuse(400, 1000)
+        refs = be.put_many(["small one", long_text, "small two"])
+        self.assertEqual(len(refs), 3)
+        for child in be.children:
+            self.assertEqual(child.count(), 3)
+            self.assertEqual({child.read(r) for r in refs}, {"small one", long_text, "small two"})
+        self.assertEqual(be.children[1].shortened, 1)
+
     def test_ctl_reaches_the_embedding_child(self):
         be = self.make()
         ctl = FakeCtl()
