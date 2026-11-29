@@ -6,7 +6,7 @@ from unittest import mock
 
 from feiyu_memgate.backends.inmemory import InMemoryBackend
 from feiyu_memgate.backends.sqlite import SQLiteBackend
-from feiyu_memgate.core.tidy import index_grams
+from feiyu_memgate.core.tidy import terms
 from feiyu_memgate.gateway.app import Gateway
 from feiyu_memgate.model import ClientPolicy
 
@@ -25,7 +25,7 @@ class AtomicWriteThroughGatewayTest(unittest.TestCase):
         return gw
 
     def failing_third_once(self):
-        real = index_grams
+        real = terms
         calls = []
 
         def build(*args, **kw):
@@ -39,7 +39,7 @@ class AtomicWriteThroughGatewayTest(unittest.TestCase):
     def check(self, store, module):
         self.addCleanup(store.close) if hasattr(store, "close") else None
         gw = self.gateway(store)
-        with mock.patch("feiyu_memgate.backends.%s.index_grams" % module, self.failing_third_once()):
+        with mock.patch("feiyu_memgate.backends.%s.terms" % module, self.failing_third_once()):
             reply = gw.remember("o", BODY)
         self.assertEqual(reply.status, 502)
         self.assertEqual(reply.body["code"], "backend_unavailable")

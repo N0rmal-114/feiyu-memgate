@@ -1,7 +1,8 @@
-"""The keyword backends' scoring: IDF-weighted containment of character grams.
+"""The keyword backends' scoring: IDF-weighted containment of the index terms (tidy.terms).
 
 No network, no model. The maths (weights, range, monotonicity), the index versions of the sqlite
-backend, and the agreement of the sqlite and in-memory backends.
+backend, and the agreement of the sqlite and in-memory backends. The cut itself, the invariant for Chinese
+text and the migration of old stores are in test_keyword_terms.py.
 """
 import math
 import os
@@ -11,8 +12,8 @@ import unittest
 
 from feiyu_memgate.backends.inmemory import InMemoryBackend
 from feiyu_memgate.backends.sqlite import SQLiteBackend
-from feiyu_memgate.core.tidy import (PreparedQuery, bigram_similarity, gram_weights, idf_weight, index_grams, is_han,
-                                     normalize)
+from feiyu_memgate.core.tidy import (WORD_PAIRS_MAX, PreparedQuery, bigram_similarity, gram_weights, idf_weight,
+                                     index_grams, is_han, normalize, term_factor, term_set, terms)
 
 CORPUS = [
     "许明川喝咖啡只喝燕麦拿铁，不加糖。",
@@ -26,11 +27,11 @@ CORPUS = [
 ]
 
 
-def counts_of(texts):
+def counts_of(texts, scheme=3):
     counts = {}
     for text in texts:
-        for gram in index_grams(normalize(text)):
-            counts[gram] = counts.get(gram, 0) + 1
+        for term in term_set(text, scheme):
+            counts[term] = counts.get(term, 0) + 1
     return counts
 
 
@@ -65,10 +66,17 @@ class GramTest(unittest.TestCase):
             self.assertFalse(is_han(char), char)
 
     def test_index_grams(self):
+        # the cut of the older stores (schemes 2 and 1): it is kept as it was, Latin text in letter pairs
         self.assertEqual(index_grams("ab茶"), {"ab", "b茶", "茶"})
         self.assertEqual(index_grams("ab茶", unigrams=False), {"ab", "b茶"})
         self.assertEqual(index_grams("a"), set())
         self.assertEqual(index_grams("茶"), {"茶"})
+
+    def test_terms_cut_latin_text_into_words_where_index_grams_cut_pairs(self):
+        self.assertEqual(terms("ab茶"), ["ab", "茶"])  # was {"ab", "b茶", "茶"}: a word character ends the CJK run
+        self.assertEqual(terms("a"), ["a"])  # was no gram at all: a single letter is a word
+        self.assertEqual(terms("茶"), ["茶"])
+        self.assertEqual(terms("green tea"), ["green", "tea"])  # was gr, re, ee, en, nt, te, ea
 
     def test_gram_weights_cover_the_query_and_respect_limit(self):
         norm = normalize("许明川喝咖啡")
@@ -78,11 +86,71 @@ class GramTest(unittest.TestCase):
         self.assertTrue(all(w > 0 for w in weights.values()))
         limited = gram_weights(norm, counts.get, len(CORPUS), limit=3)
         self.assertEqual(list(limited), sorted(index_grams(norm))[:3])
-        self.assertEqual(set(gram_weights(norm, counts.get, len(CORPUS), unigrams=False)), bigrams_of(norm))
+        self.assertEqual(set(gram_weights(norm, counts.get, len(CORPUS), scheme=1)), bigrams_of(norm))
+        self.assertEqual(set(gram_weights(norm, counts.get, len(CORPUS), scheme=2)), index_grams(norm))
+
+    def test_gram_weights_take_the_raw_query_and_the_scheme_of_the_index(self):
+        counts = counts_of(CORPUS)
+        self.assertEqual(set(gram_weights("Green tea, please", counts.get, len(CORPUS))), {"green", "tea", "please"})
+        self.assertEqual(set(gram_weights("Green tea", counts.get, len(CORPUS), scheme=2)),
+                         {"gr", "re", "ee", "en", "nt", "te", "ea"})
+        self.assertEqual(list(gram_weights("tea green zebra", counts.get, len(CORPUS), limit=2)), ["green", "tea"])
 
     def test_a_missing_count_is_zero(self):
         weights = gram_weights("茶叶", lambda g: None, 10)
         self.assertEqual(set(weights.values()), {idf_weight(1, 10)})
+
+
+class WordWeightTest(unittest.TestCase):
+    """A whole word counts as many times as it has pairs of adjacent characters (what the letter-pair cut gave
+    it), at least once and at most WORD_PAIRS_MAX times. A CJK gram counts once, as it always did."""
+
+    def test_the_factor_is_the_number_of_adjacent_pairs_between_one_and_the_cap(self):
+        self.assertEqual(WORD_PAIRS_MAX, 8)
+        for word, factor in (("a", 1), ("7", 1), ("of", 1), ("the", 2), ("java", 3), ("wilson", 5),
+                             ("deployment", 8), ("internationalisation", 8), ("чай", 2)):
+            self.assertEqual(term_factor(word), factor, word)
+
+    def test_a_cjk_gram_counts_once(self):
+        for gram in ("茶", "乌龙", "タワ", "あ", "한국", "한"):
+            self.assertEqual(term_factor(gram), 1, gram)
+
+    def test_the_weight_of_a_word_is_its_idf_times_the_factor(self):
+        idf = idf_weight(1, 10)
+        weights = gram_weights("Wilson今天夸我 a the", lambda g: None, 10)
+        self.assertEqual(weights["wilson"], 5 * idf)
+        self.assertEqual(weights["the"], 2 * idf)
+        self.assertEqual(weights["a"], idf)
+        for gram in ("今天", "天夸", "夸我", "今", "天", "夸", "我"):
+            self.assertEqual(weights[gram], idf, gram)
+
+    def test_the_old_schemes_are_not_weighted_by_length(self):
+        idf = idf_weight(1, 10)
+        for scheme in (1, 2):
+            self.assertEqual(set(gram_weights("Wilson今天", lambda g: None, 10, scheme).values()), {idf})
+
+    def test_a_name_in_a_chinese_remark_keeps_the_share_its_letter_pairs_had(self):
+        # One memory holds the name and nothing else of the remark. With a word counted once, the name was one
+        # term among the dozen grams of the Chinese words around it; counted as its five pairs it is again
+        # about what the letter-pair cut made it.
+        texts = ["导师Wilson每周四下午和他碰面", "他在图书馆三楼靠窗的位置写论文", "周末常去河边跑步",
+                 "房东太太养了两只猫", "超市的牛奶比学校便宜", "下个月要交第二章的初稿"]
+        remark = "Wilson今天居然夸我了"
+        new = PreparedQuery(remark, gram_weights(remark, counts_of(texts).get, len(texts)))
+        old = PreparedQuery(remark, gram_weights(remark, counts_of(texts, 2).get, len(texts), 2), 2)
+        idf = idf_weight(1, len(texts))
+        once = idf / (idf + sum(w for g, w in new.weights.items() if g != "wilson"))
+        self.assertAlmostEqual(new.score(texts[0]), 5 * once / (1 + 4 * once))
+        self.assertGreater(new.score(texts[0]), 2 * once)
+        self.assertAlmostEqual(new.score(texts[0]), old.score(texts[0]), delta=0.08)
+
+    def test_short_common_words_do_not_carry_an_english_question(self):
+        # the memory shares only "is", "the", "of" and "a" with the question; the other one only the long word
+        texts = ["this is the end of a long day", "the trip was fine", "a cat is on the roof of the shed",
+                 "we talked about deployment yesterday"]
+        question = "what is the status of a deployment"
+        p = PreparedQuery(question, gram_weights(question, counts_of(texts).get, len(texts)))
+        self.assertGreater(p.score(texts[3]), p.score(texts[0]))
 
 
 def bigrams_of(norm):
@@ -91,8 +159,7 @@ def bigrams_of(norm):
 
 class WeightedScoreTest(unittest.TestCase):
     def prepared(self, query, texts=CORPUS):
-        norm = normalize(query)
-        return PreparedQuery(query, gram_weights(norm, counts_of(texts).get, len(texts)))
+        return PreparedQuery(query, gram_weights(query, counts_of(texts).get, len(texts)))
 
     def test_without_weights_the_score_is_the_old_bigram_similarity(self):
         for query in ("许明川喝咖啡", "green tea", "a", "", "乌龙茶，好喝"):
@@ -147,6 +214,14 @@ class WeightedScoreTest(unittest.TestCase):
         self.assertEqual(p.score("茶叶"), 1.0)
         self.assertEqual(p.score("叶蛋"), 0.0)
 
+    def test_a_word_is_matched_whole_not_by_its_letter_pairs(self):
+        p = self.prepared("tea")
+        self.assertEqual(p.score("Green tea with honey"), 1.0)
+        self.assertEqual(p.score("a teapot-shaped tea, cold"), 1.0)  # "tea" as a word, the dash ends "teapot"
+        self.assertEqual(p.score("steamed teapot"), 0.0)  # "te" and "ea" are both in it, "tea" is not a word of it
+        old = PreparedQuery("tea", gram_weights("tea", counts_of(CORPUS, 2).get, len(CORPUS), 2), 2)
+        self.assertEqual(old.score("steamed teapot"), 1.0)  # what the letter pairs said (scheme 2)
+
     def test_empty_or_nonpositive_weights_score_zero(self):
         self.assertEqual(PreparedQuery("茶叶蛋", {}).score("茶叶蛋"), 0.0)
         self.assertEqual(PreparedQuery("茶叶蛋", {"茶叶": 0.0}).score("茶叶蛋"), 0.0)
@@ -196,7 +271,8 @@ class BackendsAgreeTest(unittest.TestCase):
 
 
 class IndexVersionTest(unittest.TestCase):
-    """Stores written before CJK single characters were indexed hold bigrams only."""
+    """Stores written before CJK single characters were indexed hold bigrams only (scheme 1, no marker). They are
+    the fixture of the migration to the terms of scheme 3 (more of it in test_keyword_terms.py)."""
 
     def make_legacy(self, path, texts):
         """A database file as the previous version wrote it: no info table, bigram rows only."""
@@ -226,12 +302,15 @@ class IndexVersionTest(unittest.TestCase):
         self.addCleanup(be.close)
         return be
 
-    def test_a_writable_open_reindexes_once(self):
+    def test_a_writable_open_migrates_once(self):
         self.make_legacy(self.path, CORPUS)
         be = self.open()
-        grams = {row[0] for row in be._db.execute("SELECT gram FROM grams")}
-        self.assertIn("乌", grams)  # unigrams are in the index now
-        self.assertEqual(be._db.execute("SELECT value FROM info WHERE key = 'gram_scheme'").fetchone()[0], "2")
+        terms_held = {row[0] for row in be._db.execute("SELECT term FROM terms")}
+        self.assertIn("乌", terms_held)  # unigrams are in the index now
+        self.assertIn("green", terms_held)  # and the Latin text is indexed by words
+        self.assertNotIn("gr", terms_held)
+        self.assertEqual(be._db.execute("SELECT value FROM info WHERE key = 'gram_scheme'").fetchone()[0], "3")
+        self.assertEqual([c[1] for c in be._db.execute("PRAGMA table_info(grams)")], ["moved_to_terms"])
         self.assertEqual(be.find("许明川喝咖啡", 3)[0].ref, "m0")
         be.close()
         again = self.open()  # the marker is there: no second rebuild
@@ -242,7 +321,7 @@ class IndexVersionTest(unittest.TestCase):
     def test_a_read_only_open_keeps_searching_on_bigrams(self):
         self.make_legacy(self.path, CORPUS)
         be = self.open(writable=False)
-        self.assertFalse(be._unigrams)
+        self.assertEqual(be._scheme, 1)
         hits = be.find("许明川喝咖啡", 3)
         self.assertEqual(hits[0].ref, "m0")
         self.assertTrue(0 < hits[0].score <= 1.0)
@@ -253,18 +332,19 @@ class IndexVersionTest(unittest.TestCase):
     def test_a_new_store_is_marked_and_indexes_unigrams(self):
         be = self.open()
         be.put("乌龙茶", ref="a")
-        grams = {row[0] for row in be._db.execute("SELECT gram FROM grams WHERE ref = 'a'")}
-        self.assertEqual(grams, {"乌龙", "龙茶", "乌", "龙", "茶"})
-        self.assertTrue(be._unigrams)
+        held = {row[0] for row in be._db.execute("SELECT term FROM terms WHERE ref = 'a'")}
+        self.assertEqual(held, {"乌龙", "龙茶", "乌", "龙", "茶"})
+        self.assertEqual(be._scheme, 3)
+        self.assertEqual(be._db.execute("SELECT value FROM info WHERE key = 'gram_scheme'").fetchone()[0], "3")
 
     def test_replacing_and_deleting_keep_the_index_clean(self):
         be = self.open()
         be.put("乌龙茶", ref="a")
         be.put("红茶", ref="a")
-        grams = {row[0] for row in be._db.execute("SELECT gram FROM grams WHERE ref = 'a'")}
-        self.assertEqual(grams, {"红茶", "红", "茶"})
+        held = {row[0] for row in be._db.execute("SELECT term FROM terms WHERE ref = 'a'")}
+        self.assertEqual(held, {"红茶", "红", "茶"})
         self.assertTrue(be.delete("a"))
-        self.assertEqual(be._db.execute("SELECT COUNT(*) FROM grams").fetchone()[0], 0)
+        self.assertEqual(be._db.execute("SELECT COUNT(*) FROM terms").fetchone()[0], 0)
 
 
 class DevSetDefaultsTest(unittest.TestCase):

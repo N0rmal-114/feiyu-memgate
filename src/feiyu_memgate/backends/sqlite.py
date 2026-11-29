@@ -1,12 +1,14 @@
 """SQLite backend: a model-free store in one file, searched by shared wording.
 
 What it is: every memory is kept verbatim in a `memories` table, and an inverted index
-of character grams (taken from the normalised text, so Chinese needs no word segmentation:
-every character bigram, plus every single CJK ideograph) finds the memories that share wording
-with a query. Candidates are scored by IDF-weighted containment: the weight of the query's grams
-the memory holds divided by the weight of all the query's grams, 0..1, where a gram's weight is
+of terms (`tidy.terms`, scheme 3: a run of Latin letters, digits or another alphabet is one whole word;
+Chinese, Japanese and Korean text is cut into every pair of adjacent characters plus every single Han
+ideograph, so it needs no word segmentation) finds the memories that share wording with a query.
+Candidates are scored by IDF-weighted containment: the weight of the query's terms
+the memory holds divided by the weight of all the query's terms, 0..1, where a term's weight is
 its BM25 inverse document frequency in this store (`tidy.idf_weight`; the index itself says how
-many memories hold each gram). A pair that most memories contain counts for little, a rare one
+many memories hold each term), and a whole word counts once for each pair of adjacent characters in it
+(`tidy.term_factor`). A term that most memories contain counts for little, a rare one
 for a lot. Nothing but the standard library: no vector model, no service.
 
 What it is not: it does not understand meaning. A paraphrase that shares no wording
@@ -28,16 +30,22 @@ checks both), it does not just notice afterwards. What comes back after running 
   best-first, so this is the best of what was reachable);
 - cancelled (ctl.cancelled, or ctl.on_cancel fired): BackendError, the caller is gone anyway.
 
-Work per find is bounded whatever the query length: the query is normalised once, candidates are
-collected from the rarest of its grams first (document frequency comes from the index itself),
+Work per find is bounded whatever the query length: the query is cut once, candidates are
+collected from the rarest of its terms first (document frequency comes from the index itself),
 at most `max_postings` index rows are read and at most `max_candidates` memories are scored. The
-document frequency of a gram is counted exactly up to DF_PROBE memories and a more common gram
+document frequency of a term is counted exactly up to DF_PROBE memories and a more common term
 counts as DF_PROBE (its weight is then a little too high, which only matters for stores far
 above DF_PROBE memories); the store size N in the weights is the exact row count.
 
-Index versions: stores written before CJK single characters were indexed hold bigrams only. A
-writable open rebuilds the index once (a pass over the stored texts); a read-only open of such a
-file keeps working on bigrams alone.
+Index versions (info row `gram_scheme`): "1" bigrams only and "2" bigrams plus single Han ideographs, both in
+the table `grams`; "3" the terms of `tidy.terms`, in the table `terms`. A writable open of an older store
+migrates it once, in one transaction: `grams` is replaced by a tombstone, a table with the single column
+`moved_to_terms`, so that an older version opening the file fails instead of finding nothing; then the `terms`
+table is built from the stored texts (read in batches, never all at once) on the pages the old index gave
+back, and the marker is set to "3". A migration that fails leaves the store as it was. After it the store
+can no longer be opened by an older version. A read-only open does not migrate: it searches the old `grams`
+table with the cut of its own scheme (2 or 1). A marker newer than this code knows is refused with a
+BackendError.
 
 Record fields: the `memories` table also has a nullable TEXT column for each of model.FIELDS (speaker,
 about, channel, audience, origin, event_date, kind). `put` and the messages of `remember` (key "fields")
@@ -59,7 +67,7 @@ import threading
 import time
 from typing import Any
 
-from ..core.tidy import PreparedQuery, gram_weights, index_grams, normalize
+from ..core.tidy import PreparedQuery, gram_weights, terms
 from ..errors import BackendError
 from ..model import Hit, clean_fields
 from ..registry import register
@@ -75,16 +83,19 @@ DF_PROBE = 500  # document frequency is counted up to this many postings per gra
 SCORE_BATCH = 200  # memories fetched per step while scoring (the deadline is checked between steps)
 PROGRESS_OPS = 20000  # SQLite virtual-machine steps between two looks at the deadline
 
-_SCHEMA = _sqlfile.memories_table() + """CREATE TABLE IF NOT EXISTS grams (
-    gram TEXT NOT NULL,
-    ref TEXT NOT NULL,
-    PRIMARY KEY (gram, ref)
-) WITHOUT ROWID;
-CREATE INDEX IF NOT EXISTS grams_by_ref ON grams (ref);
-CREATE INDEX IF NOT EXISTS memories_by_created ON memories (created_at);
+# The index tables are not part of this script: which one a file has depends on its marker (see _open_scheme).
+_SCHEMA = _sqlfile.memories_table() + """CREATE INDEX IF NOT EXISTS memories_by_created ON memories (created_at);
 """ + _sqlfile.INFO_TABLE
-# What the grams table holds: "1" bigrams only (stores of older versions), "2" bigrams and CJK unigrams.
-GRAM_SCHEME = "2"
+# The index of scheme 3, one statement each (a transaction may not run a script).
+_TERMS_TABLE = ("""CREATE TABLE IF NOT EXISTS terms (
+    term TEXT NOT NULL,
+    ref TEXT NOT NULL,
+    PRIMARY KEY (term, ref)
+) WITHOUT ROWID""", "CREATE INDEX IF NOT EXISTS terms_by_ref ON terms (ref)")
+# What the index holds (info row gram_scheme): "1" bigrams only and "2" bigrams and Han unigrams, both in the
+# table `grams` (stores of older versions); "3" the terms of tidy.terms, in the table `terms`.
+GRAM_SCHEME = "3"
+_OLD_SCHEMES = ("1", "2")
 
 
 # Why the rows come back as one JSON value: the sqlite3 module lets go of the GIL at every row it steps,
@@ -155,7 +166,8 @@ class SQLiteBackend(MemoryBackend):
         self._closed = False
         self._db = _sqlfile.open_store(self._path, _SCHEMA)
         try:
-            self._unigrams = self._open_scheme()
+            self._scheme, self._table, self._column = 3, "terms", "term"  # until _open_scheme has looked at the file
+            self._open_scheme()
             self.stores_fields = self._stored = _sqlfile.ensure_fields(self._db, self.writable)
             self._stamped = self._stored and _sqlfile.is_stamped(self._db)
         except Exception:
@@ -163,29 +175,75 @@ class SQLiteBackend(MemoryBackend):
             raise
         self._readers = None if self._shared else _Readers(self._open_reader, max_readers)
 
-    def _open_scheme(self):
-        """True when the index holds CJK unigrams. A new store is marked with the current scheme; an
-        older one is re-indexed when it is writable and searched on bigrams alone when it is not."""
+    def _marker(self):
+        """The index scheme the file says it has (info row gram_scheme), None when it has none."""
         row = self._db.execute("SELECT value FROM info WHERE key = 'gram_scheme'").fetchone()
-        if row is not None:
-            return row[0] == GRAM_SCHEME
-        empty = self._db.execute("SELECT 1 FROM memories LIMIT 1").fetchone() is None
-        if not self.writable:
-            return empty
-        with self._db:
-            if not empty:
-                self._reindex()
-            self._db.execute("INSERT OR REPLACE INTO info (key, value) VALUES ('gram_scheme', ?)", (GRAM_SCHEME,))
-        return True
+        return None if row is None else row[0]
 
-    def _reindex(self):
-        """Rebuild the gram index of every memory (inside the caller's transaction)."""
-        self._db.execute("DELETE FROM grams")
-        rows = self._db.execute("SELECT ref, text FROM memories").fetchall()
-        for start in range(0, len(rows), SCAN_BATCH):
-            self._db.executemany(
-                "INSERT OR IGNORE INTO grams (gram, ref) VALUES (?, ?)",
-                [(g, ref) for ref, text in rows[start:start + SCAN_BATCH] for g in index_grams(normalize(text))])
+    @staticmethod
+    def _refuse_newer(marker):
+        raise BackendError("this store was written by a newer version of feiyu-memgate (index scheme %r): "
+                           "open it with that version or a later one" % marker)
+
+    def _open_scheme(self):
+        """Decide which index this file has and make it the current one: a store with the current marker is
+        used as it is; an older one (marker "2", "1" or none) is migrated when it is writable and searched
+        with its own cut when it is not; a marker this code does not know is refused."""
+        marker = self._marker()
+        if marker is not None and marker not in _OLD_SCHEMES and marker != GRAM_SCHEME:
+            self._refuse_newer(marker)
+        if marker == GRAM_SCHEME:
+            return
+        if self.writable:
+            self._migrate()
+            return
+        empty = self._db.execute("SELECT 1 FROM memories LIMIT 1").fetchone() is None
+        has_grams = self._db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'grams'"
+                                     ).fetchone() is not None
+        if marker is None and not has_grams:
+            with self._db:  # a file this backend never indexed: it gets the (empty) table to search, nothing else
+                for statement in _TERMS_TABLE:
+                    self._db.execute(statement)
+        elif marker == "2" or (marker is None and empty):
+            self._scheme, self._table, self._column = 2, "grams", "gram"
+        else:
+            self._scheme, self._table, self._column = 1, "grams", "gram"
+
+    def _migrate(self):
+        """Give an older store the index of the current scheme, once, in ONE transaction that takes the file's
+        write lock first (another process may be doing the same: the marker is read again under the lock).
+        The memories are read in batches through a cursor. The old `grams` table is replaced by a tombstone.
+        Anything that goes wrong rolls the whole transaction back."""
+        db = self._db
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            marker = self._marker()
+            if marker is not None and marker not in _OLD_SCHEMES and marker != GRAM_SCHEME:
+                self._refuse_newer(marker)
+            if marker != GRAM_SCHEME:
+                # the old index goes first: its pages are free for the new one, so the file does not have to
+                # hold both (a failure still rolls all of it back)
+                db.execute("DROP TABLE IF EXISTS grams")
+                db.execute("CREATE TABLE grams (moved_to_terms INTEGER)")
+                db.execute(_TERMS_TABLE[0])
+                db.execute("DELETE FROM terms")
+                cursor = db.execute("SELECT ref, text FROM memories")
+                try:
+                    while True:
+                        rows = cursor.fetchmany(SCAN_BATCH)
+                        if not rows:
+                            break
+                        # in key order, so the rows of a batch go into the table's B-tree in one sweep
+                        db.executemany("INSERT OR IGNORE INTO terms (term, ref) VALUES (?, ?)",
+                                       sorted((t, ref) for ref, text in rows for t in terms(text)))
+                finally:
+                    cursor.close()
+                db.execute(_TERMS_TABLE[1])  # the index by ref is built once the rows are in, which is cheaper
+                db.execute("INSERT OR REPLACE INTO info (key, value) VALUES ('gram_scheme', ?)", (GRAM_SCHEME,))
+            db.commit()
+        except BaseException:
+            db.rollback()
+            raise
 
     def _open_reader(self):
         return _sqlfile.open_reader(self._path)
@@ -220,12 +278,12 @@ class SQLiteBackend(MemoryBackend):
         require_writable(self)
         fields = clean_fields(fields)
         ref = ref or new_ref()
-        grams = [(g, ref) for g in index_grams(normalize(text), self._unigrams)]
+        rows = [(t, ref) for t in terms(text, self._scheme)]
         with self._lock:
             with self._db:  # one transaction: a memory and its index rows go together
-                self._db.execute("DELETE FROM grams WHERE ref = ?", (ref,))
+                self._db.execute("DELETE FROM terms WHERE ref = ?", (ref,))
                 self._insert(ref, text, int(time.time()), date, fields)
-                self._db.executemany("INSERT OR IGNORE INTO grams (gram, ref) VALUES (?, ?)", grams)
+                self._db.executemany("INSERT OR IGNORE INTO terms (term, ref) VALUES (?, ?)", rows)
         return ref
 
     def _insert(self, ref, text, created_at, date, fields):
@@ -241,7 +299,7 @@ class SQLiteBackend(MemoryBackend):
         require_writable(self)
         with self._lock:
             with self._db:
-                self._db.execute("DELETE FROM grams WHERE ref = ?", (ref,))
+                self._db.execute("DELETE FROM terms WHERE ref = ?", (ref,))
                 cur = self._db.execute("DELETE FROM memories WHERE ref = ?", (ref,))
                 return cur.rowcount > 0
 
@@ -255,22 +313,22 @@ class SQLiteBackend(MemoryBackend):
         require_writable(self)
         receipt = new_receipt()
         today = _today()
-        rows = []  # (ref, text, date, gram rows, fields)
+        rows = []  # (ref, text, date, index rows, fields)
         for index, message in enumerate(messages):
             if message["role"] in self.roles:
                 ref = receipt_ref(receipt, index)
                 text = message["content"]
-                grams = [(g, ref) for g in index_grams(normalize(text), self._unigrams)]
-                rows.append((ref, text, message_date(message, today), grams, message_fields(message)))
+                index_rows = [(t, ref) for t in terms(text, self._scheme)]
+                rows.append((ref, text, message_date(message, today), index_rows, message_fields(message)))
         if not rows:
             return None
         now = int(time.time())
         with self._lock:
             with self._db:  # one transaction for every memory and its index rows
-                for ref, text, date, grams, fields in rows:
-                    self._db.execute("DELETE FROM grams WHERE ref = ?", (ref,))
+                for ref, text, date, index_rows, fields in rows:
+                    self._db.execute("DELETE FROM terms WHERE ref = ?", (ref,))
                     self._insert(ref, text, now, date, fields)
-                    self._db.executemany("INSERT OR IGNORE INTO grams (gram, ref) VALUES (?, ?)", grams)
+                    self._db.executemany("INSERT OR IGNORE INTO terms (term, ref) VALUES (?, ?)", index_rows)
                 if ctl is not None and ctl.cancelled:
                     raise BackendError("cancelled")  # leaving the block rolls everything back
         return receipt
@@ -321,7 +379,7 @@ class SQLiteBackend(MemoryBackend):
         run = _Run(time.monotonic() + budget, ctl)
         if run.cancelled:
             raise BackendError("cancelled")
-        prepared = PreparedQuery(query)  # normalised once for every candidate
+        prepared = PreparedQuery(query, scheme=self._scheme)  # normalised once for every candidate
         with self._read(run.deadline) as db:
             db.set_progress_handler(run.progress, PROGRESS_OPS)
             try:
@@ -329,9 +387,9 @@ class SQLiteBackend(MemoryBackend):
                     if len(prepared.norm) < 2:
                         refs = self._newest(db, run)
                     else:
-                        frequency, size = self._frequencies(db, prepared.norm, run)
-                        weights = gram_weights(prepared.norm, frequency.get, size, self._unigrams, MAX_QUERY_GRAMS)
-                        prepared = PreparedQuery(query, weights)
+                        frequency, size = self._frequencies(db, query, run)
+                        weights = gram_weights(query, frequency.get, size, self._scheme, MAX_QUERY_GRAMS)
+                        prepared = PreparedQuery(query, weights, self._scheme)
                         refs = self._candidates(db, prepared, run)
                 except sqlite3.OperationalError:
                     self._interrupted(run)  # our own stop becomes a BackendError
@@ -342,35 +400,35 @@ class SQLiteBackend(MemoryBackend):
         hits.sort(key=lambda h: -h.score)
         return hits[:limit]
 
-    def _frequencies(self, db, norm, run):
-        """({gram: how many memories hold it, up to DF_PROBE} for the query's grams that any memory
+    def _frequencies(self, db, query, run):
+        """({term: how many memories hold it, up to DF_PROBE} for the query's terms that any memory
         holds, number of memories)."""
-        grams = sorted(index_grams(norm, self._unigrams))[:MAX_QUERY_GRAMS]
         frequency = {}
-        for gram in grams:
+        for term in terms(query, self._scheme)[:MAX_QUERY_GRAMS]:
             n = db.execute(
-                "SELECT COUNT(*) FROM (SELECT 1 FROM grams WHERE gram = ? LIMIT ?)", (gram, DF_PROBE)
+                "SELECT COUNT(*) FROM (SELECT 1 FROM %s WHERE %s = ? LIMIT ?)" % (self._table, self._column),
+                (term, DF_PROBE)
             ).fetchone()[0]
             if n:
-                frequency[gram] = n
+                frequency[term] = n
         self._check(run)
         return frequency, db.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
 
     def _candidates(self, db, prepared, run):
-        """Refs of the memories sharing a gram with the query, the likeliest first, at most
-        max_candidates. Reads the postings of the rarest grams first and at most max_postings rows
+        """Refs of the memories sharing a term with the query, the likeliest first, at most
+        max_candidates. Reads the postings of the rarest terms first and at most max_postings rows
         in all, so a long query over a big store costs no more than a short one. "Likeliest" is the
-        weight of the shared grams, the same thing the score is made of. The rarest gram is the one
+        weight of the shared terms, the same thing the score is made of. The rarest term is the one
         with the greatest weight."""
         weights = prepared.weights
         shared: dict[Any, float] = {}
         budget = self.max_postings
+        sql = "SELECT json_group_array(ref) FROM (SELECT ref FROM %s WHERE %s = ? LIMIT ?)" % (
+            self._table, self._column)
         for gram in sorted(weights, key=lambda g: (-weights[g], g)):
             if budget <= 0 or run.should_stop():
                 break
-            posting = json.loads(db.execute(
-                "SELECT json_group_array(ref) FROM (SELECT ref FROM grams WHERE gram = ? LIMIT ?)", (gram, budget)
-            ).fetchone()[0])
+            posting = json.loads(db.execute(sql, (gram, budget)).fetchone()[0])
             budget -= len(posting)
             weight = weights[gram]
             for ref in posting:

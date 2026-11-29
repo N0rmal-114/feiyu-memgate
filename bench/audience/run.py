@@ -51,7 +51,7 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
 from feiyu_memgate import cli, config  # noqa: E402
-from feiyu_memgate.core.tidy import index_grams, normalize  # noqa: E402
+from feiyu_memgate.core.tidy import terms  # noqa: E402
 from feiyu_memgate.errors import ConfigError  # noqa: E402
 from feiyu_memgate.forgetting.archive import Archive  # noqa: E402
 from feiyu_memgate.forgetting.curve import Ebbinghaus  # noqa: E402
@@ -525,14 +525,15 @@ class Run:
 
     @staticmethod
     def legacy_row(path, text):
-        """A row as the versions before record fields wrote it: the four columns and the gram index."""
+        """A row as the versions before record fields wrote it: the four columns and the index rows (the terms of
+        the current scheme: the store was created and migrated by the gateway that is running)."""
         db = sqlite3.connect(path, timeout=10.0)
         try:
             ref = "legacy-%d" % db.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
             db.execute("INSERT OR REPLACE INTO memories (ref, text, created_at, date) VALUES (?, ?, ?, ?)",
                        (ref, text, 1000, None))
-            db.executemany("INSERT OR IGNORE INTO grams (gram, ref) VALUES (?, ?)",
-                           [(gram, ref) for gram in index_grams(normalize(text), True)])
+            db.executemany("INSERT OR IGNORE INTO terms (term, ref) VALUES (?, ?)",
+                           [(term, ref) for term in terms(text)])
             db.commit()
         finally:
             db.close()

@@ -4,7 +4,7 @@ from unittest import mock
 
 from feiyu_memgate import registry
 from feiyu_memgate.backends.inmemory import InMemoryBackend
-from feiyu_memgate.core.tidy import index_grams
+from feiyu_memgate.core.tidy import terms
 from feiyu_memgate.errors import BackendError
 
 
@@ -104,15 +104,15 @@ class InMemoryBackendTest(unittest.TestCase):
         self.assertEqual(InMemoryBackend.default_relative_ratio, 0.75)
 
     def test_scores_are_the_idf_weighted_containment(self):
-        from feiyu_memgate.core.tidy import PreparedQuery, gram_weights, index_grams, normalize
+        from feiyu_memgate.core.tidy import PreparedQuery, gram_weights, term_set
         texts = ["Green Tea, with honey!", "我最喜欢乌龙茶", "tea", "乌龙茶很好喝"]
         be = InMemoryBackend(memories=texts)
         counts = {}
         for text in texts:
-            for gram in index_grams(normalize(text)):
-                counts[gram] = counts.get(gram, 0) + 1
+            for term in term_set(text):
+                counts[term] = counts.get(term, 0) + 1
         for query in ("green tea", "乌龙茶", "tea", "喝茶"):
-            weights = gram_weights(normalize(query), counts.get, len(texts))
+            weights = gram_weights(query, counts.get, len(texts))
             prepared = PreparedQuery(query, weights)
             for hit in be.find(query, 5):
                 self.assertEqual(hit.score, prepared.score(hit.text), query)
@@ -158,7 +158,7 @@ class AtomicRememberTest(unittest.TestCase):
 
     def test_a_failure_in_the_middle_stores_nothing(self):
         before = self.snapshot()
-        real = index_grams
+        real = terms
         calls = []
 
         def build(*args, **kw):
@@ -167,7 +167,7 @@ class AtomicRememberTest(unittest.TestCase):
                 raise ValueError("cannot index the third message")
             return real(*args, **kw)
 
-        with mock.patch("feiyu_memgate.backends.inmemory.index_grams", build):
+        with mock.patch("feiyu_memgate.backends.inmemory.terms", build):
             with self.assertRaises(ValueError):
                 self.be.remember(self.MESSAGES)
         self.assertEqual(self.snapshot(), before)

@@ -695,6 +695,7 @@ OLD_ROWS = (("old-1", "I like green tea a lot", "2025-01-02", 1000),
 
 class OldFileTests(Case):
     def old_file(self):
+        # a scheme-2 file (letter pairs and Han unigrams in `grams`): the gateway opens it writable and migrates it
         path = self.tmp() / "old.db"
         db = sqlite3.connect(str(path))
         db.executescript(OLD_SQLITE)

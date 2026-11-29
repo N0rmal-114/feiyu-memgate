@@ -1,24 +1,35 @@
-"""Text helpers: normalising, near-duplicate detection for recall results, and the character grams (with their
-IDF weights) the keyword backends score on.
+"""Text helpers: normalising, near-duplicate detection for recall results, and the terms (with their IDF
+weights) the keyword backends index and score on.
+
+The terms come in three schemes (see `terms`): 1 and 2 are the character cuts of the older stores (every pair of
+adjacent characters, scheme 2 also every single Han ideograph); 3 is the current one: whole words for text made
+of Latin letters, digits and other alphabets, and the character cut of scheme 2 for Chinese, Japanese and Korean.
 
 Standard library only.
 """
 import math
+import re
 import unicodedata
 
 
 class _Dropper(dict):
-    """str.translate table: characters of category P, Z or S and whitespace are deleted, the rest kept.
-    Each character is decided once and remembered, so normalising is a C-speed pass over the text."""
+    """str.translate table: characters of category P, Z or S and whitespace are deleted (or, with `blank`,
+    replaced by a space), the rest kept. Each character is decided once and remembered, so normalising is a
+    C-speed pass over the text."""
+
+    def __init__(self, blank=None):
+        super().__init__()
+        self._blank = blank
 
     def __missing__(self, codepoint):
         char = chr(codepoint)
         drop = unicodedata.category(char)[0] in "PZS" or char.isspace()
-        self[codepoint] = None if drop else codepoint
+        self[codepoint] = self._blank if drop else codepoint
         return self[codepoint]
 
 
 _DROP = _Dropper()
+_BLANK = _Dropper(blank=" ")  # the same decision, but the dropped character stays visible as a word boundary
 
 
 def normalize(text):
@@ -49,13 +60,81 @@ def is_han(char):
 
 
 def index_grams(text, unigrams=True):
-    """The grams the keyword backends index and score on, from an already normalised text: every
-    character bigram, plus (when `unigrams`) every single CJK ideograph. The unigrams let a paraphrase
-    that shares one meaningful character with a memory, but no whole pair, still count for something."""
+    """The grams of the older keyword stores (schemes 2 and 1), from an already normalised text: every
+    character bigram, plus (when `unigrams`) every single Han ideograph. The unigrams let a paraphrase
+    that shares one meaningful character with a memory, but no whole pair, still count for something.
+    The stores now cut with `terms`; this cut remains for the stores written before and for the dedupe."""
     grams = {text[i:i + 2] for i in range(len(text) - 1)}
     if unigrams:
         grams.update(c for c in text if is_han(c))
     return grams
+
+
+# Characters that are cut as CJK text (a character pair is the unit): Han ideographs (as is_han), Hiragana and
+# Katakana, Hangul (jamo, compatibility jamo, syllables). Everything else the normalisation keeps is a word
+# character. The dropped characters (see _Dropper) take no side: between two CJK characters they do not break
+# the run, between word characters they end the word.
+_CJK_CLASS = ("ᄀ-ᇿ぀-ヿ㄰-㆏ㇰ-ㇿ㐀-䶿一-鿿"
+              "ꥠ-꥿가-퟿")
+_RUNS = re.compile("([%s](?: *[%s])*)|([^ %s]+)" % (_CJK_CLASS, _CJK_CLASS, _CJK_CLASS))
+_CJK_FIRST = re.compile("[%s]" % _CJK_CLASS)
+SCHEMES = (1, 2, 3)
+CURRENT_SCHEME = 3
+WORD_PAIRS_MAX = 8  # a word counts as at most this many pairs (a guard against a very long token, not a tuned value)
+
+
+def term_factor(term):
+    """How many times a term of scheme 3 counts in a score: a CJK gram once; a whole word as many times as it
+    has pairs of adjacent characters, at least once and at most WORD_PAIRS_MAX times.
+
+    Why: the letter-pair cut of the older schemes gave a word of n letters n - 1 terms, a CJK word of two
+    characters gives three (its pair and both characters). A word counted once would be one term among the
+    dozen of the Chinese words around it, so a name in a Chinese remark could no longer bring its memory in;
+    and in English text the short words every memory holds (is, the, of) would weigh as much as the long ones
+    that say what a question is about."""
+    if _CJK_FIRST.match(term):
+        return 1
+    return max(1, min(len(term) - 1, WORD_PAIRS_MAX))
+
+
+def term_set(text, scheme=CURRENT_SCHEME, unigrams=True):
+    """`terms` as a set (what the backends count and look up with)."""
+    if scheme == 2:
+        return index_grams(normalize(text), True)
+    if scheme == 1:
+        return index_grams(normalize(text), False)
+    if scheme != 3:
+        raise ValueError("unknown index scheme %r" % (scheme,))
+    found = set()
+    spaced = unicodedata.normalize("NFKC", text).translate(_BLANK).lower()
+    for match in _RUNS.finditer(spaced):
+        cjk, word = match.groups()
+        if word is not None:
+            found.add(word)
+            continue
+        chars = cjk.replace(" ", "")
+        found.update(chars[i:i + 2] for i in range(len(chars) - 1))
+        if unigrams:
+            found.update(c for c in chars if is_han(c))
+    return found
+
+
+def terms(text, scheme=CURRENT_SCHEME, unigrams=True):
+    """The distinct terms the keyword backends index and score on, from RAW text, sorted (so the order is the
+    same every time).
+
+    Scheme 3 (the current one): NFKC and lower-case; a character falls into one of three classes: dropped
+    (Unicode categories P, Z, S and whitespace, as `normalize` drops them), CJK (Han ideographs, Hiragana,
+    Katakana, Hangul) or word character (the rest: Latin, Cyrillic, Greek, digits, combining marks ...).
+    A maximal run of CJK characters, where dropped characters do not break the run, gives every pair of
+    adjacent characters plus (when `unigrams`) every single Han ideograph. A maximal run of word characters is
+    one term, the word itself; a dropped character or a CJK character ends a word. "green tea, 2 cups" gives
+    green, tea, 2, cups; "我用Java写" gives 我用, java and the single ideographs 我, 用, 写. For a text of CJK
+    and dropped characters only, this is exactly the grams of scheme 2.
+
+    Scheme 2 is `index_grams(normalize(text), True)`, scheme 1 `index_grams(normalize(text), False)`: the
+    cuts of the stores written by older versions (`unigrams` is ignored for them)."""
+    return sorted(term_set(text, scheme, unigrams))
 
 
 def idf_weight(df, n_docs):
@@ -68,14 +147,17 @@ def idf_weight(df, n_docs):
     return math.log(1.0 + (n - df + 0.5) / (df + 0.5))
 
 
-def gram_weights(norm, df_of, n_docs, unigrams=True, limit=None):
-    """{gram: idf weight} for the grams of the normalised query `norm`. `df_of(gram)` gives the number
-    of memories holding it (None or 0 when none does). `limit` keeps only that many grams (sorted, so
-    the choice is the same every time)."""
-    grams = sorted(index_grams(norm, unigrams))
+def gram_weights(query, df_of, n_docs, scheme=CURRENT_SCHEME, limit=None):
+    """{term: weight} for the terms of the RAW query text, cut with the `scheme` of the index being
+    searched (see `terms`). `df_of(term)` gives the number of memories holding it (None or 0 when none
+    does). `limit` keeps only that many terms (sorted, so the choice is the same every time). The weight is
+    the term's idf (`idf_weight`); in scheme 3 a whole word counts `term_factor` times."""
+    cut = terms(query, scheme)
     if limit is not None:
-        grams = grams[:limit]
-    return {g: idf_weight(df_of(g) or 0, n_docs) for g in grams}
+        cut = cut[:limit]
+    if scheme == 3:
+        return {g: idf_weight(df_of(g) or 0, n_docs) * term_factor(g) for g in cut}
+    return {g: idf_weight(df_of(g) or 0, n_docs) for g in cut}
 
 
 class PreparedQuery:
@@ -83,16 +165,18 @@ class PreparedQuery:
 
     Without `weights`, `score(text)` returns exactly what `bigram_similarity(query, text)` returns.
 
-    With `weights` ({gram: weight > 0}, see gram_weights) it is the IDF-weighted containment:
-    the weight of the query grams the text holds divided by the weight of all query grams, 0..1.
-    A text holding every gram scores 1, adding a matching gram never lowers a score, and a gram
-    that most memories hold counts for little next to one that few do. Only the grams named in
-    `weights` take part (the others are ignored on both sides)."""
+    With `weights` ({term: weight > 0}, see gram_weights) it is the IDF-weighted containment:
+    the weight of the query terms the text holds divided by the weight of all query terms, 0..1.
+    A text holding every term scores 1, adding a matching term never lowers a score, and a term
+    that most memories hold counts for little next to one that few do. Only the terms named in
+    `weights` take part (the others are ignored on both sides). The text is cut with `scheme`, the one
+    the weights were made with (the scheme of the index searched)."""
 
-    __slots__ = ("norm", "grams", "weights", "total")
+    __slots__ = ("norm", "grams", "weights", "total", "scheme")
 
-    def __init__(self, query, weights=None):
+    def __init__(self, query, weights=None, scheme=CURRENT_SCHEME):
         self.norm = normalize(query)
+        self.scheme = scheme
         self.grams = bigrams(self.norm) if len(self.norm) >= 2 else frozenset()
         if weights is None:
             self.weights, self.total = None, 0.0
@@ -110,7 +194,7 @@ class PreparedQuery:
             return len(self.grams & bigrams(t)) / len(self.grams)
         if not self.total:
             return 0.0
-        held = index_grams(t)
+        held = term_set(text, self.scheme)
         return min(1.0, math.fsum(w for g, w in self.weights.items() if g in held) / self.total)
 
 

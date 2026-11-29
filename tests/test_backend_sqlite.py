@@ -10,7 +10,7 @@ from unittest import mock
 
 from feiyu_memgate import config, registry
 from feiyu_memgate.backends.sqlite import SQLiteBackend
-from feiyu_memgate.core.tidy import PreparedQuery, bigram_similarity, bigrams, gram_weights, index_grams, normalize
+from feiyu_memgate.core.tidy import PreparedQuery, bigram_similarity, gram_weights, normalize, term_set, terms
 from feiyu_memgate.errors import BackendError
 
 
@@ -377,10 +377,10 @@ class SQLiteWorkBoundTest(unittest.TestCase):
         counts = {}
         for i, text in enumerate(texts):
             be.put(text, ref="r%d" % i)
-            for gram in index_grams(normalize(text)):
-                counts[gram] = counts.get(gram, 0) + 1
+            for term in term_set(text):
+                counts[term] = counts.get(term, 0) + 1
         for query in ("喜欢的饮料", "green tea honey", "tea", "abc def", "x", "a", "乌龙茶 tea"):
-            weights = gram_weights(normalize(query), counts.get, len(texts))
+            weights = gram_weights(query, counts.get, len(texts))
             prepared = PreparedQuery(query, weights) if len(normalize(query)) >= 2 else PreparedQuery(query)
             for hit in be.find(query, 10):
                 self.assertEqual(hit.score, prepared.score(hit.text), query)
@@ -416,7 +416,7 @@ class SQLiteWorkBoundTest(unittest.TestCase):
         with mock.patch.object(PreparedQuery, "score", lambda p, t: scored.append(1) or real(p, t)):
             hits = be.find(query, 5)
         self.assertLessEqual(len(scored), 10)  # max_candidates, not the whole store
-        self.assertEqual(hits[0].ref, "rare")  # found through its rare bigrams
+        self.assertEqual(hits[0].ref, "rare")  # found through its rare word
 
     def test_remember_without_a_matching_role_keeps_nothing_and_returns_none(self):
         be = SQLiteBackend(":memory:")
@@ -452,8 +452,8 @@ class SQLiteBenchmarkTest(unittest.TestCase):
                         ref = "m%d" % i
                         be._db.execute("INSERT INTO memories (ref, text, created_at, date) VALUES (?, ?, ?, NULL)",
                                        (ref, text, i))
-                        be._db.executemany("INSERT OR IGNORE INTO grams (gram, ref) VALUES (?, ?)",
-                                           [(g, ref) for g in bigrams(normalize(text))])
+                        be._db.executemany("INSERT OR IGNORE INTO terms (term, ref) VALUES (?, ?)",
+                                           [(t, ref) for t in terms(text)])
                 short = self._p95(be, lambda: " ".join(rng.choices(vocab, weights, k=2))[:12])
                 long = self._p95(be, lambda: " ".join(rng.choices(vocab, weights, k=90))[:500])
                 started = time.perf_counter()
@@ -497,7 +497,7 @@ class AtomicRememberTest(unittest.TestCase):
 
     @staticmethod
     def failing_third():
-        real = index_grams
+        real = terms
         calls = []
 
         def build(*args, **kw):
@@ -510,7 +510,7 @@ class AtomicRememberTest(unittest.TestCase):
 
     def test_a_failure_in_the_middle_stores_nothing(self):
         before = self.snapshot()
-        with mock.patch("feiyu_memgate.backends.sqlite.index_grams", self.failing_third()):
+        with mock.patch("feiyu_memgate.backends.sqlite.terms", self.failing_third()):
             with self.assertRaises(ValueError):
                 self.be.remember(self.MESSAGES)
         self.assertEqual(self.snapshot(), before)

@@ -519,6 +519,7 @@ class OldStoreTest(unittest.TestCase):
                 ("old-3", "我最喜欢的饮料是乌龙茶", "2025-03-04", 1002))
 
     def build_old_sqlite(self):
+        # a scheme-2 file (letter pairs and Han unigrams in `grams`): opened writable it is also migrated to terms
         db = sqlite3.connect(self.path)
         db.executescript(OLD_SQLITE)
         for ref, text, date, created in self.OLD_ROWS:
@@ -573,11 +574,21 @@ class OldStoreTest(unittest.TestCase):
         self.assertEqual(be.find("new tea memory", 5)[0].fields, ALL)
 
     def test_sqlite_search_is_the_same_before_and_after_the_upgrade(self):
+        # The old file is the fixture of two upgrades at once: the record fields, which change nothing about a
+        # search, and the index terms (scheme 3), which change how text with Latin letters is matched (by whole
+        # words, not letter pairs) and nothing for Chinese text.
         self.build_old_sqlite()
         queries = ["green tea", "deploy Friday", "喜欢的饮料", "nothing matches xyzzy"]
         before = self.snapshot(self.open_sqlite(writable=False), queries)
         after = self.snapshot(self.open_sqlite(), queries)
-        self.assertEqual(before, after)
+        self.assertEqual(before[2], after[2])  # the Chinese question: the same memory, the same score
+        self.assertEqual([hit[:1] + hit[2:] for hit in before[0][:1]], [hit[:1] + hit[2:] for hit in after[0]])
+        self.assertEqual([hit[0] for hit in before[1][:1]], [hit[0] for hit in after[1]])
+        # what the letter pairs added is gone: the other memory shared "te", "ea" ... with the question
+        self.assertEqual([hit[0] for hit in before[0]], ["old-1", "old-2"])
+        self.assertEqual([hit[0] for hit in after[0]], ["old-1"])
+        self.assertEqual(after[1], [("old-2", 1.0, None, "The deploy happens on Friday")])
+        self.assertEqual(after[3], [])  # nothing matches: no word of the question is in any memory
         self.assertTrue(any(before))
 
     def test_embedding_old_store_opened_writable_is_upgraded(self):
