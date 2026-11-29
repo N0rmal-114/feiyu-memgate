@@ -46,6 +46,7 @@ from feiyu_memgate import __version__, config, registry  # noqa: E402
 from feiyu_memgate.backends.base import MemoryBackend  # noqa: E402
 from feiyu_memgate.client import BlockFormatter  # noqa: E402
 from feiyu_memgate.core.redact import MARK  # noqa: E402
+from feiyu_memgate.core.stages import DEFAULT_STAGES  # noqa: E402
 from feiyu_memgate.errors import BackendError  # noqa: E402
 from feiyu_memgate.gateway import server as server_module  # noqa: E402
 from feiyu_memgate.gateway.app import mint_tenant_token  # noqa: E402
@@ -649,7 +650,8 @@ def _filler(rng, words):
 
 
 def probe_bounded_output():
-    """At most `limit` items, a character budget, an over-long memory dropped whole, over-long input rejected."""
+    """At most `limit` items, a character budget (a memory longer than the whole budget comes as a marked excerpt, or
+    not at all with excerpts switched off), an oversize memory dropped whole, over-long input rejected."""
     c = Checks()
     rng = random.Random(7)
     with Session({"owner": {"recall": ["private"], "write": "private"}}, serve=True) as s:
@@ -666,32 +668,48 @@ def probe_bounded_output():
               % (counts["limit3"], counts["default"]))
         c.add("limit_has_a_hard_ceiling_of_10", counts["limit50"] == 10, "limit=50 gave %d" % counts["limit50"])
         c.add("limit_below_1_is_raised_to_1", counts["limit0"] == 1, "limit=0 gave %d" % counts["limit0"])
-    with Session({"owner": {"recall": ["private"], "write": "private"}}) as s:
-        store = s.store("private")
-        originals = {}
-        for n in range(6):
-            text = ("budgetprobeword item %d " % n) + _filler(rng, 8) + " " + " ".join(_filler(rng, 6) for _ in range(9))
-            originals["b-%d" % n] = text[:400]
-            store.put(originals["b-%d" % n], ref="b-%d" % n)
-        long_text = "budgetprobeword the very long item " + " ".join(_filler(rng, 6) for _ in range(40))
-        long_text = long_text[:1700]
-        store.put(long_text, ref="b-long")
-        huge = "budgetprobeword huge item " + ("filler words repeat here " * 3000)
-        store.put(huge, ref="b-huge")
-        reply = s.gw.recall("owner", {"query": "budgetprobeword", "limit": 10})
-        results = reply.body["results"] if reply.status == 200 else []
-        total = sum(len(r["text"]) for r in results)
-        whole = all(r["text"] in list(originals.values()) + [long_text] for r in results)
-        c.add("character_budget_holds", reply.status == 200 and total <= 1500 and len(results) >= 1,
-              "returned_chars=%d budget=1500 items=%d more=%s" % (total, len(results), reply.body.get("more")))
-        c.add("budget_overflow_counted_in_more", reply.status == 200 and reply.body.get("more", 0) >= 1,
-              "more=%s" % reply.body.get("more"))
-        c.add("every_returned_text_is_whole_never_cut", whole, "items=%d all equal to their stored text=%s"
-              % (len(results), whole))
-        c.add("over_budget_memory_left_out_not_shortened", all(len(r["text"]) != 1700 for r in results)
-              and long_text not in [r["text"] for r in results], "stored_chars=1700 budget=1500")
-        c.add("oversize_memory_dropped_whole", all(r["text"] != huge for r in results)
-              and "oversize-dropped" in reply.note, "stored_chars=%d note=%s" % (len(huge), reply.note))
+    originals = {}
+    for n in range(6):
+        text = ("budgetprobeword item %d " % n) + _filler(rng, 8) + " " + " ".join(_filler(rng, 6) for _ in range(9))
+        originals["b-%d" % n] = text[:400]
+    long_text = "budgetprobeword the very long item " + " ".join(_filler(rng, 6) for _ in range(40))
+    long_text = long_text[:1700]
+    huge = "budgetprobeword huge item " + ("filler words repeat here " * 3000)
+
+    def budget_answer(recall=None):
+        with Session({"owner": {"recall": ["private"], "write": "private"}}, recall=recall) as s:
+            store = s.store("private")
+            for ref, text in originals.items():
+                store.put(text, ref=ref)
+            store.put(long_text, ref="b-long")
+            store.put(huge, ref="b-huge")
+            return s.gw.recall("owner", {"query": "budgetprobeword", "limit": 10})
+
+    reply = budget_answer()
+    results = reply.body["results"] if reply.status == 200 else []
+    total = sum(len(r["text"]) for r in results)
+    marked = [r for r in results if isinstance(r.get("excerpt"), dict)]
+    whole = all(r["text"] in list(originals.values()) for r in results if r not in marked)
+    c.add("character_budget_holds", reply.status == 200 and total <= 1500 and len(results) >= 1,
+          "returned_chars=%d budget=1500 items=%d more=%s" % (total, len(results), reply.body.get("more")))
+    c.add("budget_overflow_counted_in_more", reply.status == 200 and reply.body.get("more", 0) >= 1,
+          "more=%s" % reply.body.get("more"))
+    c.add("every_returned_text_is_whole_or_a_marked_excerpt",
+          whole and all(r["text"] == long_text[r["excerpt"]["start"]:r["excerpt"]["end"]]
+                        and r["excerpt"]["of"] == len(long_text) for r in marked),
+          "items=%d excerpts=%d the rest equal their stored text=%s" % (len(results), len(marked), whole))
+    c.add("memory_longer_than_the_budget_comes_only_as_a_marked_excerpt",
+          all(r["text"] != long_text and len(r["text"]) != 1700 for r in results) and len(marked) == 1,
+          "stored_chars=1700 budget=1500 excerpts=%d" % len(marked))
+    c.add("oversize_memory_dropped_whole", all(r["text"] != huge for r in results) and "oversize-dropped" in reply.note,
+          "stored_chars=%d note=%s" % (len(huge), reply.note))
+    off_stages = [{"type": "budget", "excerpt": False} if name == "budget" else name for name in DEFAULT_STAGES]
+    off = budget_answer({"stages": off_stages})
+    off_results = off.body["results"] if off.status == 200 else []
+    c.add("excerpts_can_be_switched_off",
+          off.status == 200 and not any("excerpt" in r for r in off_results)
+          and all(r["text"] in list(originals.values()) for r in off_results) and off.body.get("more", 0) >= 1,
+          "items=%d more=%s" % (len(off_results), off.body.get("more")))
     with Session({"owner": {"recall": ["private"], "write": "private"}}, serve=True) as s:
         store = s.store("private")
         before = store.count()

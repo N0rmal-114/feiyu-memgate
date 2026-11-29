@@ -13,13 +13,16 @@ profile and limit given and the gateway's default stages. The store handling is 
 Per case: the delivered items as {id, score, characters} (a delivered text is mapped back to its memory through the
 ref the store gave it; failing that, by being a whole memory or a piece of exactly one memory; else "unknown"),
 `delivered_hit` (an evidence memory was delivered), `quote_delivered` (a quote of the evidence is inside a delivered
-text), `items`, `characters`, `noise` (delivered memories that are neither evidence nor also_ok), and from the
-store's own unthresholded ranking of the query the rank and score of each evidence memory plus hit1, hit5, hit10.
+text), `items`, `characters`, `excerpts` (how many delivered items were excerpts of a longer memory: the gateway
+marks them with an `excerpt` key, and such a text is mapped to the one memory that contains it), `noise` (delivered
+memories that are neither evidence nor also_ok), and from the store's own unthresholded ranking of the query the rank
+and score of each evidence memory plus hit1, hit5, hit10.
 The memories of a quiet case have no evidence: only items, characters and noise count there.
 
 Summary: over the non-quiet cases n, hit1, hit5, hit10, delivered_hit, quote_delivered (percent, one decimal) and the
-mean items, characters and noise; over the quiet cases n and quiet_rate (percent where nothing was delivered). The
-same numbers by world language, by case type and by whether the first evidence memory is long or short.
+mean items, characters, excerpts and noise; over the quiet cases n and quiet_rate (percent where nothing was
+delivered). The same numbers by world language, by case type and by whether the first evidence memory is long or
+short.
 
 Deterministic, and no memory or query text reaches the output.
 """
@@ -103,9 +106,10 @@ class WorldSession(chat.Session):
 
 # ------------------------------------------------------------------ one case
 
-def map_text(text, by_text, memories):
-    """The id of the memory a delivered text is: the whole memory, or a piece of exactly one memory; else "unknown"."""
-    if text in by_text:
+def map_text(text, by_text, memories, excerpt=False):
+    """The id of the memory a delivered text is: the whole memory, or a piece of exactly one memory; else "unknown".
+    An excerpt (the answer item had an `excerpt` key) is not a whole text: it is only looked for inside the memories."""
+    if not excerpt and text in by_text:
         return by_text[text]
     if not text:
         return "unknown"
@@ -114,15 +118,17 @@ def map_text(text, by_text, memories):
 
 
 def deliver(session, client, query, label):
-    """[{"id", "score", "characters", "text"}] as the gateway hands them over for the query."""
+    """[{"id", "score", "characters", "text", "excerpt"}] (excerpt: True for an excerpted item) as the gateway hands them over for the query."""
     detail = client.recall_detail(query)
     if detail is None:
         raise RunError("%s: the lookup failed (%s)" % (label, "; ".join(session.warnings.lines[-3:]) or "no reason logged"))
     out = []
     for item in detail["results"]:
         text = item.get("text") or ""
-        mid = session.refs.get(item.get("id")) or map_text(text, session.by_text, session.memories)
-        out.append({"id": mid, "score": round(float(item["score"]), 6), "characters": len(text), "text": text})
+        excerpt = isinstance(item.get("excerpt"), dict)
+        mid = session.refs.get(item.get("id")) or map_text(text, session.by_text, session.memories, excerpt)
+        out.append({"id": mid, "score": round(float(item["score"]), 6), "characters": len(text), "text": text,
+                    "excerpt": excerpt})
     return out
 
 
@@ -140,6 +146,7 @@ def run_case(session, world, case, settings, sizes=None):
         "delivered": [{"id": i["id"], "score": i["score"], "characters": i["characters"]} for i in items],
         "delivered_hit": None, "quote_delivered": None,
         "items": len(items), "characters": sum(i["characters"] for i in items),
+        "excerpts": sum(1 for i in items if i.get("excerpt")),
         "noise": sum(1 for mid in ids if mid not in evidence and mid not in also_ok),
         "ranks": {}, "hit1": None, "hit5": None, "hit10": None,
     }
@@ -208,6 +215,7 @@ def numbers(records):
             "delivered_hit": percent([r["delivered_hit"] for r in records]),
             "quote_delivered": percent([r["quote_delivered"] for r in records]),
             "items": mean([r["items"] for r in records]), "characters": mean([r["characters"] for r in records]),
+            "excerpts": mean([r["excerpts"] for r in records]),
             "noise": mean([r["noise"] for r in records])}
 
 
@@ -235,7 +243,7 @@ def summarize(records):
 
 # ------------------------------------------------------------------ output
 
-COLUMNS = ("hit1", "hit5", "hit10", "delivered_hit", "quote_delivered", "items", "characters", "noise")
+COLUMNS = ("hit1", "hit5", "hit10", "delivered_hit", "quote_delivered", "items", "characters", "excerpts", "noise")
 
 
 def _cell(value):
@@ -243,7 +251,7 @@ def _cell(value):
 
 
 def format_table(summary):
-    """A Markdown table: rates in percent, items, characters and noise per case."""
+    """A Markdown table: rates in percent, items, characters, excerpts and noise per case."""
     header = ["scope", "n"] + list(COLUMNS) + ["quiet n", "quiet rate"]
     lines = ["| " + " | ".join(header) + " |", "|" + "|".join(["---"] * len(header)) + "|"]
 

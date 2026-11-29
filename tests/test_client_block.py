@@ -316,5 +316,41 @@ class TodayAndAgeTests(unittest.TestCase):
             self.assertEqual(fmt.strip(block), "")
 
 
+class ExcerptMarkTests(unittest.TestCase):
+    EXCERPT = {"start": 100, "end": 400, "of": 3000}
+
+    def line(self, lang, item, today=None, **options):
+        block = BlockFormatter(lang=lang, **options).format([item], today=today)
+        return block.split("\n")[2]
+
+    def test_a_label_gets_the_mark_after_the_date_and_the_age(self):
+        item = {"text": "a", "date": "2026-03-09", "excerpt": self.EXCERPT}
+        self.assertEqual(self.line("zh", item), "- （记忆，2026-03-09，节选）a")
+        self.assertEqual(self.line("en", item), "- (memory, 2026-03-09, excerpt) a")
+        self.assertEqual(self.line("zh", dict(item, date="2026-11-10"), today=TODAY),
+                         "- （记忆，2026-11-10，1 周前，节选）a")
+        self.assertEqual(self.line("en", dict(item, date="2026-11-10"), today=TODAY),
+                         "- (memory, 2026-11-10, 1 week ago, excerpt) a")
+
+    def test_without_a_date_the_mark_follows_the_label(self):
+        item = {"source": "private", "text": "a", "excerpt": self.EXCERPT}
+        self.assertEqual(self.line("zh", item, labels=LABELS), "- （你们私聊里的，节选）a")
+        self.assertEqual(self.line("en", item), "- (memory, excerpt) a")
+        self.assertEqual(self.line("zh", item, today=TODAY), "- （记忆，节选）a")
+
+    def test_an_item_without_the_key_is_formatted_as_before(self):
+        item = {"text": "a", "date": "2026-03-09"}
+        self.assertEqual(self.line("zh", item), "- （记忆，2026-03-09）a")
+        self.assertEqual(self.line("en", item), "- (memory, 2026-03-09) a")
+        self.assertEqual(self.line("zh", {"text": "a"}), "- （记忆）a")
+
+    def test_a_value_that_is_not_a_dict_counts_as_no_excerpt(self):
+        for bad in (None, True, 1, "yes", ["start"], (1, 2), ""):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.line("zh", {"text": "a", "excerpt": bad}), "- （记忆）a")
+                self.assertEqual(self.line("en", {"text": "a", "date": "2026-03-09", "excerpt": bad}),
+                                 "- (memory, 2026-03-09) a")
+
+
 if __name__ == "__main__":
     unittest.main()

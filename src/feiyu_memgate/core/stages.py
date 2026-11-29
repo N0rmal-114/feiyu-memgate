@@ -5,6 +5,7 @@ Standard library only.
 """
 import datetime
 import math
+import sys
 from typing import Any
 
 from ..errors import ConfigError
@@ -16,6 +17,8 @@ from .recall import DEFER, DROP, KEEP, RecallStage, _hits
 PROBE_MARKER = "FEIYU-PROBE-"
 MAX_ITEM_CHARS = 64 * 1024
 MAX_OUTPUT_CHARS = 1500
+EXCERPT_CHARS = 600
+EXCERPT_ROOM = 200
 MAX_READS = 3
 MIN_SCORE = 0.5
 RELATIVE_RATIO = 0.6
@@ -208,8 +211,9 @@ class FillText(RecallStage):
 
 @register("recall_stage", "drop_oversize")
 class DropOversize(RecallStage):
-    """Drop a memory that is too long, whole: there is never partial output.
-    Only the reason is noted. Options: max_chars (default 65536)."""
+    """Drop a memory that is too long, whole (the 64 KiB guard against absurd texts; a memory only longer than the
+    character budget is not dropped here: `budget` delivers it as a marked excerpt). Only the reason is noted.
+    Options: max_chars (default 65536)."""
 
     cheap = True
 
@@ -255,16 +259,64 @@ class Dedupe(RecallStage):
 
 @register("recall_stage", "budget")
 class Budget(RecallStage):
-    """Cap the total characters returned. A memory that does not fit is left out whole
-    and counted in "more"; a shorter one further down may still fit.
-    Options: max_chars (default 1500)."""
+    """Cap the total characters returned. A memory that fits the room left is delivered whole. One that
+    does not is left out whole and counted in "more" (a shorter one further down may still fit), unless it is
+    longer than the whole budget and so could never be delivered whole: then it is delivered as one excerpt,
+    at most `excerpt_chars` characters (and at most the room left), chosen by word overlap with the request's
+    query and cut at sentence boundaries (`tidy.excerpt_span`). The candidate's text becomes the excerpt and
+    it remembers {"start", "end", "of"} (the answer item's "excerpt"). A memory that fits the whole budget
+    is never cut, in any request; the total never exceeds max_chars.
+    An excerpt is only cut for a candidate whose score reaches the excerpt line: a long text holds some of the
+    words of almost any question, so the line every memory has to pass (`min_score`) lets too many long ones
+    through. The line is the option `excerpt_min_score` when set, else the store's own `excerpt_min_score`,
+    else the store's line of the "precise" profile (`default_min_score`), else 0.5. A long memory under it is
+    left out as before. A memory that fits is never held to this line.
+    Options: max_chars (default 1500), excerpt (default true; false: nothing is ever cut, a memory that does
+    not fit is left out whole), excerpt_chars (default 600, at least 100), excerpt_room (default 200, at least
+    50: with less room left than this a long memory is left out rather than delivered as a stub),
+    excerpt_min_score (default None: each store's own line; a number from 0 to 1 for every store)."""
 
-    def __init__(self, max_chars=MAX_OUTPUT_CHARS):
+    def __init__(self, max_chars=MAX_OUTPUT_CHARS, excerpt=True, excerpt_chars=EXCERPT_CHARS,
+                 excerpt_room=EXCERPT_ROOM, excerpt_min_score=None):
+        if excerpt_min_score is not None and not _fraction(excerpt_min_score):
+            raise ConfigError("budget: excerpt_min_score must be a number from 0 to 1")
+        if not isinstance(excerpt, bool):
+            raise ConfigError("budget: excerpt must be true or false")
+        if not _whole(excerpt_chars, 100, sys.maxsize):
+            raise ConfigError("budget: excerpt_chars must be a whole number, at least 100")
+        if not _whole(excerpt_room, 50, sys.maxsize):
+            raise ConfigError("budget: excerpt_room must be a whole number, at least 50")
         self.max_chars = max_chars
+        self.excerpt = excerpt
+        self.excerpt_chars = excerpt_chars
+        self.excerpt_room = excerpt_room
+        self.excerpt_min_score = excerpt_min_score
+
+    def excerpt_line(self, candidate):
+        """The score a candidate has to reach to be delivered as an excerpt (see the class)."""
+        if self.excerpt_min_score is not None:
+            return self.excerpt_min_score
+        for name in ("excerpt_min_score", "default_min_score"):
+            declared = getattr(candidate.store, name, None)
+            if _number(declared):
+                return declared
+        return MIN_SCORE
 
     def admit(self, candidate, ctx):
-        used = sum(len(kept.text) for kept in ctx.accepted)
-        return DEFER if len(candidate.text) > self.max_chars - used else KEEP
+        room = self.max_chars - sum(len(kept.text) for kept in ctx.accepted)
+        whole = candidate.text
+        if len(whole) <= room:
+            return KEEP
+        if not self.excerpt or len(whole) <= self.max_chars or room < self.excerpt_room:
+            return DEFER
+        if candidate.score < self.excerpt_line(candidate):
+            return DEFER
+        start, end = tidy.excerpt_span(whole, ctx.query, min(self.excerpt_chars, room))
+        if end <= start:
+            return DEFER
+        candidate.text = whole[start:end]
+        candidate.excerpt = {"start": start, "end": end, "of": len(whole)}
+        return KEEP
 
 
 NEWER_FIRST_BAND = 0.85

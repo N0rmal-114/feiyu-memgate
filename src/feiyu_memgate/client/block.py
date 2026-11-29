@@ -22,6 +22,7 @@ _DEFAULTS = {
         "label": "记忆",
         "more": "还有 %d 条相关的记忆没放下。",
         "date_sep": "，",
+        "excerpt": "节选",
         "open": "（",
         "close": "）",
         "gap": "",
@@ -35,6 +36,7 @@ _DEFAULTS = {
         "label": "memory",
         "more": "%d more related memories did not fit.",
         "date_sep": ", ",
+        "excerpt": "excerpt",
         "open": "(",
         "close": ")",
         "gap": " ",
@@ -160,6 +162,8 @@ class BlockFormatter:
                 age = age_text(date, today, self.lang) if today else ""
                 if age:
                     label += d["date_sep"] + age
+            if isinstance(item.get("excerpt"), dict):  # a piece of a longer memory, not the whole of it
+                label += d["date_sep"] + d["excerpt"]
             # The label comes from the configuration, but it is cleaned too: a label is data of the caller.
             lines.append("- %s%s%s%s%s" % (d["open"], self._clean(label), d["close"], d["gap"], text))
         if not lines:

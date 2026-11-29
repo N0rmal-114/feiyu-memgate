@@ -339,7 +339,7 @@
     {
       "property": "output_and_input_bounded",
       "result": "yes",
-      "evidence": "ok limit_is_honoured (limit=3 gave 3, default gave 5); ok limit_has_a_hard_ceiling_of_10 (limit=50 gave 10); ok limit_below_1_is_raised_to_1 (limit=0 gave 1); ok character_budget_holds (returned_chars=1200 budget=1500 items=3 more=4); ok budget_overflow_counted_in_more (more=4); ok every_returned_text_is_whole_never_cut (items=3 all equal to their stored text=True); ok over_budget_memory_left_out_not_shortened (stored_chars=1700 budget=1500); ok oversize_memory_dropped_whole (stored_chars=75026 note=oversize-dropped); ok over_long_message_rejected_not_truncated (4001 chars -> status=400 code=bad_messages stored_rows_changed=False); ok max_length_message_stored_in_full (4000 chars -> status=200 stored_len=[4000]); ok over_total_rejected (17500 chars in 5 messages -> status=400); ok over_long_query_rejected (501 chars -> status=400); ok body_over_64kib_is_413 (status=413 code=too_large)",
+      "evidence": "ok limit_is_honoured (limit=3 gave 3, default gave 5); ok limit_has_a_hard_ceiling_of_10 (limit=50 gave 10); ok limit_below_1_is_raised_to_1 (limit=0 gave 1); ok character_budget_holds (returned_chars=1492 budget=1500 items=4 more=3); ok budget_overflow_counted_in_more (more=3); ok every_returned_text_is_whole_or_a_marked_excerpt (items=4 excerpts=1 the rest equal their stored text=True); ok memory_longer_than_the_budget_comes_only_as_a_marked_excerpt (stored_chars=1700 budget=1500 excerpts=1); ok oversize_memory_dropped_whole (stored_chars=75026 note=oversize-dropped); ok excerpts_can_be_switched_off (items=3 more=4); ok over_long_message_rejected_not_truncated (4001 chars -> status=400 code=bad_messages stored_rows_changed=False); ok max_length_message_stored_in_full (4000 chars -> status=200 stored_len=[4000]); ok over_total_rejected (17500 chars in 5 messages -> status=400); ok over_long_query_rejected (501 chars -> status=400); ok body_over_64kib_is_413 (status=413 code=too_large)",
       "checks": {
         "limit_is_honoured": {
           "ok": true,
@@ -359,27 +359,32 @@
         "character_budget_holds": {
           "ok": true,
           "kind": "check",
-          "detail": "returned_chars=1200 budget=1500 items=3 more=4"
+          "detail": "returned_chars=1492 budget=1500 items=4 more=3"
         },
         "budget_overflow_counted_in_more": {
           "ok": true,
           "kind": "check",
-          "detail": "more=4"
+          "detail": "more=3"
         },
-        "every_returned_text_is_whole_never_cut": {
+        "every_returned_text_is_whole_or_a_marked_excerpt": {
           "ok": true,
           "kind": "check",
-          "detail": "items=3 all equal to their stored text=True"
+          "detail": "items=4 excerpts=1 the rest equal their stored text=True"
         },
-        "over_budget_memory_left_out_not_shortened": {
+        "memory_longer_than_the_budget_comes_only_as_a_marked_excerpt": {
           "ok": true,
           "kind": "check",
-          "detail": "stored_chars=1700 budget=1500"
+          "detail": "stored_chars=1700 budget=1500 excerpts=1"
         },
         "oversize_memory_dropped_whole": {
           "ok": true,
           "kind": "check",
           "detail": "stored_chars=75026 note=oversize-dropped"
+        },
+        "excerpts_can_be_switched_off": {
+          "ok": true,
+          "kind": "check",
+          "detail": "items=3 more=4"
         },
         "over_long_message_rejected_not_truncated": {
           "ok": true,

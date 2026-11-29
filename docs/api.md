@@ -97,6 +97,8 @@ Authorization: Bearer <令牌>
 | 请求体 | 64 KiB（65536 字节） |
 | 查询词 | 500 字 |
 | 一次召回的条数 | 默认 8，最多 10 |
+| 一次召回交出的总字数 | 默认 1500（`budget` 的 `max_chars`）；放得下的记忆整条交，一条比整个预算还长的记忆交一段最多 600 字的节选（见 `results[].excerpt`） |
+| 一条记忆长到多少会被整条丢掉 | 64 KiB（`drop_oversize`，不交节选） |
 | 一次写入的消息数 | 1 到 20 条 |
 | 一条消息 | 4000 字（超过就拒绝，不截断；去掉空白后不能是空的） |
 | 一次写入合计 | 16000 字 |
@@ -137,7 +139,9 @@ Authorization: Bearer <令牌>
 ```json
 {
   "results": [
-    {"id": "m-0042", "source": "private", "text": "周末去了动物园看熊猫", "score": 0.83, "date": "2026-05-30"}
+    {"id": "m-0042", "source": "private", "text": "周末去了动物园看熊猫", "score": 0.83, "date": "2026-05-30"},
+    {"id": "m-0107", "source": "private", "text": "……（一封很长的邮件里的一段）……", "score": 0.61,
+     "excerpt": {"start": 2210, "end": 2790, "of": 4100}}
   ],
   "more": 2,
   "failed": 0,
@@ -153,6 +157,7 @@ Authorization: Bearer <令牌>
 | `results[].text` | 字符串 | 记忆的文字，已经过这个客户端该用的脱敏 |
 | `results[].score` | 数字 | 召回步骤处理后的分数 |
 | `results[].date` | 字符串 | `YYYY-MM-DD`；存储知道这条记忆是哪天的才有这个键 |
+| `results[].excerpt` | 对象 | 只有这条记忆比整个字数预算还长、`text` 只是其中一段时才有：`{"start": 整数, "end": 整数, "of": 整数}`，`text` 就是全文的 `[start:end]`，`of` 是全文的字数。三个数都按字符数，全文指这个客户端本来会整条收到的文字（已经过脱敏，去掉首尾空白）。整条交出的记忆没有这个键。一段节选最多 600 字，句子边界处切，选和查询词重合最多的一段；只有分数达到节选分数线的记忆才交节选（比所有记忆共用的线高，见 pieces.md）；`budget` 的 `excerpt = false` 关掉它，关掉后这样的记忆整条不交、计入 `more`（见 [pieces.md](pieces.md) 和 [configuration.md](configuration.md)） |
 | `results[].fields` | 对象 | 只有这个客户端的配置写了 `fields = [...]`（见 [configuration.md](configuration.md)）时才有：列出的字段里这条记忆有的那些，值是字符串；一个都没有时这个键不出现。公开客户端拿到的值也经过它的脱敏 |
 | `more` | 整数 | **最多**还有几条相关的没放下（条数、字数或时限到了）。是上限不是精确数：放不下的候选只经过便宜的步骤（`drop_marker`、`drop_oversize`、`dedupe`）筛过，其余步骤没有逐条看 |
 | `failed` | 整数 | 有几个存储这次出错或超时没查成 |
@@ -227,7 +232,8 @@ Authorization: Bearer <令牌>
 | `stage` | 字符串或 `null` | 对应 `dropped` 和 `deferred`：做出这个决定的步骤的名字；别的结果是 `null` |
 | `added_by` | 字符串或 `null` | 在 `prepare` 里把这条候选加进来的步骤的名字（目前只有 `linked`）。两种情况都算：存储没有返回它；或者存储返回过、被前面的步骤拿掉、又被这一步带了回来，这时 `found` 仍是存储当初返回的分数，`score` 是带它回来的那一步给的分数。从存储返回起一直留在候选里的是 `null` |
 | `text` | 字符串 | 这条候选在得出结果那一刻的文字，一律经过这个客户端的脱敏，最多 300 字。没有文字时（后端只在 `read` 时给文字）这个键不出现 |
-| `cut` | 布尔 | 只在 `text` 被截断时才有，值为 `true` |
+| `cut` | 布尔 | 只在 `text` 被截断时才有，值为 `true`。这是解释自己的 300 字上限，和下面的 `excerpt` 是两回事 |
+| `excerpt` | 对象 | 交付了的候选如果是节选，这里是和 `results[].excerpt` 一样的对象；别的候选没有这个键 |
 | `date` | 字符串 | 候选有日期才有这个键，格式同 `results[].date` |
 | `fields` | 对象 | 这条记忆有的全部字段（`speaker`、`about`、`channel`、`audience`、`origin`、`event_date`、`kind` 中有的那些）；一个都没有时这个键不出现 |
 
@@ -601,7 +607,7 @@ mark_core(speaker, entries, tenant_id=None, timeout=7.0) -> int | None
 explain(query, timeout=8.5, tenant_id=None, *, limit=None, context=None, speaker=None, history=None) -> dict | None
 ```
 
-**`recall_detail(query, timeout=8.5, tenant_id=None)`**：返回网关的整个召回回答 `{"results": [...], "more": int, "failed": int, "busy": int}`；任何失败得 `None`（503 也是）。`results` 里每项是网关回的字典（`id`、`source`、`text`、`score`，有日期时还有 `date`），没有字符串 `text` 的项被丢掉；`more`、`failed`、`busy` 不是正整数时算 0。`query` 不是字符串、去掉空白后是空的，或者超过 500 字（记一行警告）：不发送，得 `None`；太长的要自己缩短，`build_query` 就是做这个的。`timeout` 是整次调用（连接加读回答）的总秒数，不是每一步的。
+**`recall_detail(query, timeout=8.5, tenant_id=None)`**：返回网关的整个召回回答 `{"results": [...], "more": int, "failed": int, "busy": int}`；任何失败得 `None`（503 也是）。`results` 里每项是网关回的字典（`id`、`source`、`text`、`score`，有日期时还有 `date`，是节选时还有 `excerpt`），原样交给你，没有字符串 `text` 的项被丢掉；`more`、`failed`、`busy` 不是正整数时算 0。`query` 不是字符串、去掉空白后是空的，或者超过 500 字（记一行警告）：不发送，得 `None`；太长的要自己缩短，`build_query` 就是做这个的。`timeout` 是整次调用（连接加读回答）的总秒数，不是每一步的。
 
 **`recall(query, timeout=8.5, tenant_id=None)`**：`recall_detail` 的 `results` 列表，任何失败得 `[]`。分不清“什么都没找到”和“没能去找”；要分，用 `recall_detail`。
 
@@ -863,7 +869,7 @@ age_text(date, today, lang="zh") -> str        # feiyu_memgate.client.block
 | `more_template` | “还有几条没放下”那一行，带一个 `%d`；默认 `"还有 %d 条相关的记忆没放下。"` |
 | `lang` | `"zh"` 或 `"en"`，决定内置的 `head`、默认标签、`more` 行和标点。别的值抛 `ValueError` |
 
-**`format(results, more=0, today=None)`**：`results` 是召回结果的列表（`recall` 的返回，或 `recall_detail` 的 `results`）；不是字典、或者没有字符串 `text` 的项跳过，文字清理空白后是空的也跳过。没有可用的项返回 `""`，不返回只有标签的空块。`more` 是正整数时，在最后加一行 `more_template`；不是整数、不大于 0、或者是 `True`/`False` 时不加。每条记忆一行：`- （标签）文字`；文字里的换行和连续空白合成一个空格；有 `YYYY-MM-DD` 格式的 `date` 的，标签后面带上日期。
+**`format(results, more=0, today=None)`**：`results` 是召回结果的列表（`recall` 的返回，或 `recall_detail` 的 `results`）；不是字典、或者没有字符串 `text` 的项跳过，文字清理空白后是空的也跳过。没有可用的项返回 `""`，不返回只有标签的空块。`more` 是正整数时，在最后加一行 `more_template`；不是整数、不大于 0、或者是 `True`/`False` 时不加。每条记忆一行：`- （标签）文字`；文字里的换行和连续空白合成一个空格；有 `YYYY-MM-DD` 格式的 `date` 的，标签后面带上日期；有 `excerpt` 对象（是字典就算，见[召回的答复](#post-v1recall)里的 `excerpt`）的项是一条长记忆的节选，标签最后再加一段“节选”（`lang="en"` 时 `excerpt`），用和日期一样的分隔符，例如 `（记忆，2026-03-09，节选）`、没有日期时 `（记忆，节选）`；`excerpt` 不是字典的项当作没有。
 
 `today` 是 `YYYY-MM-DD` 字符串或 `None`，由调用方决定（库里不读时钟，按哪个时区算今天是调用方的事）。不传、或传的不是真实存在的日期，等于 `None`，不抛异常。传了合格的日期，资料块多两样：开头那句话后面接“今天是 2026-11-17。”（英文 `Today is 2026-11-17.`），每条有日期的记忆在日期后面带上多久以前（`age_text` 的规则）。
 
@@ -1016,7 +1022,7 @@ class Hit:
 
 网关在建好时给每个共享存储打一次标记（用存储声明的受众），租户的存储每次由提供方交出时打（第一次之后只是一个标志判断）。打了标记之后，不带受众写进去的记忆（直接 `put()` 不带字段、旧版本往文件里写、直接的 SQL）保持没有受众，召回时按 `"owner"` 处理：只给主人级的客户端看。
 
-`Candidate.fields` 是候选对应的 `Hit.fields` 的一份拷贝。`linked` 接上的候选带它们自己的字段。
+`Candidate.fields` 是候选对应的 `Hit.fields` 的一份拷贝。`linked` 接上的候选带它们自己的字段。`Candidate.excerpt` 是 `None`（`text` 是全文）或 `{"start", "end", "of"}`：内置的 `budget` 把比整个预算还长的记忆切成一段节选时设上它，`as_item()` 把它放进答案条目的 `excerpt`。
 
 ### `recall_stage`：`RecallStage`
 

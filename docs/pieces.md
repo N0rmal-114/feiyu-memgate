@@ -72,7 +72,7 @@ class MyStage(RecallStage):
         """全部候选看完以后调用一次，ctx.accepted 是要返回的。只做记账（比如数用了几次），不能改结果。"""
 ```
 
-- `candidate` 有 `score`、`source`（存储的名字）、`text`、`date`、`ref`、`store`、`meta`（后端在 `Hit.meta` 里给的东西会带过来，你也可以往里放）。
+- `candidate` 有 `score`、`source`（存储的名字）、`text`、`date`、`ref`、`store`、`meta`（后端在 `Hit.meta` 里给的东西会带过来，你也可以往里放）、`excerpt`（`None`，或 `budget` 设的 `{"start", "end", "of"}`：`text` 是节选）。
 - `ctx` 有 `query`、`limit`、`client`、`tenant_id`、`tenant_source`、`public`、`redact`（这个客户端该用的脱敏函数）、`context`（请求里可选的 `context` 对象，已经检查过）、`accepted`（已经留下的候选）、`notes`（写进访问日志的词，只能写原因，不能写内容）、`state`（这一次请求里你自己的状态）、`time_left()`、`expired()`、`note(word)`、`run(fn, store=None)`（在工作线程上跑一个会阻塞的调用，返回 `(ok, result)`，超时自动取消；访问存储时把 `store` 传进去，每个存储的并发上限才管得到）。
 - 步骤对象是所有请求共用的，**不要把请求相关的东西存在 `self` 上**，放进 `ctx.state[self]`。
 - 召回的时限也管召回步骤：时限一到，还没问到的候选不再放入，计入 `more`。
@@ -123,12 +123,14 @@ stages = [
 | `source_weight` | 分数乘上来源权重，让一种来源排在另一种前面 | `weights`、`default` |
 | `drop_marker` | 丢掉带标记串的记忆（比如写入自检留下的）。不在默认的一套里 | `markers` |
 | `fill_text` | 搜索结果没带全文的，去存储里读（每次请求最多读几条，超时不读） | `max_reads`（默认 3） |
-| `drop_oversize` | 太长的整条丢掉，不截断 | `max_chars`（默认 65536） |
+| `drop_oversize` | 太长的整条丢掉（64 KiB 的保险，防荒唐大的文本；只是比字数预算长的记忆不在这里丢，由 `budget` 按节选交） | `max_chars`（默认 65536） |
 | `redact` | 用这个客户端该用的脱敏函数清洗全文；清完是空的就丢掉 | 无 |
 | `dedupe` | 近似重复的只留分数最高的一条 | `overlap`（默认 0.8） |
-| `budget` | 返回的总字数封顶；放不下的整条不放，计入 `more` | `max_chars`（默认 1500） |
+| `budget` | 返回的总字数封顶；放得下的记忆整条放；放不下的整条不放，计入 `more`；比整个预算还长的一条按节选放（见下） | `max_chars`（默认 1500）、`excerpt`（默认 `true`）、`excerpt_chars`（默认 600，至少 100）、`excerpt_room`（默认 200，至少 50）、`excerpt_min_score`（默认不写：各存储自己的线） |
 
 `drop_marker`、`drop_oversize`、`dedupe`、`relative_score`、`record_audience` 是 `cheap` 的。
+
+**`budget` 的节选。** 一次召回给每条记忆算“房间”：总预算 `max_chars` 减去已经放进答案的字数。记忆放得下房间，整条放，和以前一样。放不下房间、但不比整个预算长的，整条不放，计入 `more`，后面更短的还有机会。只有一条记忆比**整个预算**还长（任何时候都不可能整条交出去）、且房间还剩至少 `excerpt_room` 个字符时，才交一段节选：最多 `min(excerpt_chars, 房间)` 个字符，按句子边界切，选和本次查询词重合最多的那一段；这条候选的 `text` 变成节选，并带上 `{"start", "end", "of"}`（答案里的 `excerpt`，偏移数的是脱敏之后的全文）。房间不足 `excerpt_room` 时照旧整条不放。节选还有一条自己的分数线：这条候选的分数要达到它，才切节选，不到的照旧整条不放。原因是一段长文本几乎总含有问题里的几个词，所有记忆共用的那条线（`min_score`）对它太低。这条线依次取：选项 `excerpt_min_score`（0 到 1 的数，对所有存储生效）、存储自己声明的 `excerpt_min_score`（`sqlite` 和 `inmemory` 是 0.50）、存储“精确档”的线（`default_min_score`：`embedding` 用它的模型的那条，`hybrid` 是 0.70）、0.5。放得下的记忆不受这条线约束。放得下整个预算的记忆在任何一次请求里都不会被切，答案总字数也不会超过 `max_chars`。`excerpt = false` 关掉节选，行为和以前完全一样。节选算作已交付：`used` 记录、`finish` 钩子都不另当。选项不合规（`excerpt` 不是布尔，`excerpt_chars` 小于 100，`excerpt_room` 小于 50，或不是整数，`excerpt_min_score` 不是 0 到 1 的数）时，加载配置就报错。自己写的步骤想读这个标记：它在 `Candidate.excerpt`（`None` 表示是全文）。
 
 **`relative_score` 是怎么来的。** 向量检索里，对的记忆通常明显高于其余的，一个全局分数线要么放进太多杂项、要么丢掉对的；
 按“离最高分多远”切，能去掉大部分杂项而不用把分数线定死。它在 `prepare` 里工作，只和同一次请求里的候选比较：

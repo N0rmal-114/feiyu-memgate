@@ -41,7 +41,7 @@ This project was extracted from the memory module of a long-running private comp
 | The chat program holds the store keys directly, so the group-chat code path can read private-chat memory | Store keys exist only in the gateway process. Each client token is bound to an access policy: which stores it can read, which it can write, its tenant scope, and whether the setting is public |
 | The backend is down, the bot keeps answering, and it just looks like it "doesn't remember" | "Found nothing" and "the query failed" are returned separately: `failed` and `busy` counters, 503 when every store fails, and `/healthz?deep=1` reports the state of each store |
 | The reply says "got it", but nothing was written | Write receipts have four outcomes: saved, definite failure, limit reached, unsure. For backends with asynchronous extraction, the gateway tracks whether the item eventually became a memory |
-| Recall stuffs a dozen unrelated items into the prompt | Recall pipeline: absolute score threshold, relative score threshold, near-duplicate removal, character budget. An item that does not fit is dropped whole, and the caller is told how many remain |
+| Recall stuffs a dozen unrelated items into the prompt | Recall pipeline: absolute score threshold, relative score threshold, near-duplicate removal, character budget. A memory that fits is delivered whole; one that does not fit the room left is dropped whole and the caller is told how many remain; one longer than the whole budget is delivered as a marked excerpt (can be switched off) |
 | Text inside a memory is executed by the model as an instruction | Recall results are wrapped in a labelled data block, and same-name labels inside the memory text are escaped |
 | Keys and phone numbers get written into memory and later read back out | Redaction runs once before the write and once before the response. Clients in public settings get an extra layer of personal-information masking |
 | Group members flood writes and fill the store | Per-minute request limits and per-day write limits, counted per client and per tenant, plus a cross-tenant total limit |
@@ -876,7 +876,7 @@ Properties beyond retrieval, measured one by one on this project with probe scri
 | Credential-level isolation | ◐ | Clients are isolated from each other by token. Tenant binding is optional, and in the default mode the tenant id is reported by the caller |
 | Failure distinguishable from empty result | ✓ | When every store errors, the reply is 503. On partial failure the reply is 200 with a `failed` count |
 | Writes are capped | ✓ | With a daily cap of 5, 32 concurrent writes succeed exactly 5 times |
-| Output is bounded, whole items kept or dropped | ✓ | Item limit 10. Within the character budget an item is kept whole or dropped. An oversize item is dropped whole |
+| Output is bounded, whole or marked excerpt | ✓ | Item limit 10. Within the character budget a memory that fits is delivered whole; one longer than the whole budget is delivered as one excerpt marked with an `excerpt` key (can be switched off, then it is left out whole). A memory over 64 KiB is dropped whole |
 | Forgetting is recoverable | ✓ | A forgotten memory is archived first and can be restored unchanged during the retention period |
 | Writes do not need an LLM | ✓ | With the network disconnected, all writes and recalls on the SQLite path succeed |
 | Minimal network surface, authentication required | ✓ | Only 5 routes. The other 205 combinations of method and path all return 404 or 405 |
@@ -1178,7 +1178,7 @@ Version 0.1.0. Running the tests needs no installation:
 python -m unittest discover -s tests -t .
 ```
 
-The gateway currently has 2896 tests and the two plugins another 889; they run automatically on Linux and Windows for every push and pull request. The gateway's approach comes from the version that actually ran in the project it was extracted from, but note the following:
+The gateway currently has 2955 tests and the two plugins another 889; they run automatically on Linux and Windows for every push and pull request. The gateway's approach comes from the version that actually ran in the project it was extracted from, but note the following:
 
 - This version, after the rework into a framework, has not yet run in production for a long time.
 - The forgetting curve has been verified only in simulation and is off by default.

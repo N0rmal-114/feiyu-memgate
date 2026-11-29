@@ -149,7 +149,8 @@ class ModelTest(unittest.TestCase):
         self.assertEqual((candidate.meta, candidate.fields), ({"m": 1}, {}))
         self.assertEqual(Hit.__dataclass_fields__.__len__(), 6)
         self.assertEqual(list(Hit.__dataclass_fields__)[-1], "fields")
-        self.assertEqual(list(Candidate.__dataclass_fields__)[-1], "fields")
+        # `excerpt` was added after `fields`, at the end, so positional construction stays as it was
+        self.assertEqual(list(Candidate.__dataclass_fields__)[-2:], ["fields", "excerpt"])
 
     def test_as_item_does_not_show_the_fields(self):
         candidate = Candidate(0.5, "s", None, "r", "t", "2026-01-01", fields=dict(ALL))

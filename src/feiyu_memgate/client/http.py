@@ -258,7 +258,8 @@ class MemoryClient:
 
     def recall_detail(self, query, timeout=8.5, tenant_id=None, *, context=None, speaker=None, history=None):
         """The gateway's whole recall reply as {"results": [...], "more": int, "failed": int,
-        "busy": int}, None on any failure (503 included). A query over 500 characters is
+        "busy": int}, None on any failure (503 included). Each result is passed on as the gateway sent it, so an
+        excerpted memory carries its "excerpt" key (see recall()). A query over 500 characters is
         not sent (None): shorten it yourself, as build_query does. `context` is an optional
         flat dict (say channel, chat) sent as it is; stages and guards may read it, the gateway
         never treats it as identity. `speaker` is who is asking, an account "<platform>:<id>" (at most 64
@@ -334,8 +335,9 @@ class MemoryClient:
         return out
 
     def recall(self, query, timeout=8.5, tenant_id=None, *, context=None, speaker=None, history=None):
-        """Return a list of {"id","source","text","score"} dicts (plus "date" when the memory has one),
-        [] on any failure."""
+        """Return a list of {"id","source","text","score"} dicts (plus "date" when the memory has one, and
+        "excerpt": {"start", "end", "of"} when "text" is only a piece of a memory longer than the gateway's whole
+        budget), [] on any failure."""
         detail = self.recall_detail(query, timeout, tenant_id, context=context, speaker=speaker, history=history)
         return detail["results"] if detail else []
 

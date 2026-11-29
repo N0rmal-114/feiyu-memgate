@@ -792,17 +792,17 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(summary["by_first_evidence"]["short"]["non_quiet"]["n"], 2)
 
     def test_summary_numbers_from_records(self):
-        def rec(kind, language, long, hit1, hit5, hit10, delivered, quote, items, chars, noise):
+        def rec(kind, language, long, hit1, hit5, hit10, delivered, quote, items, chars, noise, excerpts=0):
             return {"world": "w", "id": "q", "type": kind, "language": language, "first_long": long, "hit1": hit1,
                     "hit5": hit5, "hit10": hit10, "delivered_hit": delivered, "quote_delivered": quote,
-                    "items": items, "characters": chars, "noise": noise}
+                    "items": items, "characters": chars, "noise": noise, "excerpts": excerpts}
         records = [
-            rec("lexical", "en", True, True, True, True, True, True, 2, 100, 1),
-            rec("lexical", "en", False, False, True, True, True, False, 4, 300, 3),
-            rec("paraphrase", "zh", True, False, False, False, False, False, 0, 0, 0),
-            rec("paraphrase", "zh", False, False, False, True, False, False, 1, 50, 1),
-            rec("quiet", "en", None, None, None, None, None, None, 0, 0, 0),
-            rec("quiet", "zh", None, None, None, None, None, None, 2, 40, 2),
+            rec("lexical", "en", True, True, True, True, True, True, 2, 100, 1, 1),
+            rec("lexical", "en", False, False, True, True, True, False, 4, 300, 3, 0),
+            rec("paraphrase", "zh", True, False, False, False, False, False, 0, 0, 0, 0),
+            rec("paraphrase", "zh", False, False, False, True, False, False, 1, 50, 1, 1),
+            rec("quiet", "en", None, None, None, None, None, None, 0, 0, 0, 0),
+            rec("quiet", "zh", None, None, None, None, None, None, 2, 40, 2, 0),
         ]
         summary = run.summarize(records)
         non = summary["overall"]["non_quiet"]
@@ -815,6 +815,8 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(non["items"], 1.75)
         self.assertEqual(non["characters"], 112.5)
         self.assertEqual(non["noise"], 1.25)
+        self.assertEqual(non["excerpts"], 0.5)
+        self.assertEqual(summary["by_language"]["zh"]["non_quiet"]["excerpts"], 0.5)
         self.assertEqual(summary["overall"]["quiet"], {"n": 2, "quiet_rate": 50.0})
         self.assertEqual(summary["by_language"]["en"]["non_quiet"]["hit1"], 50.0)
         self.assertEqual(summary["by_language"]["zh"]["non_quiet"]["hit10"], 50.0)
@@ -822,6 +824,31 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(summary["by_type"]["paraphrase"]["non_quiet"]["n"], 2)
         self.assertEqual(summary["by_first_evidence"]["long"]["non_quiet"]["delivered_hit"], 50.0)
         self.assertEqual(summary["by_first_evidence"]["short"]["non_quiet"]["quote_delivered"], 0.0)
+
+    def test_every_record_counts_its_excerpts(self):
+        result = self.go()
+        self.assertTrue(all(rec["excerpts"] == 0 for rec in result["cases"]))  # the tiny memories are all short
+        self.assertEqual(result["summary"]["overall"]["non_quiet"]["excerpts"], 0.0)
+        header = run.format_table(result["summary"]).splitlines()[0]
+        self.assertIn(" excerpts ", header)
+
+    def test_a_delivered_excerpt_is_counted_and_still_found_by_its_quote(self):
+        original = run.deliver
+
+        def with_an_excerpt(session, client, query, label):
+            items = original(session, client, query, label)
+            if "notebook" in query.lower():
+                items[0]["excerpt"] = True
+            return items
+
+        with mock.patch.object(run, "deliver", with_an_excerpt):
+            result = self.go()
+        rec = self.record(result, "q02")
+        self.assertEqual(rec["excerpts"], 1)
+        self.assertTrue(rec["quote_delivered"])  # still judged on the delivered text
+        self.assertEqual(rec["delivered"][0]["id"], "m002")
+        self.assertNotIn("excerpt", rec["delivered"][0])  # the record keeps only id, score and characters
+        self.assertEqual(self.record(result, "q05")["excerpts"], 0)
 
     def test_same_input_same_output(self):
         outputs = []
@@ -897,6 +924,35 @@ class DeliveredMapTest(unittest.TestCase):
         self.assertEqual(run.map_text("zeta eta", by_text, memories), "m002")
         self.assertEqual(run.map_text("alpha beta", by_text, memories), "unknown")  # in two memories
         self.assertEqual(run.map_text("nothing like it", by_text, memories), "unknown")
+
+    def test_an_excerpt_goes_to_the_one_memory_that_contains_it(self):
+        memories = {"m001": {"text": "alpha beta"}, "m002": {"text": "alpha beta gamma delta"},
+                    "m003": {"text": "epsilon zeta eta theta"}}
+        by_text = {m["text"]: mid for mid, m in memories.items()}
+        self.assertEqual(run.map_text("alpha beta", by_text, memories), "m001")  # a whole text, as before
+        self.assertEqual(run.map_text("alpha beta", by_text, memories, excerpt=True), "unknown")  # in two
+        self.assertEqual(run.map_text("gamma delta", by_text, memories, excerpt=True), "m002")
+        self.assertEqual(run.map_text("zeta eta", by_text, memories, excerpt=True), "m003")
+        self.assertEqual(run.map_text("", by_text, memories, excerpt=True), "unknown")
+
+    def test_deliver_maps_an_excerpt_without_a_known_ref_by_containment(self):
+        memories = {"m001": {"text": "alpha beta gamma delta"}, "m002": {"text": "epsilon zeta eta theta"}}
+
+        class Session:
+            refs = {}
+            by_text = {m["text"]: mid for mid, m in memories.items()}
+            warnings = mock.Mock(lines=[])
+
+        Session.memories = memories
+
+        class Client:
+            def recall_detail(self, query):
+                return {"results": [{"id": "x", "score": 0.5, "text": "zeta eta", "excerpt": {"start": 8, "end": 16, "of": 22}},
+                                    {"id": "y", "score": 0.4, "text": "alpha beta gamma delta"}]}
+
+        out = run.deliver(Session, Client(), "q", "label")
+        self.assertEqual([(i["id"], i["characters"], i.get("excerpt")) for i in out],
+                         [("m002", 8, True), ("m001", 22, False)])
 
 
 if __name__ == "__main__":

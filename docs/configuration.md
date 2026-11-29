@@ -332,7 +332,7 @@ stages = [
 
 不写 `stages` 时用默认的一套：`min_score`、`relative_score`、`newer_first`、`linked`、`record_audience`、`fill_text`、`drop_oversize`、`redact`、`dedupe`、`budget`。`record_audience` 逐条检查记忆自己的受众（见“每条记录的受众”）：记忆的受众比这个客户端的窄就拿掉，不用选项；写了自己的 `stages`、又有受众不是 `owner` 且能召回的客户端时，必须把它列进去，否则启动报错：`clients.NAME shows what it recalls to other people, but no recall stage checks each record's audience: add "record_audience" to [recall] stages`。`drop_marker`（丢掉写入自检留下的标记）不在默认里，要用就加在 `fill_text` 后面。要用遗忘曲线的 `freshness`（选项 `floor` 默认 0.7、`credit` 默认 `"top"`、`credit_ratio` 默认 0.9，见 [forgetting.md](forgetting.md)），放在 `min_score` 后面、`relative_score` 前面（它们都改分数或按分数比较，顺序见 [pieces.md](pieces.md)）。每个步骤的选项见 [pieces.md](pieces.md)。
 
-**`budget`：记忆普遍很长时，把字数预算调大。** `budget` 给一次召回交出去的总字数封顶，默认 1500 个字符；放不下的记忆整条不放，不截断，所以一条比预算还长的记忆永远交不出去。记忆是几十到几百个字符的短句时，这个默认值够用。记忆是整段的长文本（几千个字符的回话、文档片段）时，排在前面的几条常常放不下，交出去的就比 `limit` 少得多。这时自己写 `stages`，把默认的一套照抄，只改最后一项：
+**`budget`：记忆普遍很长时，把字数预算调大。** `budget` 给一次召回交出去的总字数封顶，默认 1500 个字符；放得下的记忆整条交，放不下剩下房间的整条不放；一条比**整个预算**还长的记忆（调预算以前它永远交不出去）现在交一段带 `excerpt` 标记的节选：最多 `excerpt_chars`（默认 600，至少 100）个字符，按句子边界切、选和查询词重合最多的一段，房间剩下不到 `excerpt_room`（默认 200，至少 50）时仍不交；这条记忆的分数还要达到节选自己的分数线（`sqlite`、`inmemory` 是 0.50，别的存储用它“精确档”的线；可以用 `excerpt_min_score` 统一指定），不到的照旧整条不放，见 [pieces.md](pieces.md)。不想要节选，写 `{ type = "budget", excerpt = false }`，行为回到以前的整条取舍。记忆是几十到几百个字符的短句时，这个默认值够用。记忆是整段的长文本（几千个字符的回话、文档片段）时，排在前面的几条常常放不下，交出去的就比 `limit` 少得多。这时自己写 `stages`，把默认的一套照抄，只改最后一项：
 
 ```toml
 [recall]
@@ -343,7 +343,7 @@ stages = [
 ]
 ```
 
-调多大看两头：记忆一般有多长，和每次愿意往模型的上下文里放多少字。预算越大交得越多，其中不相关的也越多。在两套英文题库上量过（只用 `embedding`，`broad` 档，`limit` 用默认的 8；这两套题库把助手的长篇回话也算作记忆）：
+调多大看两头：记忆一般有多长，和每次愿意往模型的上下文里放多少字。预算越大交得越多，其中不相关的也越多。下面的数字是在有节选以前量的，等于 `excerpt = false`。在两套英文题库上量过（只用 `embedding`，`broad` 档，`limit` 用默认的 8；这两套题库把助手的长篇回话也算作记忆）：
 
 | 预算 | 每题交出的字符 | 交出的里面有证据的题 | 交出的里面证据占的比例 |
 |---|---|---|---|

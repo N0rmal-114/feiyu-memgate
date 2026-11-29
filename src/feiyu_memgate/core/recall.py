@@ -273,6 +273,8 @@ class Trace:
                 row["text"] = text
         if candidate.date:
             row["date"] = candidate.date
+        if candidate.excerpt:
+            row["excerpt"] = dict(candidate.excerpt)
         if candidate.fields:
             row["fields"] = dict(candidate.fields)
         return row

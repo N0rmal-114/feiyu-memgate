@@ -105,16 +105,16 @@
   {
    "number": 7,
    "zh": "输出有界",
-   "en": "Bounded output, whole items",
+   "en": "Bounded output, whole or marked excerpt",
    "status": "yes",
-   "label_zh": "条数字数整条",
-   "label_en": "count, chars, whole",
+   "label_zh": "条数字数整条或节选",
+   "label_en": "count, chars, whole or excerpt",
    "basis": "measured",
    "probe_properties": [
     "output_and_input_bounded"
    ],
-   "evidence_zh": "探针7：limit=3 得 3 条，默认 5 条，limit=50 得 10 条（上限 10），limit=0 得 1 条；字数预算 1500：库里 6 条 400 字加一条 1700 字的记忆，返回 3 条共 1200 字、more=4，每条返回文本都等于存储原文（不截断），1700 字的超预算记忆整条留下；75026 字的记忆整条丢弃（note oversize-dropped）。输入：4001 字消息 → 400 bad_messages 且行数不变，4000 字原样存下，5×3500 字 → 400，501 字查询 → 400，超 64 KiB 请求体 → 413。",
-   "evidence_en": "Probe 7: limit=3 gave 3, default 5, limit=50 gave 10 (ceiling), limit=0 gave 1; character budget 1500: of six 400-char memories plus one 1700-char memory, 3 items and 1200 chars came back with more=4, every returned text equals its stored text (never cut), the 1700-char memory was left out whole; a 75026-char memory was dropped whole (note oversize-dropped). Input: a 4001-char message gave 400 bad_messages with the row count unchanged, 4000 chars were stored in full, 5 x 3500 chars gave 400, a 501-char query gave 400, a body over 64 KiB gave 413."
+   "evidence_zh": "探针7：limit=3 得 3 条，默认 5 条，limit=50 得 10 条（上限 10），limit=0 得 1 条；字数预算 1500：库里 6 条 400 字加一条 1700 字的记忆，返回 4 条共 1492 字、more=3，放得下的 3 条都等于存储原文，1700 字的超预算记忆只以一条带 `excerpt` 标记的节选交出（文字等于原文的 start 到 end）；配置里把节选关掉后，它整条不交、计入 more；75026 字的记忆整条丢弃（note oversize-dropped）。输入：4001 字消息 → 400 bad_messages 且行数不变，4000 字原样存下，5×3500 字 → 400，501 字查询 → 400，超 64 KiB 请求体 → 413。",
+   "evidence_en": "Probe 7: limit=3 gave 3, default 5, limit=50 gave 10 (ceiling), limit=0 gave 1; character budget 1500: of six 400-char memories plus one 1700-char memory, 4 items and 1492 chars came back with more=3, the 3 that fit equal their stored text, the 1700-char memory came only as one excerpt marked with an `excerpt` key (its text equals the stored text from start to end), and with excerpts switched off in the configuration it was left out whole and counted in more; a 75026-char memory was dropped whole (note oversize-dropped). Input: a 4001-char message gave 400 bad_messages with the row count unchanged, 4000 chars were stored in full, 5 x 3500 chars gave 400, a 501-char query gave 400, a body over 64 KiB gave 413."
   },
   {
    "number": 8,

@@ -622,7 +622,7 @@ class HardeningTests(GatewayTestCase):
         tail = " tail" + " more" * 20
         uri = "viking://~/memories/entities/s.md"
         for name, splitter in SPLITTERS.items():
-            for prefix in ("", "word " * 288):  # the second is too long to fit whole, so it is left out
+            for prefix in ("", "word " * 288):  # the second is longer than the whole budget: delivered as an excerpt
                 text = prefix + split_secret(splitter) + tail
                 self.ov.contents[uri] = text
                 for abstract in (text, ""):
@@ -632,7 +632,14 @@ class HardeningTests(GatewayTestCase):
                     status, body = self.recall()
                     self.assertEqual(status, 200, where)
                     if prefix:
-                        self.assertEqual((body["results"], body["more"]), ([], 1), where)
+                        # It used to be left out whole; now one marked excerpt is delivered, and it is cut from the
+                        # redacted text: whatever piece is chosen, no secret can be in it.
+                        self.assertEqual(len(body["results"]), 1, where)
+                        self.assertEqual(body["more"], 0, where)
+                        item = body["results"][0]
+                        self.assertIsNone(SECRET_LEAK.search(item["text"]), where)
+                        self.assertEqual(set(item["excerpt"]), {"start", "end", "of"}, where)
+                        self.assertLessEqual(len(item["text"]), 600, where)
                         continue
                     out = body["results"][0]["text"]
                     self.assertIsNone(SECRET_LEAK.search(out), where)
