@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { createClient } from '../src/client.js'
 import { readConfig } from '../src/config.js'
 import {
-  BOOTSTRAP, IDENTITY_KEY_ENV, IDENTITY_KEY_FILE, PACKAGE_DIR, TOKEN_ENV, createGatewayManager, findPython, freePort, gatewayConfig, loadIdentityKey, pythonCandidates, scrubbedEnv, tomlString,
+  BOOTSTRAP, HEALTH_TIMEOUT_MS, IDENTITY_KEY_ENV, IDENTITY_KEY_FILE, PACKAGE_DIR, TOKEN_ENV, createGatewayManager, findPython, freePort, gatewayConfig, loadIdentityKey, pythonCandidates, scrubbedEnv, tomlString,
 } from '../src/gateway.js'
 import { EMBEDDINGS_KEY_ENV, readEmbed } from '../src/tiers.js'
 
@@ -85,6 +85,13 @@ function check(file, env = {}) {
 }
 
 // ------------------------------------------------------------------ discovery
+
+test('the wait for a starting gateway leaves time for the one-time rebuild of a keyword index', () => {
+  // The first start after an update that changes the cut of the keyword index rebuilds that index before the
+  // gateway answers. Measured: about 4,000 short memories a second, so a minute is enough for a very large store;
+  // the earlier 20 seconds would have killed the gateway in the middle of it (and it would have started over).
+  assert.equal(HEALTH_TIMEOUT_MS, 60000)
+})
 
 test('discovery tries the configured path first, then the desktop runtime, then PATH', () => {
   const list = pythonCandidates({ configured: '/opt/py/bin/python3', env: { DSH_PRIMARY_RUNTIME: '/app/runtime/primary-runtime', DSH_HOME: '/home/u/.dsh' }, platform: 'linux' })

@@ -336,7 +336,8 @@ profile 的 `cordis.patch.yml` 里，一行会整个替换同一个 `id` 那一�
 先看 `/memgate status`。它显示网关的状态、找到的 Python、存储和记忆条数、检索方式、向量插件和复制进度。
 
 - **找不到 Python。** `/memgate status` 里 Python 显示未找到。安装 Python 3.11 或更新的版本，或者把 `gateway.python` 设成它的完整路径。改动设置会重新查找；如果只是装了 Python，要重启 DSH，因为查找结果在那之前一直保留。也可以改用外部网关。
-- **网关启动不了，或不断停止。** 看数据文件夹里的 `gateway.log`。插件会写下“using Python”“gateway starting on port”“gateway healthy”“gateway did not become healthy in time”“gateway exited”这样的行，网关自己的输出紧跟其后。插件等一次启动最多 20 秒。网关崩溃后，插件最多重启它 5 次，间隔越来越长（1 秒，每次翻倍，最长 30 秒）。之后状态是“多次失败后已停止”，直到一次会重启网关的设置改动，或者 DSH 重启。
+- **网关启动不了，或不断停止。** 看数据文件夹里的 `gateway.log`。插件会写下“using Python”“gateway starting on port”“gateway healthy”“gateway did not become healthy in time”“gateway exited”这样的行，网关自己的输出紧跟其后。插件等一次启动最多 60 秒（升级后第一次启动可能要重建关键词索引，所以留得宽）。网关崩溃后，插件最多重启它 5 次，间隔越来越长（1 秒，每次翻倍，最长 30 秒）。之后状态是“多次失败后已停止”，直到一次会重启网关的设置改动，或者 DSH 重启。
+- **换回旧版本的插件后记忆功能起不来。** 新版本第一次启动时把关键词索引重建过（英文改成按整个词匹配），重建过的数据文件旧版本打不开，`gateway.log` 里会有 SQLite 的报错。换回新版本，或者用升级前备份的数据文件夹。
 - **端口或权限问题。** 没有固定端口可冲突：每次启动在 `127.0.0.1` 上选一个空闲端口。有安全软件拦截 Python 的启动或回环地址的监听时，日志里会是 “did not become healthy in time”。插件不能创建或写入数据文件夹时，DSH 日志里会有 “cannot create the data folder” 或 “cannot write the gateway configuration”，记忆功能关闭；把 `gateway.dataDir` 设成你能写入的文件夹。
 - **检索方式没有就绪。** `/memgate tiers` 会说缺什么，例如 `endpoint` 缺 `retrieval.url`，或 `local` 缺向量插件里就绪的模型。补齐之前记忆功能保持关闭。`/memgate use keyword` 什么都不需要。
 - **本地模型加载不了。** 模型列表会说明原因和怎么办。在 Windows 上，如果向量插件的状态（`/memgate-embed status`）显示 `runtime-missing`，从微软安装 Microsoft Visual C++ 2015-2022 运行库（x64），然后重启 DSH。在此期间 `auto` 继续用 `keyword`。
@@ -347,4 +348,4 @@ profile 的 `cordis.patch.yml` 里，一行会整个替换同一个 `id` 那一�
 
 ## 许可
 
-MIT，见 [LICENSE](LICENSE)。`python/` 里内置的网关是同一作者的项目 [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate)，许可相同（[python/LICENSE](python/LICENSE)）。版本是 0.1.0，提交是 `15145517d2d5b94ded52d5481879df391e147bea`，记录在 [python/GATEWAY_VERSION.json](python/GATEWAY_VERSION.json) 里。
+MIT，见 [LICENSE](LICENSE)。`python/` 里内置的网关是同一作者的项目 [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate)，许可相同（[python/LICENSE](python/LICENSE)）。版本是 0.1.0，提交是 `5065aecdb1fdfacc368fe7383b32100fa6ae97cc`，记录在 [python/GATEWAY_VERSION.json](python/GATEWAY_VERSION.json) 里。

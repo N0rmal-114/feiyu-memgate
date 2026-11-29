@@ -37,6 +37,10 @@ export const STANDING_FILE = 'standing.db' // the core memory's state file (adva
 const OWNER = 'owner' // the one person of the generated identity table
 const PACKAGE_DIR_ENV = 'FEIYU_MEMGATE_PACKAGE_DIR'
 export const MIN_PYTHON = Object.freeze([3, 11])
+// How long a starting gateway may take to answer. A minute, because the first start after an update that changes
+// the cut of the keyword index rebuilds that index before the gateway listens (about 4,000 short memories a second).
+// A gateway that exits is noticed at once, whatever this is.
+export const HEALTH_TIMEOUT_MS = 60000
 const STORE_NAME = 'memories'
 const CLIENT_NAME = 'dsh'
 const LOG_FILE = 'gateway.log'
@@ -594,7 +598,7 @@ export function createGatewayManager({
   dataDir = resolveDataDir(settings.gateway.dataDir, env),
   packageDir = PACKAGE_DIR,
   find = findPython,
-  healthTimeoutMs = 20000,
+  healthTimeoutMs = HEALTH_TIMEOUT_MS,
   backoffMs = 1000,
   maxBackoffMs = 30000,
   maxRestarts = 5,
