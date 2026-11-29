@@ -216,6 +216,31 @@ test('a text the endpoint refuses (413) is recorded once and does not block the 
   assert.equal(server.calls.requests, requests, 'the refused text is not offered to this store again')
 })
 
+test('a text the endpoint only takes shortened is copied in full, not recorded as refused', { skip, timeout: 60000 }, async (t) => {
+  const long = 'The user wrote a very long note about the garden. '.repeat(20) // 1,000 characters
+  const { server, target, copy } = await fixture(t, [...MEMORIES.slice(0, 2), ['w-long-0', long], ...MEMORIES.slice(2)])
+  server.control.maxChars = 600 // refused whole, taken at half its length: the gateway embeds the beginning
+  assert.deepEqual(await copy({ batch: 4 }).done, { state: 'done', total: 6, copied: 6, refused: 0, remaining: 0 })
+  assert.deepEqual(storeRows(target.table.path), [...MEMORIES, ['w-long-0', long]].sort())
+})
+
+test('texts recorded as refused before the gateway shortened refused texts are offered once more', { skip, timeout: 60000 }, async (t) => {
+  const long = 'The user wrote a very long note about the garden. '.repeat(20)
+  const { server, target, copy, dataDir } = await fixture(t, [...MEMORIES, ['w-long-0', long]])
+  server.control.maxChars = 200 // too short even for the shortest retry: recorded as refused
+  assert.deepEqual(await copy().done, { state: 'done', total: 6, copied: 5, refused: 1, remaining: 0 })
+  const file = migrationStateFile(dataDir, target.id)
+  // The state file as an earlier version of the plugin wrote it: the same lists, without the rule marker.
+  const old = JSON.parse(fs.readFileSync(file, 'utf8'))
+  assert.equal(old.refused_rule, 2)
+  delete old.refused_rule
+  fs.writeFileSync(file, JSON.stringify(old))
+  server.control.maxChars = 600
+  assert.deepEqual(await copy().done, { state: 'done', total: 6, copied: 6, refused: 0, remaining: 0 })
+  assert.deepEqual(storeRows(target.table.path), [...MEMORIES, ['w-long-0', long]].sort())
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).refused_rule, 2)
+})
+
 test('nothing to copy: no keyword store yet', { skip, timeout: 60000 }, async (t) => {
   const { copy, server } = await fixture(t, [])
   assert.deepEqual(await copy().done, { state: 'done', total: 0, copied: 0, refused: 0, remaining:0 })

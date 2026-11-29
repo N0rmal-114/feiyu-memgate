@@ -1176,7 +1176,7 @@ stages = ["min_score", { type = "recency_stage:Recency", half_life_days = 30 }, 
 python -m unittest discover -s tests -t .
 ```
 
-目前网关有 2896 个测试，两个插件另有 887 个；每次推送和每个 pull request 都会在 Linux 和 Windows 上自动运行。网关的做法来自来源项目里实际运行的版本，但需要说明：
+目前网关有 2896 个测试，两个插件另有 889 个；每次推送和每个 pull request 都会在 Linux 和 Windows 上自动运行。网关的做法来自来源项目里实际运行的版本，但需要说明：
 
 - 改成框架之后的这一版还没有经过长时间的线上运行。
 - 遗忘曲线只在模拟里验证过，默认关闭。

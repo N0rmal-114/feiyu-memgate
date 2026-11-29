@@ -2,7 +2,7 @@
   "package": "feiyu-memgate",
   "repository": "https://github.com/N0rmal-114/feiyu-memgate",
   "version": "0.1.0",
-  "commit": "5065aecdb1fdfacc368fe7383b32100fa6ae97cc",
+  "commit": "6e0777265161ca51d66222de865a84ec4259c4b2",
   "dirty": false,
   "files": {
     "LICENSE": "5ced0abe92eb65e7bdceda54797958785c6523fb7e927bb5fb4851d4e9c9865a",
@@ -11,7 +11,7 @@
     "feiyu_memgate/backends/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "feiyu_memgate/backends/_sqlfile.py": "a910d1610fb7422405c74554eb4981382e188bc0833df90fe22b93be775aa380",
     "feiyu_memgate/backends/base.py": "1eb29af668bd9ecfc09e73c9614120a2a8eac057d5fcba10593e96ff0d381c83",
-    "feiyu_memgate/backends/embedding.py": "c1c52ae6675c0295338fac8daa7e2ca8fce40fb818d7f79b405f4ecdbc451e32",
+    "feiyu_memgate/backends/embedding.py": "2be25c8367ee4e149dd6e330718529addedd7954af66c777b2ecc4695efb623f",
     "feiyu_memgate/backends/hybrid.py": "4509afc85705b3138043b6aa28cf01a9c5bcb07ba97d0ffce368dc7146892588",
     "feiyu_memgate/backends/inmemory.py": "95d85021d978130876f9c91434809c94e88402a3bce37c32524bb30f7d02e599",
     "feiyu_memgate/backends/openviking.py": "a4db6488115c189788cf95b14b4185f03ebc71a5ef47a785960bb662a781466b",

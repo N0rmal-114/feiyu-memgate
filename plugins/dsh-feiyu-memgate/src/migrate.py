@@ -22,11 +22,17 @@ stopped. The keyword store is only read.
 
 An endpoint may refuse single texts while serving the others: an embeddings service may answer 413 for
 input longer than its model takes (the local embedding add-on does so when its overflow setting is
-`reject`; by default it truncates), and the gateway accepts memories of up to 4000 characters. When a
-batch fails, its texts are therefore tried one by one; the
-ones refused while others of the same batch are accepted are recorded as refused and not offered to
-this store again (another model has another store and state file). A batch of which no text is
-accepted means the endpoint itself fails: the run stops and resumes later.
+`reject`; by default it truncates), and the gateway accepts memories of up to 4000 characters. The
+vector store itself now sends a refused text again cut to half its length until the endpoint takes it
+(the whole text is stored), so a long text is copied like any other. What is left for this script: when
+a batch still fails, its texts are tried one by one; the ones refused while others of the same batch are
+accepted (the endpoint will not take them even at a few hundred characters) are recorded as refused and
+not offered to this store again (another model has another store and state file). A batch of which no
+text is accepted means the endpoint itself fails: the run stops and resumes later.
+
+Refs recorded as refused by a version from before the store shortened refused texts are offered once
+more: the state file names the rule its refused list was made under (`refused_rule`), and a list made
+under an older rule, or none, is not carried over.
 """
 import json
 import os
@@ -37,6 +43,7 @@ import time
 from pathlib import Path
 
 STATE_VERSION = 1
+REFUSED_RULE = 2  # 2: the store cuts a refused text and tries again; a list from before is not kept
 FIELD_NAMES = ("speaker", "about", "channel", "audience", "origin", "event_date", "kind")  # model.FIELDS
 AUDIENCES = ("owner", "group", "public")
 MAX_FIELD = 128
@@ -62,7 +69,8 @@ def load_state(path):
         with open(path, encoding="utf-8") as handle:
             data = json.load(handle)
         if isinstance(data, dict) and data.get("version") == STATE_VERSION and isinstance(data.get("copied"), list):
-            refused = data.get("refused") if isinstance(data.get("refused"), list) else []
+            kept = data.get("refused_rule") == REFUSED_RULE and isinstance(data.get("refused"), list)
+            refused = data["refused"] if kept else []
             return ({ref for ref in data["copied"] if isinstance(ref, str)},
                     {ref for ref in refused if isinstance(ref, str)})
     except (OSError, ValueError):
@@ -74,7 +82,7 @@ def save_state(path, copied, refused, done):
     # Written whole and renamed into place: a crash leaves the previous state, never half a file.
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as handle:
-        json.dump({"version": STATE_VERSION, "done": done, "updated": int(time.time()),
+        json.dump({"version": STATE_VERSION, "done": done, "updated": int(time.time()), "refused_rule": REFUSED_RULE,
                    "copied": sorted(copied), "refused": sorted(refused - copied)}, handle)
     os.replace(tmp, path)
 

@@ -229,7 +229,7 @@ profile 的 `cordis.patch.yml` 里，一行会整个替换同一个 `id` 那一�
 安装它会带来这些变化：
 
 - `retrieval.tier` 为 `auto` 时，向量插件里有模型就绪后，本插件从 `keyword` 切换到 `local`，网关用新的存储重启。模型不再就绪时，`auto` 退回 `keyword`。
-- **已有的记忆在第一次启用时复制到向量存储。** 这是迁移模块，由 `modules.migrateOnTierChange` 控制。网关在语义检索（`local` 或 `endpoint`）下运行起来后，插件在后台把关键词存储（`memories.db`）里的记忆复制过去，分批进行（每批最多 500 条、最长 120 秒），只要每批都有进展就接着复制。数据文件夹里的状态文件 `migration-<store id>.json` 记录已复制的内容，所以中断的复制在重启后接着做。关键词存储只读，不会被改动。
+- **已有的记忆在第一次启用时复制到向量存储。** 这是迁移模块，由 `modules.migrateOnTierChange` 控制。网关在语义检索（`local` 或 `endpoint`）下运行起来后，插件在后台把关键词存储（`memories.db`）里的记忆复制过去，分批进行（每批最多 500 条、最长 120 秒），只要每批都有进展就接着复制。数据文件夹里的状态文件 `migration-<store id>.json` 记录已复制的内容，所以中断的复制在重启后接着做。关键词存储只读，不会被改动。向量模型不收的过长文本，网关会把送去算向量的那一份截短一半再试，存下的仍是全文（这条记忆的向量只代表它的开头部分）；截到两百多字还不收的才记为“被拒”，不再重试。更早的版本记下的“被拒”名单，升级后会重试一次。
 - 进度看 `/memgate status`（“从关键词存储复制”一行：已复制 / 总数，以及被拒收的条数），或设置页面的状态块。复制还没走到的记忆，语义检索找不到。
 - **比模型输入上限长的记忆，只按开头部分被检索到。** 网关每条记忆最多收 4000 个字符；模型的上限是 512 个词元（两个 bge-zh 模型，大约 500 个汉字）、2048（bge-m3）或 4095（qwen3-embedding）。默认情况下，向量插件只对放得下的部分做向量，网关校准时长文本也是这样测的，记忆全文照样保存和返回。把向量插件的设置 `model.overflow` 改成 `reject` 后，这样的文本会被拒收：复制时记为拒收，只留在关键词存储里，不会再交给这个向量存储。某一批里模型一条都不收时，复制停下，等网关下次启动再试。
 - **在一种检索方式下写的记忆，和另一种方式的记忆分开存放。** 每种方式、每个模型各有自己的文件。在语义检索下保存的文本不会复制回关键词存储；换一个新模型时，它得到的只是关键词存储的复制，不含上一个模型存储里的内容。切回某种方式，仍能找到那种方式下的记忆。
@@ -348,4 +348,4 @@ profile 的 `cordis.patch.yml` 里，一行会整个替换同一个 `id` 那一�
 
 ## 许可
 
-MIT，见 [LICENSE](LICENSE)。`python/` 里内置的网关是同一作者的项目 [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate)，许可相同（[python/LICENSE](python/LICENSE)）。版本是 0.1.0，提交是 `5065aecdb1fdfacc368fe7383b32100fa6ae97cc`，记录在 [python/GATEWAY_VERSION.json](python/GATEWAY_VERSION.json) 里。
+MIT，见 [LICENSE](LICENSE)。`python/` 里内置的网关是同一作者的项目 [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate)，许可相同（[python/LICENSE](python/LICENSE)）。版本是 0.1.0，提交是 `6e0777265161ca51d66222de865a84ec4259c4b2`，记录在 [python/GATEWAY_VERSION.json](python/GATEWAY_VERSION.json) 里。
