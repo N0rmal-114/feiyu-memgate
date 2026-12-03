@@ -15,6 +15,11 @@ the text when the keyword store file has them as columns and the target keeps fi
 without an audience gets "owner": these stores are the owner's. Only values the gateway would take are
 copied (a short non-empty string; an audience of the three known ones).
 
+The recall cues of a memory (the table `cues (ref, n, text)`, when the keyword store file has it) are
+copied with it, in order, when the target keeps cues; only cues the gateway would take are copied (1 to 60
+characters, one line, no repeats, the first six). A source file without the table copies as before. A
+memory copied by an earlier version has no cues in the target and gets none now: it is not copied again.
+
 A state file next to the stores lists every ref already copied. A memory copied once and later removed
 from the vector store (forgotten, deleted) is therefore not copied again, and a run that stopped half
 way, at its item limit, its time limit or a failure of the embeddings endpoint, resumes where it
@@ -47,6 +52,8 @@ REFUSED_RULE = 2  # 2: the store cuts a refused text and tries again; a list fro
 FIELD_NAMES = ("speaker", "about", "channel", "audience", "origin", "event_date", "kind")  # model.FIELDS
 AUDIENCES = ("owner", "group", "public")
 MAX_FIELD = 128
+MAX_CUES = 6  # model.MAX_CUES
+MAX_CUE_CHARS = 60  # model.MAX_CUE_CHARS
 
 
 def _watch_stdin():
@@ -141,9 +148,46 @@ def clean_record_fields(values):
     return fields
 
 
-def source_items(db, refs, columns=(), keeps_fields=False):
+def has_cues(db):
+    """Whether the keyword store file has the `cues` table."""
+    if db is None:
+        return False
+    try:
+        return db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'cues'").fetchone() is not None
+    except sqlite3.OperationalError:
+        return False
+
+
+def clean_cues(texts):
+    """The usable cues of one memory, in order: stripped, 1 to MAX_CUE_CHARS characters, one line, an exact
+    repeat dropped, at most MAX_CUES (the first ones). What the gateway would refuse is left out."""
+    clean = []
+    for text in texts:
+        if not isinstance(text, str):
+            continue
+        text = text.strip()
+        if not 0 < len(text) <= MAX_CUE_CHARS or len(text.splitlines()) != 1 or text in clean:
+            continue
+        clean.append(text)
+        if len(clean) >= MAX_CUES:
+            break
+    return clean
+
+
+def source_cues(db, refs):
+    """{ref: [cue texts, in order]} for the refs that have usable cues."""
+    marks = ",".join("?" * len(refs))
+    found = {}
+    for ref, text in db.execute("SELECT ref, text FROM cues WHERE ref IN (%s) ORDER BY ref, n" % marks, refs):
+        found.setdefault(ref, []).append(text)
+    cues = {ref: clean_cues(texts) for ref, texts in found.items()}
+    return {ref: texts for ref, texts in cues.items() if texts}
+
+
+def source_items(db, refs, columns=(), keeps_fields=False, cues=None):
     """The memories of `refs`, in that order: (text, ref, date) tuples, or, when the target keeps fields,
-    dicts with "fields" (the columns the file has, an audience of "owner" when it has none)."""
+    dicts with "fields" (the columns the file has, an audience of "owner" when it has none). `cues` is
+    {ref: [texts]} (source_cues): a memory with cues is a dict with "cues" whatever the target keeps."""
     marks = ",".join("?" * len(refs))
     names = ("ref", "text", "date") + tuple(columns) if keeps_fields else ("ref", "text", "date")
     rows = db.execute("SELECT %s FROM memories WHERE ref IN (%s)" % (", ".join(names), marks), refs).fetchall()
@@ -156,8 +200,12 @@ def source_items(db, refs, columns=(), keeps_fields=False):
         if keeps_fields:
             fields = clean_record_fields(dict(zip(columns, found[ref][2:])))
             items.append({"text": text, "ref": ref, "date": date, "fields": fields})
+        elif cues and ref in cues:
+            items.append({"text": text, "ref": ref, "date": date})
         else:
             items.append((text, ref, date))
+        if cues and ref in cues:
+            items[-1]["cues"] = cues[ref]
     return items
 
 
@@ -181,6 +229,7 @@ def main():
         refs = source_refs(source)
         columns = source_columns(source)
         keeps_fields = getattr(target, "stores_fields", False) is True
+        keeps_cues = getattr(target, "stores_cues", False) is True and has_cues(source)
         present = {ref for ref, _ in target.refs()}
     except Exception as error:  # noqa: BLE001 - reported by kind only
         emit("failed", kind=type(error).__name__)
@@ -205,7 +254,7 @@ def main():
         if moved >= max_items or time.monotonic() >= deadline:
             break
         chunk = todo[position:position + min(batch, max_items - moved)]
-        items = source_items(source, chunk, columns, keeps_fields)
+        items = source_items(source, chunk, columns, keeps_fields, source_cues(source, chunk) if keeps_cues else None)
         offered = {item["ref"] if isinstance(item, dict) else item[1] for item in items}
         # Refs that vanished from the keyword store meanwhile count as handled: there is nothing left to copy.
         copied.update(ref for ref in chunk if ref not in offered)

@@ -16,7 +16,7 @@ test('defaults', () => {
     advanced: {
       recallLimit: 8, recallTimeoutMs: 4000, language: 'auto', skipRepeats: true, linkedRecall: true, excerpts: true, showAge: true, failureNote: true, captureMinChars: 4, blockTone: 'normal', maxNewPerTurn: 0, relevanceCheck: false, relevanceProvider: '', relevanceModel: '', relevanceTimeoutMs: 3000,
       afterthought: false, afterthoughtMax: 2, conversationPool: false, poolSize: 3, recentPool: false, recentSize: 3, recentDays: 7,
-      profile: 'broad', dailyWrites: 50, redaction: true, newerFirst: true, forgetting: false, speakerAccount: 'dsh:local', toolFields: false, coreMemory: false, coreAutoPick: false,
+      profile: 'broad', dailyWrites: 50, redaction: true, newerFirst: true, forgetting: false, speakerAccount: 'dsh:local', toolFields: false, toolCues: false, coreMemory: false, coreAutoPick: false,
     },
   })
   assert.ok(Object.isFrozen(DEFAULTS.modules))
@@ -167,7 +167,7 @@ test('the chat settings: three switches that are on and a character count of 4, 
   assert.deepEqual(group.fields.map((f) => f.key), [
     'recallLimit', 'recallTimeoutMs', 'language', 'skipRepeats', 'linkedRecall', 'excerpts', 'showAge', 'failureNote', 'captureMinChars', 'blockTone', 'maxNewPerTurn', 'relevanceCheck', 'relevanceProvider', 'relevanceModel', 'relevanceTimeoutMs',
     'afterthought', 'afterthoughtMax', 'conversationPool', 'poolSize', 'recentPool', 'recentSize', 'recentDays',
-    'profile', 'dailyWrites', 'redaction', 'newerFirst', 'forgetting', 'speakerAccount', 'toolFields', 'coreMemory', 'coreAutoPick',
+    'profile', 'dailyWrites', 'redaction', 'newerFirst', 'forgetting', 'speakerAccount', 'toolFields', 'toolCues', 'coreMemory', 'coreAutoPick',
   ])
   for (const key of ['advanced.skipRepeats', 'advanced.showAge', 'advanced.failureNote']) {
     const field = SETTING_KEYS[key]
@@ -384,7 +384,7 @@ test('needs: every field that depends on another names a real setting, a value i
   assert.equal(needs('advanced.recallLimit'), undefined)
 })
 
-test('unit is a word in both languages on integer fields only; experimental marks six boolean switches', () => {
+test('unit is a word in both languages on integer fields only; experimental marks seven boolean switches', () => {
   const units = {}
   for (const [name, field] of Object.entries(SETTING_KEYS)) {
     if (field.unit !== undefined) {
@@ -400,7 +400,7 @@ test('unit is a word in both languages on integer fields only; experimental mark
   })
   const experimental = Object.entries(SETTING_KEYS).filter(([, field]) => field.experimental !== undefined)
   for (const [name, field] of experimental) assert.deepEqual([name, field.kind, field.experimental], [name, 'boolean', true])
-  assert.deepEqual(experimental.map(([name]) => name), ['advanced.relevanceCheck', 'advanced.afterthought', 'advanced.conversationPool', 'advanced.recentPool', 'advanced.coreMemory', 'advanced.coreAutoPick'])
+  assert.deepEqual(experimental.map(([name]) => name), ['advanced.relevanceCheck', 'advanced.afterthought', 'advanced.conversationPool', 'advanced.recentPool', 'advanced.toolCues', 'advanced.coreMemory', 'advanced.coreAutoPick'])
 })
 
 test('advanced.coreMemory: an experimental switch, off by default, with plain texts in both languages', () => {
@@ -485,6 +485,36 @@ test('advanced.speakerAccount and advanced.toolFields: a text and a switch with 
   const dict = buildConfigSchema(recordingSchema()).dict.advanced.dict
   assert.ok(dict.speakerAccount && dict.toolFields)
   assert.ok(!JSON.stringify(dict.speakerAccount).includes('secret'))
+})
+
+test('advanced.toolCues: an experimental switch, off by default, right after toolFields, with help in both languages that carries the measured numbers', () => {
+  const group = FIELDS.find((g) => g.group === 'advanced')
+  const keys = group.fields.map((f) => f.key)
+  assert.equal(keys[keys.indexOf('toolFields') + 1], 'toolCues')
+  const field = SETTING_KEYS['advanced.toolCues']
+  assert.deepEqual([field.kind, field.default, field.experimental, field.secret, field.needs], ['boolean', false, true, undefined, undefined])
+  assert.deepEqual(field.label, { en: 'Recall cues on the memory tool', zh: '记忆工具可填写召回线索' })
+  for (const language of ['en', 'zh']) {
+    const help = field.help[language]
+    assert.ok(help.includes('memgate_remember'), `${language}: names the tool`)
+    assert.ok(help.includes('cues'), `${language}: names the argument`)
+    for (const number of ['17.4%', '27.8%', '40.3%', '89.6%', '83.3%', '66.7%', '75.0%', '77.1%', '67.4%', '79.9%', '85.4%']) assert.ok(help.includes(number), `${language}: ${number}`)
+    assert.ok(!/[0-9.]+%/.test(help.replace(/(17\.4|27\.8|40\.3|89\.6|83\.3|66\.7|75\.0|77\.1|67\.4|79\.9|85\.4)%/g, '')), `${language}: no other percentage`)
+  }
+  assert.match(field.help.en, /^Experimental\./)
+  assert.match(field.help.en, /no extra model call/i)
+  assert.match(field.help.en, /written by language models/)
+  assert.match(field.help.en, /not been tried in a live chat/i)
+  assert.match(field.help.zh, /^实验性功能。/)
+  assert.match(field.help.zh, /不额外调用模型|不多一次模型调用/)
+  assert.match(field.help.zh, /都是语言模型写的/)
+  assert.match(field.help.zh, /没有在真实聊天里试过/)
+  assert.equal(readConfig({ advanced: { toolCues: true } }).advanced.toolCues, true)
+  assert.equal(readConfig({ advanced: { toolCues: 'yes' } }).advanced.toolCues, false)
+  assert.deepEqual(parseSetting(field, 'on'), { ok: true, value: true })
+  const dict = buildConfigSchema(recordingSchema()).dict.advanced.dict
+  assert.ok(dict.toolCues)
+  for (const word of ['needs', 'unit', 'experimental']) assert.ok(!JSON.stringify(dict.toolCues).includes(`"${word}"`), word)
 })
 
 test('advanced.excerpts: a boolean, on by default, right after linkedRecall, not experimental, with help in both languages', () => {

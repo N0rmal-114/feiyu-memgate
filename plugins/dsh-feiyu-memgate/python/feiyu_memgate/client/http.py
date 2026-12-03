@@ -31,7 +31,7 @@ import urllib.parse
 
 # The gateway's own rule for a message's optional keys, one definition (a small file of pure checks:
 # it loads the model and nothing of the gateway's running parts).
-from ..model import REQUEST_FIELDS, clean_history, valid_request_field
+from ..model import REQUEST_FIELDS, clean_cues, clean_history, valid_request_field
 
 RECALL_LIMIT = 8
 MAX_QUERY_CHARS = 500       # gateway limit for /v1/recall
@@ -139,6 +139,12 @@ def _clean_messages(messages):
             if not valid_request_field(key, value):
                 return None
             item[key] = value
+        cues = m.get("cues")  # 1 to 6 short phrases, the gateway's own rule (a null counts as absent)
+        if cues is not None:
+            cues = clean_cues(cues)
+            if cues is None:
+                return None
+            item["cues"] = cues
         clean.append(item)
     return clean
 
@@ -344,8 +350,10 @@ class MemoryClient:
     def remember_messages(self, messages, deadline=None, tenant_id=None, *, context=None):
         """Store a list of {"role": "user"|"assistant", "content": str} messages (optional
         "time", "speaker", "about", "channel", "origin", "event_date", "kind" and "audience" strings, each
-        checked by the gateway's own rule; a null counts as absent). Returns the same words as remember_status. A list
-        that breaks a gateway limit (count, length, shape) is "failed" and nothing is sent.
+        checked by the gateway's own rule; a null counts as absent) and "cues" (a list of 1 to 6 short strings that
+        say when the memory should come to mind; stripped, repeats dropped, sent only when valid). Returns the same
+        words as remember_status. A list that breaks a gateway limit (count, length, shape, cues) is "failed" and
+        nothing is sent.
         `context` is an optional flat dict, sent as it is (see recall_detail)."""
         clean = _clean_messages(messages)
         if clean is None:

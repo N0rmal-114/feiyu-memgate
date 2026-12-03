@@ -1050,3 +1050,10 @@ test('the trial route: the excerpt of a delivered candidate reaches the page as 
   const body = JSON.parse((await ask(route, 'What tea do I like in the morning?')).body)
   assert.deepEqual(body.candidates[0].excerpt, excerpt)
 })
+
+test('the trial route: a candidate found through a cue reaches the page with via "cue"', async () => {
+  const answer = { ...EXPLAINED, candidates: [{ ...EXPLAINED.candidates[0], via: 'cue' }] }
+  const { route } = trialSetup({ handlers: { explain: async () => answer } })
+  const body = JSON.parse((await ask(route, 'It is so hot lately')).body)
+  assert.equal(body.candidates[0].via, 'cue')
+})

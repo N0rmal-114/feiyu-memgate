@@ -3,12 +3,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import {
   MODULE_NAMES, PROMPT_ORDER, PROMPT_SECTION, PROMPT_TEXTS, SOURCE_KIND, TOOL_REMEMBER, TOOL_SEARCH, applyPlugin, captureBatches, localDate, localTime,
 } from '../src/plugin.js'
 import { createFormatter } from '../src/block.js'
+import { createClient } from '../src/client.js'
 import { DEFAULTS } from '../src/config.js'
 import {
   assistantMessage, createFakeHost, fakeClients, fakeManagers, fakeSession, preStepPayload, tick, userMessage, volatile,
@@ -2480,6 +2482,145 @@ test('advanced.toolFields: a change of the switch registers the tool again, at o
   advanced.set({ language: 'en', toolFields: false })
   host.emit('loader/volatile-update', [['advanced']])
   assert.deepEqual(Object.keys(host.tools.get(TOOL_REMEMBER).parameters.properties), ['text'])
+})
+
+// ------------------------------------------------------------------ advanced.toolCues (recall cues on the memory tool)
+
+// The description of the argument, exactly as it was tested: it must not be reworded.
+const CUES_DESCRIPTION = 'Optional. 3 to 6 short phrases, each under 25 characters, in the user\'s language, naming moments in which this memory should come to mind '
+  + 'even though nobody mentions it: a situation, a mood, a bodily state, a plan or a decision, or something the user might say in passing. '
+  + 'Take a different angle with each. Do not restate the memory and avoid its own key words: for "the user loves ice cream" write "hot weather", '
+  + '"wanting something sweet after work", "walking past a convenience store", not "likes ice cream". Do not invent facts.'
+
+test('advanced.toolCues: off, the remember tool is byte for byte what it was before; on, one optional argument more with the exact description', () => {
+  const off = setup()
+  const definition = off.host.tools.get(TOOL_REMEMBER)
+  assert.equal(JSON.stringify(definition.parameters), JSON.stringify(REMEMBER_PARAMETERS_BEFORE), 'the switch off: the schema as before, key order included')
+  const explicitOff = setup({ config: { advanced: { language: 'en', toolCues: false } } }).host.tools.get(TOOL_REMEMBER)
+  assert.equal(JSON.stringify(explicitOff.parameters), JSON.stringify(REMEMBER_PARAMETERS_BEFORE))
+  assert.equal(explicitOff.description, definition.description)
+  assert.ok(!JSON.stringify(definition).includes('cues'), 'nothing about cues anywhere in the definition')
+  const on = setup({ config: { advanced: { language: 'en', toolCues: true } } }).host.tools.get(TOOL_REMEMBER)
+  assert.deepEqual(Object.keys(on.parameters.properties), ['text', 'cues'])
+  assert.deepEqual(on.parameters.properties.text, REMEMBER_PARAMETERS_BEFORE.properties.text)
+  assert.deepEqual(on.parameters.properties.cues, { type: 'array', items: { type: 'string' }, maxItems: 6, description: CUES_DESCRIPTION })
+  assert.equal(on.parameters.properties.cues.description, CUES_DESCRIPTION)
+  assert.deepEqual(on.parameters.required, ['text'], 'cues are optional')
+  assert.equal(on.parameters.additionalProperties, false)
+  assert.equal(on.description, definition.description, 'the description of the tool itself is not changed')
+  assert.ok(!/[一-鿿]/.test(on.parameters.properties.cues.description), 'English like the rest of the schema')
+  // Together with the other switch the arguments follow in order.
+  const both = setup({ config: { advanced: { language: 'en', toolFields: true, toolCues: true } } }).host.tools.get(TOOL_REMEMBER)
+  assert.deepEqual(Object.keys(both.parameters.properties), ['text', 'kind', 'event_date', 'cues'])
+  // The language of the plugin does not change the schema.
+  const zh = setup({ config: { advanced: { language: 'zh', toolCues: true } } }).host.tools.get(TOOL_REMEMBER)
+  assert.equal(zh.parameters.properties.cues.description, CUES_DESCRIPTION)
+})
+
+test('advanced.toolCues: off, a remember call sends exactly what it sent before, whatever the model passes', async () => {
+  const off = setup({ now: () => NOW })
+  const remember = off.host.tools.get(TOOL_REMEMBER)
+  const value = await remember.execute({ text: 'The user loves ice cream', cues: ['hot weather', 'wanting something sweet'] }, {})
+  assert.equal(value.status, 'saved')
+  const { opts } = off.clients.calls.remember[0]
+  assert.deepEqual(opts, { signal: undefined, time: NOW_TIME, context: { channel: 'dsh', via: 'tool' }, speaker: 'dsh:local', origin: 'tool' })
+  assert.ok(!('cues' in opts))
+})
+
+test('advanced.toolCues: on, the cues the model gives are cleaned and passed with the memory; unusable ones are dropped and the memory is still saved', async () => {
+  const { host, clients } = setup({ config: { advanced: { language: 'en', toolCues: true } }, now: () => NOW })
+  const remember = host.tools.get(TOOL_REMEMBER)
+  const sent = async (args) => {
+    const value = await remember.execute({ text: 'The user loves ice cream', ...args }, {})
+    assert.equal(value.status, 'saved', JSON.stringify(args))
+    return clients.calls.remember.at(-1).opts
+  }
+  assert.deepEqual((await sent({ cues: ['hot weather', 'wanting something sweet after work', 'walking past a convenience store'] })).cues, ['hot weather', 'wanting something sweet after work', 'walking past a convenience store'])
+  assert.deepEqual((await sent({ cues: ['  hot weather ', 'a\nb', 'hot weather', 5, '', 'x'.repeat(61), 'warm evening'] })).cues, ['hot weather', 'warm evening'])
+  assert.deepEqual((await sent({ cues: ['1', '2', '3', '4', '5', '6', '7', '8'] })).cues, ['1', '2', '3', '4', '5', '6'])
+  for (const cues of [undefined, null, [], [''], ['a\nb'], 'hot weather', 7, {}, [null]]) assert.ok(!('cues' in (await sent({ cues }))), JSON.stringify(cues))
+  // Next to the kind and the date.
+  const both = setup({ config: { advanced: { language: 'en', toolFields: true, toolCues: true } }, now: () => NOW })
+  await both.host.tools.get(TOOL_REMEMBER).execute({ text: 'The user moved on 2026-11-01', kind: 'event', event_date: '2026-11-01', cues: ['moving house'] }, {})
+  const { opts } = both.clients.calls.remember[0]
+  assert.deepEqual([opts.kind, opts.eventDate, opts.cues], ['event', '2026-11-01', ['moving house']])
+})
+
+test('advanced.toolCues: the cues reach the gateway in the remember request, through the real client', async () => {
+  const requests = []
+  const server = http.createServer((req, res) => {
+    const chunks = []
+    req.on('data', (c) => chunks.push(c))
+    req.on('end', () => {
+      requests.push({ url: req.url, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) })
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end('{"status":"ok"}')
+    })
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const external = { url: `http://127.0.0.1:${server.address().port}`, token: 'fake-token-for-tests-only' }
+    const run = async (toolCues) => {
+      const { host } = setup({ config: { advanced: { language: 'en', toolCues }, external }, now: () => NOW, deps: { createClient } })
+      return host.tools.get(TOOL_REMEMBER).execute({ text: 'The user loves ice cream', cues: ['hot weather', ' hot weather', 'a\nb'] }, {})
+    }
+    assert.equal((await run(true)).status, 'saved')
+    assert.equal((await run(false)).status, 'saved')
+    assert.equal(requests.length, 2)
+    const context = { channel: 'dsh', via: 'tool' }
+    assert.deepEqual(requests[0].body, { messages: [{ role: 'user', content: 'The user loves ice cream', time: NOW_TIME, speaker: 'dsh:local', origin: 'tool', cues: ['hot weather'] }], context })
+    assert.deepEqual(requests[1].body, { messages: [{ role: 'user', content: 'The user loves ice cream', time: NOW_TIME, speaker: 'dsh:local', origin: 'tool' }], context }, 'switch off: today\'s request')
+    assert.equal(requests[0].url, '/v1/remember')
+  } finally {
+    server.closeAllConnections()
+    await new Promise((resolve) => server.close(resolve))
+  }
+})
+
+test('advanced.toolCues: a change of the switch registers the tool again, at once, and does not restart the gateway', async () => {
+  const host = createFakeHost()
+  const clients = fakeClients()
+  const managers = fakeManagers()
+  const advanced = volatile({ language: 'en', toolCues: false })
+  const config = {
+    modules: volatile({ autoRecall: false, rememberTool: true, searchTool: false, promptSection: false, autoCapture: false, commands: false }),
+    advanced,
+    gateway: volatile({ mode: 'external' }),
+    external: volatile(EXTERNAL),
+  }
+  applyPlugin(host.ctx, config, { createClient: clients.createClient, createGatewayManager: managers.createGatewayManager, importHost: false })
+  const first = host.tools.get(TOOL_REMEMBER)
+  assert.deepEqual(Object.keys(first.parameters.properties), ['text'])
+  host.emit('loader/volatile-update', [['advanced']])
+  assert.equal(host.tools.get(TOOL_REMEMBER), first, 'the same definition while the switch is the same')
+  advanced.set({ language: 'en', toolCues: true })
+  host.emit('loader/volatile-update', [['advanced']])
+  const second = host.tools.get(TOOL_REMEMBER)
+  assert.notEqual(second, first)
+  assert.deepEqual(Object.keys(second.parameters.properties), ['text', 'cues'])
+  host.emit('loader/volatile-update', [['advanced']])
+  assert.equal(host.tools.get(TOOL_REMEMBER), second, 'and again the same')
+  advanced.set({ language: 'en', toolCues: false })
+  host.emit('loader/volatile-update', [['advanced']])
+  assert.deepEqual(Object.keys(host.tools.get(TOOL_REMEMBER).parameters.properties), ['text'])
+})
+
+test('advanced.toolCues: it is not part of the managed gateway configuration: switching it does not restart the gateway', async () => {
+  const host = createFakeHost()
+  const managers = fakeManagers()
+  const advanced = volatile({ toolCues: false })
+  const plugin = applyPlugin(host.ctx, { gateway: volatile({}), advanced }, { createClient: fakeClients().createClient, createGatewayManager: managers.createGatewayManager, importHost: false })
+  await plugin.settled()
+  const change = async (values) => {
+    advanced.set(values)
+    host.emit('loader/volatile-update', [['advanced']])
+    await plugin.settled()
+    return managers.created.length
+  }
+  assert.equal(managers.created.length, 1)
+  assert.equal(await change({ toolCues: true }), 1, 'on: the same gateway')
+  assert.equal(await change({ toolCues: false }), 1, 'off: the same gateway')
+  assert.equal(await change({ toolCues: true, speakerAccount: 'dsh:desk-2' }), 2, 'a real policy change still restarts it')
 })
 
 test('advanced.speakerAccount is in the identity table of the managed gateway: a change restarts it, an invalid value that stays invalid does not; toolFields does not', async () => {

@@ -1107,6 +1107,20 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
             }
           },
           {
+            "key": "toolCues",
+            "kind": "boolean",
+            "default": false,
+            "label": {
+              "en": "Recall cues on the memory tool",
+              "zh": "记忆工具可填写召回线索"
+            },
+            "help": {
+              "en": "Experimental. When on, the memgate_remember tool takes one more optional argument, cues: 3 to 6 short phrases, written by the chat model in the same tool call that saves the memory, naming moments in which the memory should come to mind even though nobody mentions it (for 'the user loves ice cream': 'hot weather'). The gateway keeps them and searches by them, so a remark made in passing can bring back a memory it shares no words with. It costs no extra model call. When off, the tool is exactly as before. Measured on the project's own chat test set (held-out half, cues written by a language model that did not see the test remarks), with no cues, then 3 cues per memory, then 6: a remark made in passing brought back the fact it should in 17.4%, 27.8%, 40.3% of cases with keyword retrieval (the default), 66.7%, 75.0%, 77.1% with hybrid retrieval and 67.4%, 79.9%, 85.4% with semantic retrieval. The price: with keyword retrieval the plugin stayed quiet when there was nothing to recall in 89.6%, 83.3%, 66.7% of cases. The cues and the test remarks were both written by language models, so real talk will do less well. Only memories saved through the tool while this is on get cues; messages recorded automatically and older memories have none. It has not been tried in a live chat. A change registers the tool again at once and does not restart the gateway.",
+              "zh": "实验性功能。打开后，memgate_remember 工具多一个可选参数 cues：3 到 6 个简短的词句，由聊天模型在保存记忆的同一次工具调用里写出，说明在什么时刻这条记忆该被想起，即使没有人提到它（例如“用户爱吃冰淇淋”：“天气很热”）。网关会把它们和记忆一起保存，并按它们检索，所以顺口说的一句话，也能找回和它没有共同字词的记忆。不额外调用模型。关闭时工具和以前完全一样。在项目自己的聊天测试集上量过（留出的一半，线索由没有看过测试话语的语言模型写成），依次是没有线索、每条记忆 3 条线索、6 条线索：顺口说的话找回该找回的事实，关键词检索（默认）是 17.4%、27.8%、40.3%，混合检索是 66.7%、75.0%、77.1%，语义检索是 67.4%、79.9%、85.4%。代价是：关键词检索下，没有东西可想起时插件保持安静的比例是 89.6%、83.3%、66.7%。线索和测试话语都是语言模型写的，真实的聊天会差一些。只有开着本项、通过工具保存的记忆才有线索；自动记录的消息和以前的记忆没有。没有在真实聊天里试过。改动后工具立即重新注册，不重启网关。"
+            },
+            "experimental": true
+          },
+          {
             "key": "coreMemory",
             "kind": "boolean",
             "default": false,
@@ -1640,6 +1654,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         'trial.delivered': 'Delivered',
         'trial.leftOut': 'Left out',
         'trial.linked': 'Linked',
+        'trial.viaCue': 'Found by a cue',
         'trial.excerpt': 'Excerpt',
         'trial.excerptSpan': 'characters {start}–{end} of {of}',
         'trial.field.speaker': 'Said by {who}',
@@ -1870,6 +1885,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         'trial.delivered': '会给出',
         'trial.leftOut': '没给出',
         'trial.linked': '关联带出',
+        'trial.viaCue': '靠线索找到',
         'trial.excerpt': '节选',
         'trial.excerptSpan': '第 {start}–{end} 字，共 {of} 字',
         'trial.field.speaker': '{who} 说的',
@@ -2432,7 +2448,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
               en: 'What the model and you can use on your own initiative.',
               zh: '模型和你可以主动使用的功能。',
             },
-            fields: ['modules.rememberTool', 'advanced.toolFields', 'modules.searchTool', 'modules.commands'],
+            fields: ['modules.rememberTool', 'advanced.toolFields', 'advanced.toolCues', 'modules.searchTool', 'modules.commands'],
           },
           {
             id: 'capture',
@@ -3332,7 +3348,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     // The recall trial (Retrieval tab): the answer of the host half's try route turned into what the panel
     // shows. Pure. The answer is { ok: true, candidates, more, failed, busy, limit, ... } (src/plugin.js);
     // a candidate is { source, id, found, score, outcome, stage, addedBy, text?, date?, cut?, fields? } as
-    // src/client.js explainRecall cleans it (`excerpt` is { start, end, of } when the text is a piece of a longer memory); `fields` holds what the record carries (speaker, about, channel,
+    // src/client.js explainRecall cleans it (`excerpt` is { start, end, of } when the text is a piece of a longer memory; `via` is "cue" when the memory was found through one of its recall cues); `fields` holds what the record carries (speaker, about, channel,
     // audience, origin, event_date, kind), all strings.
 
     const { TRIAL_MAX_CHARS } = require('../constants.cjs')
@@ -3438,6 +3454,8 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         moved: Math.abs(c.score - c.found) >= MOVED - 1e-9,
         delivered: c.outcome === 'delivered',
         linked: c.addedBy === 'linked',
+        // Found through a recall cue of the memory (the gateway's "via": "cue"); only that exact value counts.
+        viaCue: c.via === 'cue',
         reason: reasonOf(c, limit),
         facts: factsOf(c.fields),
       }, excerptOf(c.excerpt) ? { excerpt: excerptOf(c.excerpt) } : {}))
@@ -4738,6 +4756,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
           row.excerpt ? h('span', null, t('trial.excerptSpan', row.excerpt)) : null,
           row.reason ? h('span', { className: 'fmg-trial__reason' }, t(row.reason.key, row.reason.values)) : null,
           row.linked ? h(Tag, { tone: 'sea' }, t('trial.linked')) : null,
+          row.viaCue ? h(Tag, { tone: 'sea' }, t('trial.viaCue')) : null,
           action),
         action && error ? h('p', { className: 'fmg-row__error', role: 'alert' }, t(rowErrorKey(error))) : null)
     }

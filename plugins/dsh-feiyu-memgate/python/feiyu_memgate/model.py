@@ -86,6 +86,30 @@ def valid_request_field(key, value):
     return isinstance(value, str) and value in choices
 
 
+MAX_CUES = 6        # recall cues one memory may carry
+MAX_CUE_CHARS = 60  # characters in one cue, after stripping
+
+
+def clean_cues(value):
+    """The recall cues of one memory as a new list, or None when `value` breaks the rules. A cue is a short phrase
+    that says when the memory should come to mind. `value` must be a list of 1 to MAX_CUES strings (counted as
+    given); each is stripped and then has 1 to MAX_CUE_CHARS characters and no line break; an exact repeat of an
+    earlier cue is dropped, the first stays. One definition, used by the gateway, the stores and the clients,
+    so that they cannot disagree."""
+    if not isinstance(value, list) or not 0 < len(value) <= MAX_CUES:
+        return None
+    clean = []
+    for item in value:
+        if not isinstance(item, str):
+            return None
+        text = item.strip()
+        if not 0 < len(text) <= MAX_CUE_CHARS or len(text.splitlines()) != 1:
+            return None
+        if text not in clean:
+            clean.append(text)
+    return clean
+
+
 MAX_HISTORY = 6          # recent turns a recall request may carry
 MAX_HISTORY_CHARS = 500  # characters in one turn
 HISTORY_ROLES = ("user", "assistant")

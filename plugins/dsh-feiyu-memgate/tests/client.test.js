@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import net from 'node:net'
 import { createClient, validContext } from '../src/client.js'
+import { cleanCues } from '../src/shared.js'
 
 const TOKEN = 'tok-test-fake-0123456789'
 
@@ -912,4 +913,81 @@ test('explainRecall: a delivered candidate that is an excerpt keeps it, a malfor
     const { candidates } = await client.explainRecall('hello there')
     assert.deepEqual(candidates[0].excerpt, { start: 2210, end: 2790, of: 4100 })
     for (const c of candidates.slice(1)) assert.ok(!('excerpt' in c), c.id)
+  }))
+
+// ------------------------------------------------------------------ recall cues
+
+test('cleanCues: a list of strings is trimmed, repeats dropped, the first six kept', () => {
+  assert.deepEqual(cleanCues(['hot weather']), ['hot weather'])
+  assert.deepEqual(cleanCues(['  hot weather  ', '\tsweet after work\n']), ['hot weather', 'sweet after work'])
+  assert.deepEqual(cleanCues(['a', 'b', 'a', 'c', 'b']), ['a', 'b', 'c'], 'an exact repeat of an earlier cue goes, the first stays')
+  assert.deepEqual(cleanCues(['A', 'a']), ['A', 'a'], 'only an exact repeat')
+  assert.deepEqual(cleanCues(['1', '2', '3', '4', '5', '6', '7', '8']), ['1', '2', '3', '4', '5', '6'], 'at most six, the first six')
+  assert.deepEqual(cleanCues(['1', '1', '2', '3', '4', '5', '6', '7']), ['1', '2', '3', '4', '5', '6'], 'repeats go before the count')
+  assert.deepEqual(cleanCues(['天气很热', '下班后想吃点甜的']), ['天气很热', '下班后想吃点甜的'])
+  const input = [' x ']
+  const out = cleanCues(input)
+  assert.notEqual(out, input)
+  assert.deepEqual(input, [' x '], 'the argument is not changed')
+})
+
+test('cleanCues: the length counts characters, 1 to 60 after trimming', () => {
+  assert.deepEqual(cleanCues(['a'.repeat(60)]), ['a'.repeat(60)])
+  assert.deepEqual(cleanCues(['a'.repeat(61)]), [])
+  assert.deepEqual(cleanCues(['  ' + 'a'.repeat(60) + '  ']), ['a'.repeat(60)], 'counted after trimming')
+  assert.deepEqual(cleanCues(['天'.repeat(60)]), ['天'.repeat(60)])
+  assert.deepEqual(cleanCues(['😀'.repeat(60)]), ['😀'.repeat(60)], 'a character outside the basic plane is one')
+  assert.deepEqual(cleanCues(['😀'.repeat(61)]), [])
+  assert.deepEqual(cleanCues(['']), [])
+  assert.deepEqual(cleanCues(['   ', '\n\t']), [])
+})
+
+test('cleanCues: a cue with a line break inside, a non-string, or a non-list is dropped; the rest stays', () => {
+  assert.deepEqual(cleanCues(['two\nlines', 'fine']), ['fine'])
+  for (const br of ['\r', '\r\n', '\v', '\f', '\x1c', '\x1d', '\x1e', '\x85', String.fromCharCode(0x2028), String.fromCharCode(0x2029)]) assert.deepEqual(cleanCues([`a${br}b`, 'ok']), ['ok'], JSON.stringify(br))
+  assert.deepEqual(cleanCues([5, null, undefined, {}, ['x'], true, 'kept']), ['kept'])
+  for (const value of [undefined, null, 'hot weather', 7, true, {}, { 0: 'a', length: 1 }, () => ['a']]) assert.deepEqual(cleanCues(value), [], String(typeof value))
+  assert.deepEqual(cleanCues([]), [])
+  assert.deepEqual(cleanCues(['a\nb', 'c\nd']), [], 'nothing usable is an empty list')
+  // An unusable cue does not take a place among the six.
+  assert.deepEqual(cleanCues(['x\ny', 'a', 'b', 'c', 'd', 'e', 'f', 'g']), ['a', 'b', 'c', 'd', 'e', 'f'])
+})
+
+test('rememberStatus: cues go into its message as cues, cleaned; none left means no cues key', () =>
+  withServer(usual, async (client, server) => {
+    assert.equal(await client.rememberStatus('a fact', { origin: 'tool', cues: ['  hot weather ', 'walking past a shop', 'hot weather'] }), 'saved')
+    assert.deepEqual(server.requests[0].json, { messages: [{ role: 'user', content: 'a fact', origin: 'tool', cues: ['hot weather', 'walking past a shop'] }] })
+    // Seven usable cues: the first six, so that the gateway does not refuse the whole list.
+    await client.rememberStatus('a fact', { cues: ['1', '2', '3', '4', '5', '6', '7'] })
+    assert.deepEqual(server.requests[1].json.messages[0].cues, ['1', '2', '3', '4', '5', '6'])
+    // Anything unusable is dropped and the memory is still saved, without the key.
+    for (const cues of [undefined, null, [], [''], ['a\nb'], [7], 'hot weather', 5, {}]) {
+      const before = server.requests.length
+      assert.equal(await client.rememberStatus('a fact', { cues }), 'saved', JSON.stringify(cues))
+      assert.equal(server.requests[before].raw.toString('utf8'), '{"messages":[{"role":"user","content":"a fact"}]}', JSON.stringify(cues))
+    }
+    // With the time and fields too, cues come last; the other keys keep their place.
+    await client.rememberStatus('a fact', { time: '2026-11-17T20:15:03+09:00', speaker: 'dsh:local', origin: 'tool', kind: 'plan', eventDate: '2026-12-01', cues: ['x'] })
+    assert.equal(
+      server.requests.at(-1).raw.toString('utf8'),
+      '{"messages":[{"role":"user","content":"a fact","time":"2026-11-17T20:15:03+09:00","speaker":"dsh:local","origin":"tool","event_date":"2026-12-01","kind":"plan","cues":["x"]}]}',
+    )
+  }))
+
+test('explainRecall: a row found through a cue carries via "cue"; any other value is not kept', () =>
+  withServer((req, res) => json(res, 200, {
+    results: [], more: 0, failed: 0, busy: 0, stages: [],
+    candidates: [
+      { ...GOOD, via: 'cue' },
+      { ...GOOD, id: 'm-13', via: 'text' },
+      { ...GOOD, id: 'm-14', via: 'Cue' },
+      { ...GOOD, id: 'm-15', via: ['cue'] },
+      { ...GOOD, id: 'm-16', via: null },
+      { ...GOOD, id: 'm-17' },
+    ],
+  }), async (client) => {
+    const { candidates } = await client.explainRecall('hello there')
+    assert.equal(candidates[0].via, 'cue')
+    for (const c of candidates.slice(1)) assert.ok(!('via' in c), c.id)
+    assert.equal(candidates.length, 6)
   }))

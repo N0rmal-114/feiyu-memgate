@@ -79,6 +79,10 @@ class MinScore(RecallStage):
             return self.per_store[candidate.source]
         if self.value is not None:
             return self.value
+        if self.profile == "broad" and (getattr(candidate, "meta", None) or {}).get("cued") is True:
+            cued = getattr(candidate.store, "broad_cued_min_score", None)
+            if _number(cued):  # a memory with recall cues can be found two ways: its match has to be stronger
+                return cued
         return _declared(candidate.store, self.profile, "default_min_score", "broad_min_score", _number, MIN_SCORE)
 
     def prepare(self, candidates, ctx):

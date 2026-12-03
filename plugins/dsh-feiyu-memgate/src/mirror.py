@@ -24,6 +24,11 @@ The seven record fields (speaker, about, channel, audience, origin, event_date, 
 vector file has them as columns and the keyword index keeps fields; a memory without an audience gets
 "owner": these stores are the owner's.
 
+The recall cues of a memory (the vector file's table `cues (ref, n, text, vector)`; only the text is read)
+go along, in order, when the file has the table and the keyword index keeps cues; only cues the gateway
+would take are copied (1 to 60 characters, one line, no repeats, the first six). A file without the table
+fills the index as before. A memory indexed by an earlier version has no cues in the index and gets none now.
+
 The vector file is only read, through SQLite directly and read-only (it needs no embeddings endpoint).
 The keyword index is written through the gateway's own backend, so its layout is always the one the
 gateway expects. A run that reaches its time limit reports `partial` and the next start continues.
@@ -40,6 +45,8 @@ BATCH = 200
 FIELD_NAMES = ("speaker", "about", "channel", "audience", "origin", "event_date", "kind")  # model.FIELDS
 AUDIENCES = ("owner", "group", "public")
 MAX_FIELD = 128
+MAX_CUES = 6  # model.MAX_CUES
+MAX_CUE_CHARS = 60  # model.MAX_CUE_CHARS
 DEFAULT_DEADLINE = 60.0
 
 
@@ -108,6 +115,42 @@ def vector_items(db, refs, columns=()):
             if ref in found and isinstance(found[ref][0], str) and found[ref][0].strip()]
 
 
+def vector_has_cues(db):
+    """Whether the vector file has the `cues` table."""
+    if db is None:
+        return False
+    try:
+        return db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'cues'").fetchone() is not None
+    except sqlite3.OperationalError:
+        return False
+
+
+def clean_cues(texts):
+    """The usable cues of one memory, in order: stripped, 1 to MAX_CUE_CHARS characters, one line, an exact
+    repeat dropped, at most MAX_CUES (the first ones). What the gateway would refuse is left out."""
+    clean = []
+    for text in texts:
+        if not isinstance(text, str):
+            continue
+        text = text.strip()
+        if not 0 < len(text) <= MAX_CUE_CHARS or len(text.splitlines()) != 1 or text in clean:
+            continue
+        clean.append(text)
+        if len(clean) >= MAX_CUES:
+            break
+    return clean
+
+
+def vector_cues(db, refs):
+    """{ref: [cue texts, in order]} for the refs that have usable cues (the vectors are not read)."""
+    marks = ",".join("?" * len(refs))
+    found = {}
+    for ref, text in db.execute("SELECT ref, text FROM cues WHERE ref IN (%s) ORDER BY ref, n" % marks, refs):
+        found.setdefault(ref, []).append(text)
+    cues = {ref: clean_cues(texts) for ref, texts in found.items()}
+    return {ref: texts for ref, texts in cues.items() if texts}
+
+
 def main():
     job = json.loads(sys.stdin.buffer.readline().decode("utf-8"))
     threading.Thread(target=_watch_stdin, name="parent-watch", daemon=True).start()
@@ -123,6 +166,7 @@ def main():
         keyword = registry.create("backend", job["keyword"])
         columns = vector_columns(vector)
         keeps_fields = getattr(keyword, "stores_fields", False) is True
+        keeps_cues = getattr(keyword, "stores_cues", False) is True and vector_has_cues(vector)
         have = [ref for ref, _ in keyword.refs()]
         wanted_set = set(wanted)
         stale = [ref for ref in have if ref not in wanted_set]
@@ -141,11 +185,14 @@ def main():
         handled = 0  # refs looked at, whether added or skipped as empty
         while handled < len(missing) and time.monotonic() < deadline and removed == len(stale):
             chunk = missing[handled:handled + BATCH]
+            cues = vector_cues(vector, chunk) if keeps_cues else {}
             for text, ref, date, fields in vector_items(vector, chunk, columns):
+                options = {}
                 if keeps_fields:
-                    keyword.put(text, ref=ref, date=date, fields=fields)
-                else:
-                    keyword.put(text, ref=ref, date=date)
+                    options["fields"] = fields
+                if ref in cues:
+                    options["cues"] = cues[ref]
+                keyword.put(text, ref=ref, date=date, **options)
                 added += 1
             handled += len(chunk)
             emit("progress", added=added, removed=removed, remaining=len(missing) - handled + len(stale) - removed)

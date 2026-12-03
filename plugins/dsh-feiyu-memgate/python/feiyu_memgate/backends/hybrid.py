@@ -41,6 +41,11 @@ the children that store them (the others are called exactly as before, so a chil
 first child, in child order, that returned any for that memory; `records()` and `record(ref)` come from the
 first child that stores fields (else from the first child that has the method).
 
+Recall cues: `stores_cues` is True when every child's is. A write hands the cues to every child that stores them
+(a child without `stores_cues` is called exactly as before); each child keeps and uses them as it does alone
+(the embedding child searches by them, the others do not yet). Nothing else changes: the fused hit does not
+carry the child's `via`, and `records()` / `record(ref)` come from the child that holds the fields.
+
 Audiences: `stamp_audience(level)` and `set_audience(level, only_missing)` go to the children that have them, and
 `checks_audience` is True when any of them checks. A memory that only a child without record fields returned has
 no audience in the answer, so for a client below owner level it counts as "owner" and is not shown: the check
@@ -60,8 +65,8 @@ from typing import Any
 from .. import registry
 from ..errors import BackendError, ConfigError
 from ..registry import register
-from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, clamp01, kept_messages, make_hit, message_fields,
-                   new_receipt, parse_record, receipt_ref, require_writable)
+from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, clamp01, item_cues, kept_messages, make_hit,
+                   message_cues, message_fields, new_receipt, parse_record, receipt_ref, require_writable)
 from .base import today as _today
 
 OVERFETCH = 3  # each child is asked for limit * 3 hits so that fusion has material to rank
@@ -225,9 +230,15 @@ class HybridBackend(MemoryBackend):
     # The "broad" profile (bench/dev_eval.py --search --profile broad, bge-m3 child).
     broad_min_score = 0.40
     broad_relative_ratio = 0.65
+    # The line of the "broad" profile for a memory that has recall cues (bench/chat dev, bge-m3 child, three
+    # and six cues per memory): with the cue route to find it, a weak match of its text is mostly noise.
+    broad_cued_min_score = 0.50
 
-    def __init__(self, children, weights=None, writable=True, roles=("user",), timeout=DEFAULT_BUDGET):
+    def __init__(self, children, weights=None, writable=True, roles=("user",), timeout=DEFAULT_BUDGET,
+                 keyword_cues=False):
         roles = as_roles(roles)
+        if not isinstance(keyword_cues, bool):
+            raise ValueError("keyword_cues must be true or false")
         if not isinstance(children, (list, tuple)) or not children:
             raise ValueError("children must be a non-empty list of backend specs")
         if weights is None:
@@ -254,6 +265,15 @@ class HybridBackend(MemoryBackend):
                         raise ValueError("child %d cannot store a memory under a given ref (needs put and delete)" % i)
             # True when any child keeps the record fields (see the module docstring).
             self.stores_fields = any(getattr(child, "stores_fields", False) is True for child in self.children)
+            # True when every child keeps recall cues (see the module docstring).
+            self.stores_cues = all(getattr(child, "stores_cues", False) is True for child in self.children)
+            # Cues are searched on the vector side only: next to a child that searches them by vector, cue
+            # search by words added nothing on bench/chat and delivered more on remarks with nothing to recall.
+            kinds = [getattr(child, "cue_search", None) for child in self.children]
+            if not keyword_cues and "vector" in kinds:
+                for child, kind in zip(self.children, kinds):
+                    if kind == "keyword":
+                        child.search_by_cues(False)
         except Exception:
             self.close()
             raise
@@ -269,16 +289,16 @@ class HybridBackend(MemoryBackend):
                 except Exception:  # noqa: BLE001 - the original failure is what the caller must see
                     pass
 
-    def put(self, text, ref=None, date=None, timeout=None, ctl=None, fields=None):
-        """Store one memory in every child under one ref and return it. `fields` go to the children that
-        store them."""
-        item = {"text": text, "ref": ref, "date": date, "fields": fields}
+    def put(self, text, ref=None, date=None, timeout=None, ctl=None, fields=None, cues=None):
+        """Store one memory in every child under one ref and return it. `fields` and `cues` go to the children
+        that store them."""
+        item = {"text": text, "ref": ref, "date": date, "fields": fields, "cues": cues}
         return self.put_many([item], timeout=timeout, ctl=ctl)[0]
 
     def put_many(self, items, timeout=None, ctl=None):
         """Store several memories in every child (batched where the child can) and return the refs."""
         require_writable(self)
-        rows = [parse_record(item) for item in items]
+        rows = [parse_record(item) + (item_cues(item),) for item in items]
         if not rows:
             return []
         refs = [r[1] for r in rows]
@@ -292,21 +312,32 @@ class HybridBackend(MemoryBackend):
 
     @staticmethod
     def _child_put(child, rows, timeout, ctl):
-        """Write `rows` ((text, ref, date, fields)) to one child; only a child that stores fields sees them."""
+        """Write `rows` ((text, ref, date, fields, cues)) to one child; only a child that stores fields sees the
+        fields, and only a child that stores cues sees the cues."""
         keeps = getattr(child, "stores_fields", False) is True
+        cued = getattr(child, "stores_cues", False) is True
         if hasattr(child, "put_many"):
             batch: list[Any]
-            if keeps:
-                batch = [{"text": text, "ref": ref, "date": date, "fields": fields} for text, ref, date, fields in rows]
+            if keeps or cued:
+                batch = []
+                for text, ref, date, fields, cues in rows:
+                    item = {"text": text, "ref": ref, "date": date}
+                    if keeps:
+                        item["fields"] = fields
+                    if cued:
+                        item["cues"] = cues
+                    batch.append(item)
             else:
-                batch = [(text, ref, date) for text, ref, date, _ in rows]
+                batch = [(text, ref, date) for text, ref, date, _, _ in rows]
             child.put_many(batch, **_extras(child.put_many, timeout, ctl))
             return
-        for text, ref, date, fields in rows:
+        for text, ref, date, fields, cues in rows:
+            extra = {}
             if keeps:
-                child.put(text, ref=ref, date=date, fields=fields)
-            else:
-                child.put(text, ref=ref, date=date)
+                extra["fields"] = fields
+            if cued:
+                extra["cues"] = cues
+            child.put(text, ref=ref, date=date, **extra)
 
     def delete(self, ref):
         """Remove a memory from every child. True when any child had it; a failing child
@@ -336,9 +367,15 @@ class HybridBackend(MemoryBackend):
         items: list[Any] = []
         for i, content, date in kept:
             fields = message_fields(messages[i])
+            cues = message_cues(messages[i])
             ref = receipt_ref(receipt, i)
-            items.append({"text": content, "ref": ref, "date": date, "fields": fields} if fields
-                         else (content, ref, date))
+            if fields or cues:
+                item = {"text": content, "ref": ref, "date": date, "fields": fields}
+                if cues:
+                    item["cues"] = cues
+                items.append(item)
+            else:
+                items.append((content, ref, date))
         self.put_many(items, timeout=timeout, ctl=ctl)
         return receipt
 
@@ -446,14 +483,17 @@ class HybridBackend(MemoryBackend):
         for index, hits in answers:
             for hit in hits:
                 entry = merged.setdefault(hit.ref, {"text": "", "date": None, "scores": [None] * len(self.children),
-                                                    "cosine": None, "fields": {}})
+                                                    "cosine": None, "fields": {}, "cued": False, "via": False})
                 entry["scores"][index] = clamp01(float(hit.score))
                 entry["text"] = entry["text"] or hit.text
                 entry["date"] = entry["date"] or hit.date
                 entry["fields"] = entry["fields"] or dict(getattr(hit, "fields", None) or {})  # first child wins
-                cosine = (getattr(hit, "meta", None) or {}).get("cosine")
+                child_meta = getattr(hit, "meta", None) or {}
+                cosine = child_meta.get("cosine")
                 if cosine is not None:
                     entry["cosine"] = cosine
+                entry["cued"] = entry["cued"] or child_meta.get("cued") is True
+                entry["via"] = entry["via"] or child_meta.get("via") == "cue"
         fused = []
         for ref, entry in merged.items():
             miss = 1.0
@@ -463,6 +503,10 @@ class HybridBackend(MemoryBackend):
             meta = {"child_scores": entry["scores"]}
             if entry["cosine"] is not None:
                 meta["cosine"] = entry["cosine"]
+            if entry["cued"]:
+                meta["cued"] = True
+            if entry["via"]:
+                meta["via"] = "cue"
             fused.append(make_hit(ref, 1.0 - miss, entry["text"], entry["date"], meta, entry["fields"]))
         fused.sort(key=lambda h: (-h.score, h.ref))
         return fused

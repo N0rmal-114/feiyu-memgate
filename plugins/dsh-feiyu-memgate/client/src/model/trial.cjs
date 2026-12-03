@@ -2,7 +2,7 @@
 // The recall trial (Retrieval tab): the answer of the host half's try route turned into what the panel
 // shows. Pure. The answer is { ok: true, candidates, more, failed, busy, limit, ... } (src/plugin.js);
 // a candidate is { source, id, found, score, outcome, stage, addedBy, text?, date?, cut?, fields? } as
-// src/client.js explainRecall cleans it (`excerpt` is { start, end, of } when the text is a piece of a longer memory); `fields` holds what the record carries (speaker, about, channel,
+// src/client.js explainRecall cleans it (`excerpt` is { start, end, of } when the text is a piece of a longer memory; `via` is "cue" when the memory was found through one of its recall cues); `fields` holds what the record carries (speaker, about, channel,
 // audience, origin, event_date, kind), all strings.
 
 const { TRIAL_MAX_CHARS } = require('../constants.cjs')
@@ -108,6 +108,8 @@ function rows(answer) {
     moved: Math.abs(c.score - c.found) >= MOVED - 1e-9,
     delivered: c.outcome === 'delivered',
     linked: c.addedBy === 'linked',
+    // Found through a recall cue of the memory (the gateway's "via": "cue"); only that exact value counts.
+    viaCue: c.via === 'cue',
     reason: reasonOf(c, limit),
     facts: factsOf(c.fields),
   }, excerptOf(c.excerpt) ? { excerpt: excerptOf(c.excerpt) } : {}))

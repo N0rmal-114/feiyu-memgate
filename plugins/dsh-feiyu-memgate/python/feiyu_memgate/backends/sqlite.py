@@ -55,6 +55,25 @@ record_version "2"); opened read-only it is left alone, answers without fields a
 False. Today's `INSERT OR REPLACE INTO memories (ref, text, created_at, date) ...` still works on the new
 table (the row then has no fields).
 
+Recall cues (`stores_cues`): the table `cues (ref, n, text)`, one row per cue in order, made when a file is opened
+writable and lacks it (no `info` marker changes: an older version ignores the table). `put` (cues=...) and the
+messages of `remember` (key "cues") keep it in step inside the transaction they already use; replacing a ref
+replaces its cues (none given: the old ones go) and `delete` removes them. `records()` / `record(ref)` return them
+as "cues". A read-only open of a file without the table has no cues and `stores_cues` is False.
+
+Searching by cues: the terms of every cue are indexed apart from the text's, in the table `cue_terms (term, ref, n)`
+(n is the cue's place in its memory) with an index by ref, created together with `cues` by a writable open that
+finds it missing. A file written before it existed (it has cues and no `cue_terms` rows) gets them filled in on the
+next writable open, in one transaction; `put`, `remember` and `delete` keep the table in step. A read-only open of
+a file without `cue_terms`, and a read-only store of an index scheme older than 3, search the text alone. The
+document frequency of a query term counts the memories whose text holds it plus the cues that hold it (each table
+counted up to DF_PROBE, the sum capped at DF_PROBE), out of memories plus cues; with no cue in the store this is
+the number described above. The postings of a term come from both tables (a cue posting leads to its memory) and
+`max_postings`, `max_candidates` and the deadline hold for the two together. A memory with cues scores
+`max(text score, best cue score - cue_margin)`, a cue's score being the same containment as a text's; a hit that
+owes its score to a cue has `Hit.meta["via"] = "cue"`. Options: `cue_margin` (0 to 0.5, default 0.0) and
+`use_cues` (default True; False searches the text alone).
+
 Audiences: `stamp_audience(level)` gives every memory without an audience `level` the first time it is called
 and records that in `info` (row `audience_stamp`); from then on `checks_audience` is True and the `record_audience`
 recall stage drops a memory narrower than its client, a memory without an audience counting as "owner".
@@ -74,8 +93,8 @@ from ..registry import register
 from . import _sqlfile
 from ._sqlfile import SCAN_BATCH
 from ._sqlfile import Readers as _Readers  # noqa: F401 - the pool lives in _sqlfile, shared with the embedding backend
-from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, message_date, message_fields, new_receipt, new_ref,
-                   receipt_ref, require_writable)
+from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, cue_list, cue_search_options, message_cues, message_date,
+                   message_fields, new_receipt, new_ref, receipt_ref, require_writable)
 from .base import today as _today
 
 MAX_QUERY_GRAMS = 600  # distinct query grams looked at (their document frequency is probed)
@@ -92,6 +111,13 @@ _TERMS_TABLE = ("""CREATE TABLE IF NOT EXISTS terms (
     ref TEXT NOT NULL,
     PRIMARY KEY (term, ref)
 ) WITHOUT ROWID""", "CREATE INDEX IF NOT EXISTS terms_by_ref ON terms (ref)")
+# The terms of the recall cues (scheme 3 only), one row per cue that holds the term (n: the cue's place).
+_CUE_TERMS_TABLE = ("""CREATE TABLE IF NOT EXISTS cue_terms (
+    term TEXT NOT NULL,
+    ref TEXT NOT NULL,
+    n INTEGER NOT NULL,
+    PRIMARY KEY (term, ref, n)
+) WITHOUT ROWID""", "CREATE INDEX IF NOT EXISTS cue_terms_by_ref ON cue_terms (ref)")
 # What the index holds (info row gram_scheme): "1" bigrams only and "2" bigrams and Han unigrams, both in the
 # table `grams` (stores of older versions); "3" the terms of tidy.terms, in the table `terms`.
 GRAM_SCHEME = "3"
@@ -134,7 +160,9 @@ class SQLiteBackend(MemoryBackend):
     """Options: path (the database file; parent directories are created; ":memory:" for
     tests), writable (default True), roles (message roles remember() keeps, default
     ("user",)), max_candidates (memories scored per query, default 2000), max_postings
-    (index rows read per query, default 20000), max_readers (read connections, default 16)."""
+    (index rows read per query, default 20000), max_readers (read connections, default 16), cue_margin (how much
+    lower than a text match a match through a recall cue counts, 0 to 0.5, default 0.0), use_cues (search by the
+    recall cues, default True)."""
 
     # A write is final as soon as remember() returns.
     tracks_writes = False
@@ -156,9 +184,14 @@ class SQLiteBackend(MemoryBackend):
     # Keeps the record fields (see the module docstring); an instance over an old file it may not upgrade
     # (read-only) sets it False.
     stores_fields = True
+    # Keeps the recall cues (see the module docstring); an instance over a file without the `cues` table that it
+    # may not create (read-only) sets it False.
+    stores_cues = True
+    cue_search = "keyword"  # how this store searches cues (a hybrid store reads it)
 
     def __init__(self, path, writable=True, roles=("user",), max_candidates=2000, max_postings=20000,
-                 max_readers=16):
+                 max_readers=16, cue_margin=0.0, use_cues=True):
+        self.cue_margin, self.use_cues = cue_search_options(cue_margin, use_cues)
         roles = as_roles(roles)
         self.writable = bool(writable)
         self.roles = tuple(roles)
@@ -173,6 +206,10 @@ class SQLiteBackend(MemoryBackend):
             self._scheme, self._table, self._column = 3, "terms", "term"  # until _open_scheme has looked at the file
             self._open_scheme()
             self.stores_fields = self._stored = _sqlfile.ensure_fields(self._db, self.writable)
+            self.stores_cues = self._cued = _sqlfile.ensure_cues(self._db, self.writable)
+            # the cue terms exist (and can be searched) for a file of scheme 3 that has the cues table
+            self._cue_index = self._cued and self._scheme == 3 and self._ensure_cue_terms()
+            self._by_cues = self._cue_index and self.use_cues  # find() looks at the cues
             self._stamped = self._stored and _sqlfile.is_stamped(self._db)
         except Exception:
             self._db.close()
@@ -249,6 +286,53 @@ class SQLiteBackend(MemoryBackend):
             db.rollback()
             raise
 
+    def _ensure_cue_terms(self):
+        """True when the file has the `cue_terms` table afterwards. A writable open makes it when it is missing,
+        and fills it in from the `cues` table when there are cues and no cue term (a file written before the
+        table existed), all in ONE transaction that takes the write lock first. A read-only open changes nothing
+        and gets False when the table is missing."""
+        db = self._db
+        found = db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'cue_terms'").fetchone()
+        if found is None and not self.writable:
+            return False
+        # nothing to do (and no write lock taken) when the table is there and either holds rows or has no cue to
+        # hold rows for
+        todo = found is None or (db.execute("SELECT 1 FROM cue_terms LIMIT 1").fetchone() is None
+                                 and db.execute("SELECT 1 FROM cues LIMIT 1").fetchone() is not None)
+        if self.writable and todo:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                for statement in _CUE_TERMS_TABLE:
+                    db.execute(statement)
+                if (db.execute("SELECT 1 FROM cue_terms LIMIT 1").fetchone() is None
+                        and db.execute("SELECT 1 FROM cues LIMIT 1").fetchone() is not None):
+                    cursor = db.execute("SELECT ref, n, text FROM cues")
+                    try:
+                        while True:
+                            rows = cursor.fetchmany(SCAN_BATCH)
+                            if not rows:
+                                break
+                            db.executemany("INSERT OR IGNORE INTO cue_terms (term, ref, n) VALUES (?, ?, ?)",
+                                           sorted((t, ref, n) for ref, n, text in rows for t in terms(text)))
+                    finally:
+                        cursor.close()
+                db.commit()
+            except BaseException:
+                db.rollback()
+                raise
+        return True
+
+    @staticmethod
+    def _cue_rows(ref, cues):
+        """The `cue_terms` rows of the cues of one memory."""
+        return [(t, ref, n) for n, cue in enumerate(cues) for t in terms(cue)]
+
+    def _replace_cue_terms(self, ref, rows):
+        """Make `rows` the cue terms of `ref` (inside the caller's transaction and lock)."""
+        self._db.execute("DELETE FROM cue_terms WHERE ref = ?", (ref,))
+        if rows:
+            self._db.executemany("INSERT OR IGNORE INTO cue_terms (term, ref, n) VALUES (?, ?, ?)", rows)
+
     def _open_reader(self):
         return _sqlfile.open_reader(self._path)
 
@@ -276,18 +360,21 @@ class SQLiteBackend(MemoryBackend):
 
     # ------------------------------------------------------------ writing
 
-    def put(self, text, ref=None, date=None, fields=None):
+    def put(self, text, ref=None, date=None, fields=None, cues=None):
         """Store one memory text as it is and return its ref. An existing ref is replaced
-        together with its index rows and its fields (a put without fields clears them)."""
+        together with its index rows, its fields and its cues (a put without fields or cues clears them)."""
         require_writable(self)
         fields = clean_fields(fields)
+        cues = cue_list(cues)
         ref = ref or new_ref()
         rows = [(t, ref) for t in terms(text, self._scheme)]
         with self._lock:
-            with self._db:  # one transaction: a memory and its index rows go together
+            with self._db:  # one transaction: a memory, its index rows and its cues go together
                 self._db.execute("DELETE FROM terms WHERE ref = ?", (ref,))
                 self._insert(ref, text, int(time.time()), date, fields)
                 self._db.executemany("INSERT OR IGNORE INTO terms (term, ref) VALUES (?, ?)", rows)
+                _sqlfile.replace_cues(self._db, ref, cues)
+                self._replace_cue_terms(ref, self._cue_rows(ref, cues))
         return ref
 
     def _insert(self, ref, text, created_at, date, fields):
@@ -299,11 +386,13 @@ class SQLiteBackend(MemoryBackend):
         )
 
     def delete(self, ref):
-        """Remove one memory and its index rows. True when it existed."""
+        """Remove one memory, its index rows and its cues. True when it existed."""
         require_writable(self)
         with self._lock:
             with self._db:
                 self._db.execute("DELETE FROM terms WHERE ref = ?", (ref,))
+                self._db.execute("DELETE FROM cues WHERE ref = ?", (ref,))
+                self._db.execute("DELETE FROM cue_terms WHERE ref = ?", (ref,))
                 cur = self._db.execute("DELETE FROM memories WHERE ref = ?", (ref,))
                 return cur.rowcount > 0
 
@@ -317,27 +406,36 @@ class SQLiteBackend(MemoryBackend):
         require_writable(self)
         receipt = new_receipt()
         today = _today()
-        rows = []  # (ref, text, date, index rows, fields)
+        rows = []  # (ref, text, date, index rows, fields, cues)
         for index, message in enumerate(messages):
             if message["role"] in self.roles:
                 ref = receipt_ref(receipt, index)
                 text = message["content"]
                 index_rows = [(t, ref) for t in terms(text, self._scheme)]
-                rows.append((ref, text, message_date(message, today), index_rows, message_fields(message)))
+                rows.append((ref, text, message_date(message, today), index_rows, message_fields(message),
+                             message_cues(message)))
         if not rows:
             return None
         now = int(time.time())
         with self._lock:
-            with self._db:  # one transaction for every memory and its index rows
-                for ref, text, date, index_rows, fields in rows:
+            with self._db:  # one transaction for every memory, its index rows and its cues
+                for ref, text, date, index_rows, fields, cues in rows:
                     self._db.execute("DELETE FROM terms WHERE ref = ?", (ref,))
                     self._insert(ref, text, now, date, fields)
                     self._db.executemany("INSERT OR IGNORE INTO terms (term, ref) VALUES (?, ?)", index_rows)
+                    _sqlfile.replace_cues(self._db, ref, cues)
+                    self._replace_cue_terms(ref, self._cue_rows(ref, cues))
                 if ctl is not None and ctl.cancelled:
                     raise BackendError("cancelled")  # leaving the block rolls everything back
         return receipt
 
     # ------------------------------------------------------------ reading
+
+    def search_by_cues(self, on):
+        """Switch searching by cues on or off after opening (a hybrid store does it for its keyword child). Off
+        searches the text alone, as `use_cues = false` does; the cues stay stored."""
+        self.use_cues = bool(on)
+        self._by_cues = self._cue_index and self.use_cues
 
     def count(self):
         return _sqlfile.count(self._read)
@@ -347,12 +445,14 @@ class SQLiteBackend(MemoryBackend):
         return _sqlfile.items(self._read)
 
     def records(self):
-        """Iterate {"ref", "text", "date", "fields"} over everything stored, in the order of items()."""
-        return iter(_sqlfile.record_rows(self._read, self._stored))
+        """Iterate {"ref", "text", "date", "fields"} over everything stored, in the order of items(); a memory
+        that has recall cues also has "cues": [the texts, in order]."""
+        return iter(_sqlfile.record_rows(self._read, self._stored, cued=self._cued))
 
     def record(self, ref):
-        """{"ref", "text", "date", "fields"} of one memory; KeyError when it is not stored."""
-        rows = _sqlfile.record_rows(self._read, self._stored, ref)
+        """{"ref", "text", "date", "fields"} of one memory (and "cues" when it has some); KeyError when it is
+        not stored."""
+        rows = _sqlfile.record_rows(self._read, self._stored, ref, self._cued)
         if not rows:
             raise KeyError(ref)
         return rows[0]
@@ -406,17 +506,25 @@ class SQLiteBackend(MemoryBackend):
 
     def _frequencies(self, db, query, run):
         """({term: how many memories hold it, up to DF_PROBE} for the query's terms that any memory
-        holds, number of memories)."""
+        holds, number of memories). When the cues are searched too, a term's number also counts the cues that
+        hold it (each table up to DF_PROBE, the sum capped at DF_PROBE) and the size is memories plus cues."""
         frequency = {}
         for term in terms(query, self._scheme)[:MAX_QUERY_GRAMS]:
             n = db.execute(
                 "SELECT COUNT(*) FROM (SELECT 1 FROM %s WHERE %s = ? LIMIT ?)" % (self._table, self._column),
                 (term, DF_PROBE)
             ).fetchone()[0]
+            if self._by_cues:
+                n = min(DF_PROBE, n + db.execute(
+                    "SELECT COUNT(*) FROM (SELECT 1 FROM cue_terms WHERE term = ? LIMIT ?)", (term, DF_PROBE)
+                ).fetchone()[0])
             if n:
                 frequency[term] = n
         self._check(run)
-        return frequency, db.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
+        size = db.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
+        if self._by_cues:
+            size += db.execute("SELECT COUNT(*) FROM cues").fetchone()[0]
+        return frequency, size
 
     def _candidates(self, db, prepared, run):
         """Refs of the memories sharing a term with the query, the likeliest first, at most
@@ -429,11 +537,16 @@ class SQLiteBackend(MemoryBackend):
         budget = self.max_postings
         sql = "SELECT json_group_array(ref) FROM (SELECT ref FROM %s WHERE %s = ? LIMIT ?)" % (
             self._table, self._column)
+        cue_sql = "SELECT json_group_array(ref) FROM (SELECT DISTINCT ref FROM cue_terms WHERE term = ? LIMIT ?)"
         for gram in sorted(weights, key=lambda g: (-weights[g], g)):
             if budget <= 0 or run.should_stop():
                 break
             posting = json.loads(db.execute(sql, (gram, budget)).fetchone()[0])
             budget -= len(posting)
+            if self._by_cues and budget > 0:  # a cue posting leads to its memory; the budget is for both tables
+                cue_posting = json.loads(db.execute(cue_sql, (gram, budget)).fetchone()[0])
+                budget -= len(cue_posting)
+                posting = list(dict.fromkeys(posting + cue_posting))  # a memory counts once for a term
             weight = weights[gram]
             for ref in posting:
                 shared[ref] = shared.get(ref, 0.0) + weight
@@ -474,6 +587,13 @@ class SQLiteBackend(MemoryBackend):
                     "SELECT json_group_array(json_array(ref, text, date%s)) FROM memories WHERE ref IN (%s)"
                     % (_sqlfile.field_columns(self._stored), ",".join("?" * len(chunk))), chunk
                 ).fetchone()[0])
+                cues: dict[str, list[str]] = {}
+                if self._by_cues:
+                    for owner, cue in json.loads(db.execute(
+                        "SELECT json_group_array(json_array(ref, text)) FROM cues WHERE ref IN (%s)"
+                        % ",".join("?" * len(chunk)), chunk
+                    ).fetchone()[0]):
+                        cues.setdefault(owner, []).append(cue)
             except sqlite3.OperationalError:
                 if run.cancelled:
                     raise BackendError("cancelled") from None
@@ -481,9 +601,15 @@ class SQLiteBackend(MemoryBackend):
                     break
                 raise
             for ref, text, date, *values in rows:
-                score = prepared.score(text)
+                score, via = prepared.score(text), False
+                for cue in cues.get(ref, ()):  # the best cue, less the margin, may beat the text
+                    cue_score = prepared.score(cue) - self.cue_margin
+                    if cue_score > score:
+                        score, via = cue_score, True
                 if score > 0:
                     hit = Hit(ref=ref, score=score, text=text, date=date)
+                    if via:
+                        hit.meta["via"] = "cue"
                     if values:
                         hit.fields = _sqlfile.fields_of(values)
                     hits.append(hit)

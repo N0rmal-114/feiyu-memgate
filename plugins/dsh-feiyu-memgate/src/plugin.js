@@ -292,6 +292,7 @@ export function createPlugin(ctx, config, deps = {}) {
   let disposed = false
   let promptLanguage = null // the language of the registered prompt section
   let toolFields = null // advanced.toolFields as the registered memgate_remember was built
+  let toolCues = null // advanced.toolCues as the registered memgate_remember was built
   // The core memory the gateway last gave (advanced.coreMemory): { key, at, day, items, unsupported }, or null.
   // key says which gateway and account it is from; at and day (the local calendar date) say when.
   let coreCache = null
@@ -1194,6 +1195,7 @@ export function createPlugin(ctx, config, deps = {}) {
     autoRecall: () => ctx.on('agent/pre-step', onPreStep, { prepend: true }),
     rememberTool: () => {
       toolFields = settings().advanced.toolFields === true
+      toolCues = settings().advanced.toolCues === true
       return ctx.tools.register(rememberDefinition())
     },
     searchTool: () => ctx.tools.register(searchDefinition()),
@@ -1277,8 +1279,8 @@ export function createPlugin(ctx, config, deps = {}) {
     // The prompt section is text fixed at registration: a change of language registers it again,
     // the way a module switch does.
     if (active.has('promptSection') && promptLanguage !== resolveLanguage(s.advanced.language, deps.locale)) setModule('promptSection', false)
-    // The arguments of memgate_remember are part of its definition: a change of advanced.toolFields registers it again.
-    if (active.has('rememberTool') && toolFields !== (s.advanced.toolFields === true)) setModule('rememberTool', false)
+    // The arguments of memgate_remember are part of its definition: a change of advanced.toolFields or advanced.toolCues registers it again.
+    if (active.has('rememberTool') && (toolFields !== (s.advanced.toolFields === true) || toolCues !== (s.advanced.toolCues === true))) setModule('rememberTool', false)
     for (const name of MODULE_NAMES) setModule(name, s.modules[name])
     setModule('recallState', s.modules.autoRecall && (s.advanced.afterthought || s.advanced.conversationPool || s.advanced.recentPool || excerptsTracked(s)))
     // Switching the recent pool off deletes its file (the only thing that does: a plugin that is disposed or

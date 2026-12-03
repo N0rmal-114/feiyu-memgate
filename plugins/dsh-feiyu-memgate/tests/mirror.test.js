@@ -264,3 +264,61 @@ test('a vector file without field columns still fills the index, every memory ow
   assert.deepEqual(await run(dir), { state: 'done', added: 3, removed: 0, remaining: 0 })
   assert.deepEqual(keywordFields(path.join(dir, 'keywords.db')), { 'm-1': { audience: 'owner' }, 'm-2': { audience: 'owner' }, 'm-3': { audience: 'owner' } })
 })
+
+// ------------------------------------------------------------------ recall cues
+
+// Adds the vector file's `cues` table (ref, n, text, vector) and fills it: arg.cues is { ref: [texts] }.
+const MAKE_CUES = [
+  'import json, sqlite3, sys',
+  'arg = json.loads(sys.argv[1])',
+  'db = sqlite3.connect(arg["path"])',
+  'db.execute("CREATE TABLE IF NOT EXISTS cues (ref TEXT NOT NULL, n INTEGER NOT NULL, text TEXT NOT NULL, vector BLOB NOT NULL, PRIMARY KEY (ref, n))")',
+  'for ref, texts in arg["cues"].items():',
+  '    for n, text in enumerate(texts):',
+  '        db.execute("INSERT INTO cues VALUES (?, ?, ?, ?)", (ref, n, text, b"\\x00"))',
+  'db.commit()',
+  'db.close()',
+].join('\n')
+
+// The keyword index's cues as { ref: [texts in order] }; {} when the file has no such table.
+const READ_CUES = [
+  'import json, sqlite3, sys',
+  'db = sqlite3.connect(json.loads(sys.argv[1]))',
+  'try:',
+  '    rows = db.execute("SELECT ref, text FROM cues ORDER BY ref, n").fetchall()',
+  'except sqlite3.OperationalError:',
+  '    rows = []',
+  'out = {}',
+  'for ref, text in rows:',
+  '    out.setdefault(ref, []).append(text)',
+  'print(json.dumps(out))',
+].join('\n')
+
+const keywordCues = (file) => JSON.parse(py(READ_CUES, file))
+
+test('the cues of the vector file go to the keyword index, in order, and the index finds a memory through them', { skip, timeout: 60000 }, async (t) => {
+  const dir = tempDir(t)
+  vectorFile(path.join(dir, 'vector.db'), ROWS)
+  py(MAKE_CUES, { path: path.join(dir, 'vector.db'), cues: { 'm-1': ['getting locked out', 'leaving the house'], 'm-2': ['early morning', 'feeling sleepy'] } })
+  assert.deepEqual(await run(dir), { state: 'done', added: 3, removed: 0, remaining: 0 })
+  assert.deepEqual(keywordCues(path.join(dir, 'keywords.db')), { 'm-1': ['getting locked out', 'leaving the house'], 'm-2': ['early morning', 'feeling sleepy'] })
+  const found = JSON.parse(py(KEYWORD_FIND, { package: PACKAGE_DIR, path: path.join(dir, 'keywords.db'), query: 'sleepy' }))
+  assert.deepEqual(found, ['m-2'], 'the word is only in a cue')
+  // A second run changes nothing.
+  assert.deepEqual(await run(dir), { state: 'done', added: 0, removed: 0, remaining: 0 })
+})
+
+test('a vector file without the cues table fills the index as before, with no cues', { skip, timeout: 60000 }, async (t) => {
+  const dir = tempDir(t)
+  vectorFile(path.join(dir, 'vector.db'), ROWS)
+  assert.deepEqual(await run(dir), { state: 'done', added: 3, removed: 0, remaining: 0 })
+  assert.deepEqual(keywordCues(path.join(dir, 'keywords.db')), {})
+})
+
+test('an unusable cue of the vector file is left out of the copy, the memory is still added', { skip, timeout: 60000 }, async (t) => {
+  const dir = tempDir(t)
+  vectorFile(path.join(dir, 'vector.db'), ROWS)
+  py(MAKE_CUES, { path: path.join(dir, 'vector.db'), cues: { 'm-1': ['fine cue', 'two\nlines', '', 'x'.repeat(61), 'c4', 'c5', 'c6', 'c7', 'c8', 'c9'] } })
+  assert.deepEqual(await run(dir), { state: 'done', added: 3, removed: 0, remaining: 0 })
+  assert.deepEqual(keywordCues(path.join(dir, 'keywords.db')), { 'm-1': ['fine cue', 'c4', 'c5', 'c6', 'c7', 'c8'] })
+})

@@ -21,7 +21,7 @@
 //   - JSON.parse reads 3.0 as the integer 3 and rejects NaN/Infinity, which Python accepts or
 //     treats as a float; the gateway sends neither.
 import { codePointLength, pyStrip } from './query.js'
-import { cleanExcerpt } from './shared.js'
+import { cleanCues, cleanExcerpt } from './shared.js'
 
 const MAX_QUERY_CHARS = 500 // gateway limit for /v1/recall
 const MAX_REMEMBER_CHARS = 4000 // gateway limit per message for /v1/remember
@@ -140,6 +140,9 @@ function cleanMessages(messages) {
       if (typeof about !== 'string' || codePointLength(about) > MAX_SPEAKER_CHARS) return null
       item.about = about
     }
+    // Recall cues: unusable ones are dropped here (the gateway would refuse the whole list); none left, no key.
+    const cues = cleanCues(m.cues)
+    if (cues.length > 0) item.cues = cues
     clean.push(item)
   }
   return clean
@@ -193,6 +196,7 @@ function cleanCandidate(c) {
   if (c.cut === true) out.cut = true
   const excerpt = cleanExcerpt(c.excerpt)
   if (excerpt) out.excerpt = excerpt
+  if (c.via === 'cue') out.via = 'cue' // found through a recall cue of the memory (only this value is kept)
   if (isObject(c.fields)) {
     const fields = {}
     for (const key of FIELD_KEYS) if (typeof c.fields[key] === 'string') fields[key] = c.fields[key]
@@ -426,7 +430,8 @@ export function createClient({ url, token, fetch: fetchImpl = globalThis.fetch, 
   // opts.time: the message's own time ("2026-11-17T20:15:03+09:00", at most 40 characters), which the
   // gateway uses to date the memory. Not a Python option: the Python client's remember() takes no time.
   // opts.speaker, opts.origin, opts.kind, opts.eventDate: the message's own "speaker", "origin", "kind" and
-  // "event_date" when given; the gateway checks them as cleanMessages does.
+  // "event_date" when given; the gateway checks them as cleanMessages does. opts.cues: a list of recall cues
+  // (shared.js cleanCues), sent as the message's "cues" when any is usable.
   async function rememberStatus(text, opts) {
     if (typeof text !== 'string' || !pyStrip(text)) return 'failed'
     const message = { role: 'user', content: text }
@@ -435,6 +440,9 @@ export function createClient({ url, token, fetch: fetchImpl = globalThis.fetch, 
     if (typeof opts?.origin === 'string') message.origin = opts.origin
     if (typeof opts?.kind === 'string') message.kind = opts.kind
     if (typeof opts?.eventDate === 'string') message.event_date = opts.eventDate
+    // Recall cues: cleaned here (unusable ones dropped, the first six kept); none left, no key.
+    const cues = cleanCues(opts?.cues)
+    if (cues.length > 0) message.cues = cues
     return rememberMessages([message], opts)
   }
 

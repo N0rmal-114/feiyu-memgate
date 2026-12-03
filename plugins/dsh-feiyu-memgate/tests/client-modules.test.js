@@ -521,6 +521,12 @@ test('layout: core memory has its own section on the Retrieval tab, after the mo
   assert.deepEqual(core.label, { en: 'Core memory', zh: '核心记忆' })
 })
 
+test('layout: the recall cues switch sits in the Tools section, right after the kind and date switch', () => {
+  const { TABS } = load('layout.cjs')
+  const tools = TABS.flatMap((tab) => tab.sections).find((section) => section.id === 'tools')
+  assert.deepEqual(tools.fields, ['modules.rememberTool', 'advanced.toolFields', 'advanced.toolCues', 'modules.searchTool', 'modules.commands'])
+})
+
 // ---- the stylesheet
 
 const CSS = read('theme/page.css').replace(/\r\n?/g, '\n')

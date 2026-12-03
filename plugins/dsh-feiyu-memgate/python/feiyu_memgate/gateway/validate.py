@@ -9,6 +9,7 @@ Standard library only.
 import math
 
 from ..model import REQUEST_FIELDS, valid_account, valid_channel  # noqa: F401 - re-exported for gateway.fields
+from ..model import clean_cues
 from ..model import clean_history as _valid_history  # noqa: F401 - the one rule of "history", also used by the clients
 from ..model import valid_request_field as _valid_field
 
@@ -91,12 +92,18 @@ def _valid_core_marks(items):
     return clean
 
 
+class BadCues(Exception):
+    """A message's "cues" break the rules (model.clean_cues): the gateway answers 400 bad_cues."""
+
+
 def _valid_messages(messages, accounts=False):
-    """The messages as [{"role", "content", optional "time", "speaker", "about", and the REQUEST_FIELDS given}],
-    or None when the shape is wrong. Over-long content is rejected, not truncated; other keys are dropped. A
-    null value counts as absent. The request keys are only checked here: the gateway turns them into the
-    memory's record fields (gateway.fields). `accounts` is True when the gateway has an identity table: then
-    a speaker and an about must each be an account (model.valid_account), not just a short string."""
+    """The messages as [{"role", "content", optional "time", "speaker", "about", "cues", and the REQUEST_FIELDS
+    given}], or None when the shape is wrong. Over-long content is rejected, not truncated; other keys are
+    dropped. A null value counts as absent. The request keys are only checked here: the gateway turns them into
+    the memory's record fields (gateway.fields). `accounts` is True when the gateway has an identity table: then
+    a speaker and an about must each be an account (model.valid_account), not just a short string. "cues" are
+    cleaned (model.clean_cues: stripped, repeats dropped) and do not count toward the length limits; cues that
+    break the rules raise BadCues, so that the request is refused with its own code."""
     if not isinstance(messages, list) or not 0 < len(messages) <= MAX_MESSAGES:
         return None
     clean = []
@@ -129,6 +136,12 @@ def _valid_messages(messages, accounts=False):
             if not _valid_field(key, value):
                 return None
             item[key] = value
+        cues = m.get("cues")
+        if cues is not None:
+            cues = clean_cues(cues)
+            if cues is None:
+                raise BadCues()
+            item["cues"] = cues
         clean.append(item)
     return clean
 

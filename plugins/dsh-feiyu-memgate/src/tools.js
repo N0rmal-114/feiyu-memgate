@@ -5,7 +5,7 @@
 // memory, a query or a token.
 import { KINDS, validEventDate } from './client.js'
 import { codePointLength, pyStrip } from './query.js'
-import { kindOf, MAX_QUERY_CHARS, MAX_REMEMBER_CHARS, REQUEST_CONTEXT, speakerAccount } from './shared.js'
+import { cleanCues, kindOf, MAX_CUES, MAX_QUERY_CHARS, MAX_REMEMBER_CHARS, REQUEST_CONTEXT, speakerAccount } from './shared.js'
 import { localTime } from './time.js'
 
 export const TOOL_REMEMBER = 'memgate_remember'
@@ -43,8 +43,22 @@ export function createTools({ settings, language, client, formatter, blockFormat
     },
   }
 
+  // The argument of advanced.toolCues. Model-facing text, English like the rest of the schema; the description was
+  // tested as written, so it is not to be reworded.
+  const CUES_PARAMETER = {
+    type: 'array',
+    items: { type: 'string' },
+    maxItems: MAX_CUES,
+    description:
+      "Optional. 3 to 6 short phrases, each under 25 characters, in the user's language, naming moments in which this memory should come to mind " +
+      'even though nobody mentions it: a situation, a mood, a bodily state, a plan or a decision, or something the user might say in passing. ' +
+      'Take a different angle with each. Do not restate the memory and avoid its own key words: for "the user loves ice cream" write "hot weather", ' +
+      '"wanting something sweet after work", "walking past a convenience store", not "likes ice cream". Do not invent facts.',
+  }
+
   function rememberDefinition() {
     const fields = settings().advanced.toolFields === true
+    const cues = settings().advanced.toolCues === true
     const properties = {
       text: {
         type: 'string',
@@ -55,6 +69,7 @@ export function createTools({ settings, language, client, formatter, blockFormat
       },
     }
     if (fields) Object.assign(properties, structuredClone(FIELD_PARAMETERS))
+    if (cues) properties.cues = structuredClone(CUES_PARAMETER)
     return {
       name: TOOL_REMEMBER,
       description:
@@ -96,6 +111,11 @@ export function createTools({ settings, language, client, formatter, blockFormat
           if (s.advanced.toolFields === true) {
             if (typeof args?.kind === 'string' && KINDS.includes(args.kind)) opts.kind = args.kind
             if (validEventDate(args?.event_date)) opts.eventDate = args.event_date
+          }
+          // Recall cues the model gave are cleaned; unusable ones are dropped and the memory is still stored.
+          if (s.advanced.toolCues === true) {
+            const cues = cleanCues(args?.cues)
+            if (cues.length > 0) opts.cues = cues
           }
           const status = await c.rememberStatus(text, opts)
           return REMEMBER_STATUSES.includes(status) && status !== 'invalid' ? outcome(status, t[status]) : outcome('unsure', t.unsure)

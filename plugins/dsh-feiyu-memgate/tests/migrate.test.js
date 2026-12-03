@@ -419,3 +419,123 @@ test('a field value the gateway would refuse is left out of the copy, the memory
   assert.deepEqual(result, { state: 'done', total: 1, copied: 1, refused: 0, remaining: 0 })
   assert.deepEqual(fieldRows(target.table.path), { 'w-aaaa-0': { origin: 'tool', audience: 'owner' } })
 })
+
+// ------------------------------------------------------------------ recall cues
+
+// Seeds a keyword store through the gateway's backend, with the recall cues of each memory.
+function seedKeywordWithCues(file, rows) {
+  py([
+    'import json, sys',
+    'sys.path.insert(0, sys.argv[1])',
+    'from feiyu_memgate.backends.sqlite import SQLiteBackend',
+    'b = SQLiteBackend(sys.argv[2])',
+    'for ref, text, cues in json.loads(sys.stdin.buffer.read().decode("utf-8")):',
+    '    b.put(text, ref, "2026-11-01", cues=cues)',
+    'b.close()',
+  ].join('\n'), [PACKAGE_DIR, file], JSON.stringify(rows))
+}
+
+// The cues table of a store file as { ref: [texts in order] }; {} when the file has no such table.
+function cueRows(file) {
+  return JSON.parse(py([
+    'import json, sqlite3, sys',
+    'db = sqlite3.connect(sys.argv[1])',
+    'try:',
+    '    rows = db.execute("SELECT ref, text FROM cues ORDER BY ref, n").fetchall()',
+    'except sqlite3.OperationalError:',
+    '    rows = []',
+    'out = {}',
+    'for ref, text in rows:',
+    '    out.setdefault(ref, []).append(text)',
+    'print(json.dumps(out))',
+    'db.close()',
+  ].join('\n'), [file]))
+}
+
+const CUES = {
+  'w-aaaa-0': ['getting locked out', 'leaving the house'],
+  'w-aaaa-1': ['early morning', 'feeling sleepy', 'breakfast time'],
+}
+
+test('the recall cues are copied with the text, in order; a memory without cues gets none', { skip, timeout: 60000 }, async (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-memgate-mig-'))
+  const server = await embeddingsServer()
+  t.after(async () => {
+    await server.close()
+    fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  })
+  const source = TIERS.keyword.store(null, dataDir).table.path
+  seedKeywordWithCues(source, [
+    ['w-aaaa-0', MEMORIES[0][1], CUES['w-aaaa-0']],
+    ['w-aaaa-1', MEMORIES[1][1], CUES['w-aaaa-1']],
+    ['w-bbbb-0', MEMORIES[2][1], []],
+  ])
+  const target = resolveStore({ tier: 'local', url: '', model: '', apiKey: '' }, dataDir, { embed: readEmbed(addonService(server.url)) })
+  const result = await runMigration({ python, source, target, dataDir, env: ISOLATED_ENV }).done
+  assert.deepEqual(result, { state: 'done', total: 3, copied: 3, refused: 0, remaining: 0 })
+  assert.deepEqual(cueRows(target.table.path), CUES)
+  // The cues went into the vector store as vectors too: one embedding per cue.
+  assert.ok(server.calls.texts >= 3 + 5, 'the memories and their cues were embedded')
+  // The source file is only read.
+  assert.deepEqual(cueRows(source), CUES)
+  // The record fields still go along with the cues.
+  assert.deepEqual(fieldRows(target.table.path), { 'w-aaaa-0': { audience: 'owner' }, 'w-aaaa-1': { audience: 'owner' }, 'w-bbbb-0': { audience: 'owner' } })
+})
+
+test('the recall cues are copied into a hybrid target through both children', { skip, timeout: 60000 }, async (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-memgate-mig-'))
+  const server = await embeddingsServer()
+  t.after(async () => {
+    await server.close()
+    fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  })
+  const source = TIERS.keyword.store(null, dataDir).table.path
+  seedKeywordWithCues(source, [['w-aaaa-0', MEMORIES[0][1], CUES['w-aaaa-0']], ['w-aaaa-1', MEMORIES[1][1], CUES['w-aaaa-1']]])
+  const hybrid = resolveStore({ tier: 'local', hybrid: true, url: '', model: '', apiKey: '' }, dataDir, { embed: readEmbed(addonService(server.url)) })
+  const result = await runMigration({ python, source, target: hybrid, dataDir, env: ISOLATED_ENV }).done
+  assert.deepEqual(result, { state: 'done', total: 2, copied: 2, refused: 0, remaining: 0 })
+  assert.deepEqual(cueRows(hybrid.file), CUES, 'the vector file')
+  assert.deepEqual(cueRows(hybrid.mirror.keyword.path), CUES, 'the keyword index')
+})
+
+test('a keyword store file without the cues table is copied as before, and the target gets no cues', { skip, timeout: 60000 }, async (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-memgate-mig-'))
+  const server = await embeddingsServer()
+  t.after(async () => {
+    await server.close()
+    fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  })
+  const source = TIERS.keyword.store(null, dataDir).table.path
+  seedOldKeyword(source, MEMORIES.slice(0, 2))
+  assert.deepEqual(cueRows(source), {}, 'the source has no cues table at all')
+  const target = resolveStore({ tier: 'local', url: '', model: '', apiKey: '' }, dataDir, { embed: readEmbed(addonService(server.url)) })
+  const result = await runMigration({ python, source, target, dataDir, env: ISOLATED_ENV }).done
+  assert.deepEqual(result, { state: 'done', total: 2, copied: 2, refused: 0, remaining: 0 })
+  assert.deepEqual(storeRows(target.table.path), MEMORIES.slice(0, 2).sort())
+  assert.deepEqual(cueRows(target.table.path), {})
+})
+
+test('a cue the gateway would refuse is left out of the copy, the memory is still copied', { skip, timeout: 60000 }, async (t) => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-memgate-mig-'))
+  const server = await embeddingsServer()
+  t.after(async () => {
+    await server.close()
+    fs.rmSync(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  })
+  const source = TIERS.keyword.store(null, dataDir).table.path
+  seedKeywordWithCues(source, [['w-aaaa-0', MEMORIES[0][1], ['fine cue']]])
+  // Rows written straight into the file: a cue with a line break, an empty one, one that is too long, and more than six in all.
+  py([
+    'import sqlite3, sys',
+    'db = sqlite3.connect(sys.argv[1])',
+    'odd = ["two\\nlines", "", "x" * 61, "c3", "c4", "c5", "c6", "c7", "c8"]',
+    'for n, text in enumerate(odd, start=1):',
+    '    db.execute("INSERT INTO cues (ref, n, text) VALUES (?, ?, ?)", ("w-aaaa-0", n, text))',
+    'db.commit()',
+    'db.close()',
+  ].join('\n'), [source])
+  const target = resolveStore({ tier: 'local', url: '', model: '', apiKey: '' }, dataDir, { embed: readEmbed(addonService(server.url)) })
+  const result = await runMigration({ python, source, target, dataDir, env: ISOLATED_ENV }).done
+  assert.deepEqual(result, { state: 'done', total: 1, copied: 1, refused: 0, remaining: 0 })
+  assert.deepEqual(cueRows(target.table.path), { 'w-aaaa-0': ['fine cue', 'c3', 'c4', 'c5', 'c6', 'c7'] }, 'the usable ones, the first six')
+})

@@ -2,6 +2,8 @@
 // modules it wires up). Holds no state and reads no setting; a module imports from here, never from
 // plugin.js. Logs name kinds of failure only: kindOf() gives an error name or code, never its message.
 
+import { codePointLength, pyStrip } from './query.js'
+
 export const PLUGIN_NAME = 'dsh-feiyu-memgate'
 
 // Session format v4 wants a producer-owned source kind; the old shared {kind: 'plugin'} wrapper is
@@ -53,7 +55,30 @@ export function cleanExcerpt(value) {
   for (const n of [start, end, of]) if (!Number.isSafeInteger(n) || n < 0) return null
   return { start, end, of }
 }
-export const isUserOrigin = (m) => isObject(m) && m.role === 'user' && m.source?.kind === 'user'
+
+export const MAX_CUES = 6 // gateway limit of recall cues per memory
+export const MAX_CUE_CHARS = 60 // gateway limit of one cue, after trimming
+// What Python's str.splitlines() breaks a line at: a cue holding one is refused by the gateway.
+const LINE_BREAK = new RegExp('[\\n\\r\\v\\f\\x1c-\\x1e\\x85' + String.fromCharCode(0x2028, 0x2029) + ']')
+
+// The recall cues the model gave, as the list to send with a memory (message "cues"): a new list of the strings
+// that are usable (trimmed, 1 to 60 characters, no line break), exact repeats dropped, at most the first six. The
+// gateway refuses a whole list for one bad cue, so what cannot be used is dropped here and the memory is still
+// saved; [] when nothing is left (the request then has no "cues" key). The same rules as the gateway's clean_cues.
+export function cleanCues(value) {
+  const out = []
+  if (!Array.isArray(value)) return out
+  for (const item of value) {
+    if (typeof item !== 'string') continue
+    const text = pyStrip(item)
+    if (!text || codePointLength(text) > MAX_CUE_CHARS || LINE_BREAK.test(text) || out.includes(text)) continue
+    out.push(text)
+    if (out.length >= MAX_CUES) break
+  }
+  return out
+}
+
+export const isUserOrigin =(m) => isObject(m) && m.role === 'user' && m.source?.kind === 'user'
 export const isSubagent = (header) => header?.origin === 'subagent' || (Number.isInteger(header?.delegationDepth) && header.delegationDepth > 0)
 
 export function textOf(message) {
