@@ -130,23 +130,24 @@ PRESETS = (
     # "cue_margin" is how much lower than a text match a match through a recall cue counts (see the docstring):
     # 0.03 for bge-m3; 0.05 for every other row (and for GENERIC), not measured for that model.
     ("bge-m3", {"floor": 0.40, "ceil": 0.80, "min_score": 0.50, "ratio": 0.85,
-                "broad_min_score": 0.30, "broad_ratio": 0.60, "cue_margin": 0.03,
+                "broad_min_score": 0.30, "broad_ratio": 0.60, "cue_margin": 0.03, "cue_margin_step": 0.01,
+                "broad_cued_min_score": 0.40,
                 "query_prefix": "", "document_prefix": ""}),
     ("bge-small-zh", {"floor": 0.40, "ceil": 0.80, "min_score": 0.30, "ratio": 0.90,
-                      "broad_min_score": 0.10, "broad_ratio": 0.65, "cue_margin": 0.05,  # not measured
+                      "broad_min_score": 0.10, "broad_ratio": 0.65, "cue_margin": 0.05, "cue_margin_step": 0.01,
                       "query_prefix": "", "document_prefix": ""}),
     # BAAI's retrieval instruction for the v1.5 Chinese models; it helped the base model on bench/dev and not
     # the small one (ranked MRR@10), so only the base preset uses it.
     ("bge-base-zh", {"floor": 0.35, "ceil": 0.80, "min_score": 0.25, "ratio": 0.75,
-                     "broad_min_score": 0.05, "broad_ratio": 0.50, "cue_margin": 0.05,  # not measured
+                     "broad_min_score": 0.05, "broad_ratio": 0.50, "cue_margin": 0.05, "cue_margin_step": 0.01,
                      "query_prefix": "为这个句子生成表示以用于检索相关文章：", "document_prefix": ""}),
     # Google's prompts for embeddinggemma (`task: search result | query: ` and `title: none | text: `) lowered
     # ranked MRR@10 on bench/dev, so the preset sends no prefix.
     ("embeddinggemma", {"floor": 0.30, "ceil": 0.75, "min_score": 0.55, "ratio": 0.85,
-                        "broad_min_score": 0.30, "broad_ratio": 0.60, "cue_margin": 0.05,  # not measured
+                        "broad_min_score": 0.30, "broad_ratio": 0.60, "cue_margin": 0.05, "cue_margin_step": 0.01,
                         "query_prefix": "", "document_prefix": ""}),
     ("qwen3-embedding", {"floor": 0.35, "ceil": 0.80, "min_score": 0.20, "ratio": 0.95,
-                         "broad_min_score": 0.15, "broad_ratio": 0.65, "cue_margin": 0.05,  # not measured
+                         "broad_min_score": 0.15, "broad_ratio": 0.65, "cue_margin": 0.05, "cue_margin_step": 0.01,
                          "query_prefix": "Instruct: Given a web search query, retrieve relevant passages that "
                                          "answer the query\nQuery:", "document_prefix": ""}),
 )
@@ -154,7 +155,7 @@ PRESETS = (
 # The broad numbers are the bge-m3 ones too (a guess for an unknown model, like the rest); the cue margin is 0.05,
 # not measured.
 GENERIC: dict[str, Any] = {"floor": 0.40, "ceil": 0.80, "min_score": 0.50, "ratio": 0.85, "broad_min_score": 0.30,
-           "broad_ratio": 0.60, "cue_margin": 0.05, "query_prefix": "", "document_prefix": ""}
+           "broad_ratio": 0.60, "cue_margin": 0.05, "cue_margin_step": 0.01, "query_prefix": "", "document_prefix": ""}
 
 _log = logging.getLogger("feiyu_memgate.backends.embedding")
 _warned: set[str] = set()  # model names already warned about in this process
@@ -167,6 +168,7 @@ SCORE_CHECK_EVERY = 256  # vectors scored between two deadline checks
 # The answers a service gives to an input it will not take: too long for the model (400, 422, some answer 500),
 # too large a body (413). A refused batch is sent again one text per request, a refused text cut in half.
 REFUSAL_STATUSES = (400, 413, 422, 500)
+FREE_CUES = 3  # the cue margin grows by cue_margin_step for every cue of a memory beyond this many
 MIN_REFUSED_CHARS = 256  # a text this short that is still refused means the service itself is failing
 
 try:
@@ -344,10 +346,11 @@ class EmbeddingBackend(MemoryBackend):
     # Keeps the recall cues, with a vector each, and searches by them (see the module docstring); an instance over a
     # file without the `cues` table that it may not create (read-only) sets it False.
     stores_cues = True
+    cue_search = "vector"  # how this store searches cues (a hybrid store reads it)
 
     def __init__(self, path, url, model, key=None, writable=True, roles=("user",), timeout=10.0,
                  batch=32, floor=None, ceil=None, query_prefix=None, document_prefix=None,
-                 max_readers=MAX_READERS, cue_margin=None, use_cues=True):
+                 max_readers=MAX_READERS, cue_margin=None, use_cues=True, cue_margin_step=None):
         roles = as_roles(roles)
         if not isinstance(model, str) or not model:
             raise ValueError("model must be a non-empty string")
@@ -384,6 +387,13 @@ class EmbeddingBackend(MemoryBackend):
         self.broad_min_score = preset["broad_min_score"]
         self.broad_relative_ratio = preset["broad_ratio"]
         self.cue_margin = float(cue_margin)
+        step = preset["cue_margin_step"] if cue_margin_step is None else cue_margin_step
+        if isinstance(step, bool) or not isinstance(step, (int, float)) or not 0.0 <= step <= 0.1:
+            raise ValueError("cue_margin_step must be a number from 0 to 0.1")
+        self.cue_margin_step = float(step)
+        # The broad line for a memory that has cues (see stages.MinScore); only measured for bge-m3 (bench/chat dev,
+        # three and six cues per memory), None for the other presets: they keep their one broad line.
+        self.broad_cued_min_score = preset.get("broad_cued_min_score")
         self.use_cues = use_cues
         self._timeout = timeout
         self._batch = max(1, int(batch))
@@ -826,12 +836,15 @@ class EmbeddingBackend(MemoryBackend):
                 cosine = _sumprod(qvec, vec)
                 owned = cues.get(ref)
                 if owned:
-                    cue = self._cue_cosine(qvec, owned) - self.cue_margin
+                    # more cues, more chances that two of them match by accident: the bar rises with each
+                    # cue beyond the third
+                    cue = (self._cue_cosine(qvec, owned) - self.cue_margin
+                           - self.cue_margin_step * max(0, len(owned) - FREE_CUES))
                     if cue > cosine:
                         cosine = cue
                         via.add(ref)
                 scored.append((cosine, ref))
-        return self._top_hits(scored, limit, deadline, via)
+        return self._top_hits(scored, limit, deadline, via, cues)
 
     def neighbours(self, ref, limit, timeout=None, ctl=None):
         """Up to `limit` memories most similar to the stored memory `ref`, best first, never `ref` itself.
@@ -864,7 +877,7 @@ class EmbeddingBackend(MemoryBackend):
                     scored.append((_sumprod(own, vec), key))
         return self._top_hits(scored, limit, deadline)
 
-    def _top_hits(self, scored, limit, deadline=None, via=()):
+    def _top_hits(self, scored, limit, deadline=None, via=(), cued=()):
         """The `limit` best of `scored` ([(cosine, ref)]) above the floor, as hits with their text. A ref in `via`
         owes its cosine to a recall cue: its hit has meta "via" = "cue"."""
         best = [(c, r) for c, r in heapq.nlargest(limit, scored) if self._score(c) > 0.0]
@@ -874,6 +887,8 @@ class EmbeddingBackend(MemoryBackend):
             if ref in texts:  # deleted by another connection between scan and fetch: skip
                 text, date, fields = texts[ref]
                 meta = {"cosine": cosine, "via": "cue"} if ref in via else {"cosine": cosine}
+                if ref in cued:  # a memory that has cues (searched by them): see broad_cued_min_score
+                    meta["cued"] = True
                 hits.append(make_hit(ref, self._score(cosine), text, date, meta, fields))
         return hits
 

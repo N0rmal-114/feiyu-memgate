@@ -53,6 +53,7 @@ class InMemoryBackend(MemoryBackend):
     excerpt_min_score = 0.50  # the line for delivering an excerpt of a long memory, see the sqlite backend
     stores_fields = True  # the record fields (model.FIELDS) are kept beside text and date
     stores_cues = True  # the recall cues are kept too, and searched (see the module docstring)
+    cue_search = "keyword"  # how this store searches cues (a hybrid store reads it)
 
     def __init__(self, writable=True, memories=(), cue_margin=0.0, use_cues=True):
         self.cue_margin, self.use_cues = cue_search_options(cue_margin, use_cues)
@@ -141,6 +142,11 @@ class InMemoryBackend(MemoryBackend):
             return None
         with self._lock:
             return [ref for ref in self._items if ref.startswith(prefix)]
+
+    def search_by_cues(self, on):
+        """Switch searching by cues on or off (a hybrid store does it for its keyword child). Off searches the
+        text alone, as `use_cues = false` does; the cues stay stored."""
+        self.use_cues = bool(on)
 
     def find(self, query, limit, timeout=None, ctl=None):
         prepared = PreparedQuery(query)  # normalised once, not once per memory

@@ -187,6 +187,7 @@ class SQLiteBackend(MemoryBackend):
     # Keeps the recall cues (see the module docstring); an instance over a file without the `cues` table that it
     # may not create (read-only) sets it False.
     stores_cues = True
+    cue_search = "keyword"  # how this store searches cues (a hybrid store reads it)
 
     def __init__(self, path, writable=True, roles=("user",), max_candidates=2000, max_postings=20000,
                  max_readers=16, cue_margin=0.0, use_cues=True):
@@ -429,6 +430,12 @@ class SQLiteBackend(MemoryBackend):
         return receipt
 
     # ------------------------------------------------------------ reading
+
+    def search_by_cues(self, on):
+        """Switch searching by cues on or off after opening (a hybrid store does it for its keyword child). Off
+        searches the text alone, as `use_cues = false` does; the cues stay stored."""
+        self.use_cues = bool(on)
+        self._by_cues = self._cue_index and self.use_cues
 
     def count(self):
         return _sqlfile.count(self._read)

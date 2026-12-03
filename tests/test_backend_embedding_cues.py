@@ -414,7 +414,8 @@ class HybridCueSearchTests(unittest.TestCase):
         found = {h.ref: h for h in be.find(CUE_A, 5)}
         self.assertIn("m", found)
         self.assertGreater(found["m"].score, found["o"].score if "o" in found else 0.0)
-        self.assertGreater(found["m"].meta["child_scores"][0], 0.0)  # the keyword child finds it by the cue's words
+        # in a hybrid the cues are searched on the vector side only (tests/test_cue_rules.py)
+        self.assertIsNone(found["m"].meta["child_scores"][0])
         self.assertGreater(found["m"].meta["child_scores"][1], 0.5)
 
     def test_remember_hands_the_cues_to_both_children(self):

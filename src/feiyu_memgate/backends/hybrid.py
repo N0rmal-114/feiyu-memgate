@@ -230,9 +230,15 @@ class HybridBackend(MemoryBackend):
     # The "broad" profile (bench/dev_eval.py --search --profile broad, bge-m3 child).
     broad_min_score = 0.40
     broad_relative_ratio = 0.65
+    # The line of the "broad" profile for a memory that has recall cues (bench/chat dev, bge-m3 child, three
+    # and six cues per memory): with the cue route to find it, a weak match of its text is mostly noise.
+    broad_cued_min_score = 0.50
 
-    def __init__(self, children, weights=None, writable=True, roles=("user",), timeout=DEFAULT_BUDGET):
+    def __init__(self, children, weights=None, writable=True, roles=("user",), timeout=DEFAULT_BUDGET,
+                 keyword_cues=False):
         roles = as_roles(roles)
+        if not isinstance(keyword_cues, bool):
+            raise ValueError("keyword_cues must be true or false")
         if not isinstance(children, (list, tuple)) or not children:
             raise ValueError("children must be a non-empty list of backend specs")
         if weights is None:
@@ -261,6 +267,13 @@ class HybridBackend(MemoryBackend):
             self.stores_fields = any(getattr(child, "stores_fields", False) is True for child in self.children)
             # True when every child keeps recall cues (see the module docstring).
             self.stores_cues = all(getattr(child, "stores_cues", False) is True for child in self.children)
+            # Cues are searched on the vector side only: next to a child that searches them by vector, cue
+            # search by words added nothing on bench/chat and delivered more on remarks with nothing to recall.
+            kinds = [getattr(child, "cue_search", None) for child in self.children]
+            if not keyword_cues and "vector" in kinds:
+                for child, kind in zip(self.children, kinds):
+                    if kind == "keyword":
+                        child.search_by_cues(False)
         except Exception:
             self.close()
             raise
@@ -470,14 +483,17 @@ class HybridBackend(MemoryBackend):
         for index, hits in answers:
             for hit in hits:
                 entry = merged.setdefault(hit.ref, {"text": "", "date": None, "scores": [None] * len(self.children),
-                                                    "cosine": None, "fields": {}})
+                                                    "cosine": None, "fields": {}, "cued": False, "via": False})
                 entry["scores"][index] = clamp01(float(hit.score))
                 entry["text"] = entry["text"] or hit.text
                 entry["date"] = entry["date"] or hit.date
                 entry["fields"] = entry["fields"] or dict(getattr(hit, "fields", None) or {})  # first child wins
-                cosine = (getattr(hit, "meta", None) or {}).get("cosine")
+                child_meta = getattr(hit, "meta", None) or {}
+                cosine = child_meta.get("cosine")
                 if cosine is not None:
                     entry["cosine"] = cosine
+                entry["cued"] = entry["cued"] or child_meta.get("cued") is True
+                entry["via"] = entry["via"] or child_meta.get("via") == "cue"
         fused = []
         for ref, entry in merged.items():
             miss = 1.0
@@ -487,6 +503,10 @@ class HybridBackend(MemoryBackend):
             meta = {"child_scores": entry["scores"]}
             if entry["cosine"] is not None:
                 meta["cosine"] = entry["cosine"]
+            if entry["cued"]:
+                meta["cued"] = True
+            if entry["via"]:
+                meta["via"] = "cue"
             fused.append(make_hit(ref, 1.0 - miss, entry["text"], entry["date"], meta, entry["fields"]))
         fused.sort(key=lambda h: (-h.score, h.ref))
         return fused

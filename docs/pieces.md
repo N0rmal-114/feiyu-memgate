@@ -115,7 +115,7 @@ stages = [
 
 | 名字 | 做什么 | 选项 |
 |---|---|---|
-| `min_score` | 丢掉相似度低于分数线的 | `value`（不写时按 `profile` 用存储声明的分数线，存储也没有就是 0.5）、`per_store`（按存储分别设）、`profile`（`"broad"` 默认：用存储的 `broad_min_score`；或 `"precise"`：用存储的 `default_min_score`；存储没声明 `broad_min_score` 时两档都用 `default_min_score`；`value` / `per_store` 优先） |
+| `min_score` | 丢掉相似度低于分数线的 | `value`（不写时按 `profile` 用存储声明的分数线，存储也没有就是 0.5）、`per_store`（按存储分别设）、`profile`（`"broad"` 默认：用存储的 `broad_min_score`，候选是一条有召回线索的记忆、存储又声明了 `broad_cued_min_score` 时用那一条；或 `"precise"`：用存储的 `default_min_score`；存储没声明 `broad_min_score` 时两档都用 `default_min_score`；`value` / `per_store` 优先） |
 | `relative_score` | 丢掉分数远低于本次请求里最高分的：低于 `ratio` × 最高分（可选再低于最高分 − `gap`）的不要。最高分是走到这一步的候选里最高的，放在 `min_score` 后面时就是过了分数线的最高分 | `ratio`（0..1，不写时按 `profile` 用存储声明的比例，存储也没有就是 0.6）、`gap`（默认不用）、`profile`（同 `min_score`，`"broad"` 默认用存储的 `broad_relative_ratio`，`"precise"` 用 `default_relative_ratio`；`ratio` 优先） |
 | `newer_first` | 同一次请求里，分数不低于最高分 × `band` 的候选中，带日期的按“新的在前”交换分数；分数的多重集合不变，不丢任何候选。没有日期的记忆不受影响 | `band`（默认 0.85）、`related`（0..1，默认 0 = 不用：大于 0 时，两条记忆的文字字符二元组重叠不低于它才交换）、`min_days`（默认 1，日期相差不到这么多天算同一时间） |
 | `linked` | 分数线之后，看最前面 `top` 条候选，向它们的存储要最相似的记忆（后端的可选方法 `neighbours`），把相似度不低于 `minimum` 的、还不是候选的最多 `max_added` 条接在最后，且只在候选数低于本次请求的 `limit` 时；没有 `neighbours` 的存储什么都不加。它在分数线之后才起作用，一条候选都没有就什么也不加（该安静时仍然安静） | `top`（默认 2，1 到 5）、`max_added`（0 到 5，0 就是关掉；不写时是 2，`profile` 是 `"precise"` 时是 0；写了的数在任何档位下都优先）、`minimum`（默认 0.60，0 到 1）、`profile`（不写，或 `"broad"`、`"precise"`：它跟着的召回档位，只决定 `max_added` 不写时的默认；`[recall] profile` 会加到没有自己写的 `linked` 上。它只在 `broad` 档下量过，`precise` 要少而准的答案，所以那一档默认不加） |
