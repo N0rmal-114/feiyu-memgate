@@ -162,6 +162,10 @@ bench/chat/
 python -B bench/chat/validate.py bench/chat/dev
 ```
 
+## 召回线索
+
+`cues/` 里是给开发集每条记忆写的召回线索（三套写法，都是语言模型写的），用 `run.py --cues <文件夹>` 带着线索写入再量。说明见 [cues/README.md](cues/README.md)，结果见 [docs/design/2026-12-04-recall-cues.md](../../docs/design/2026-12-04-recall-cues.md)。
+
 ## 怎么量
 
 `run.py` 通过真实的网关（进程内）把一个划分跑一遍，按题型给出：闲聊里直接相关的那条有没有交出来（`direct`）、相连的记忆交出来多少（`chain`）、交出去的条目里相关的占多少、每句话交几条、追问命中、该安静的时候是不是安静。指标的定义在它的文档字符串里。
