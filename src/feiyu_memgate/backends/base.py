@@ -112,6 +112,16 @@ def cue_list(cues):
     return clean
 
 
+def cue_search_options(cue_margin, use_cues):
+    """(cue_margin as a float, use_cues) of a keyword store, checked: the margin is a number from 0 to 0.5 (how
+    much lower than a text match a match through a recall cue counts) and use_cues is a bool. ValueError else."""
+    if isinstance(cue_margin, bool) or not isinstance(cue_margin, (int, float)) or not 0.0 <= cue_margin <= 0.5:
+        raise ValueError("cue_margin must be a number from 0 to 0.5")  # NaN fails the comparison too
+    if not isinstance(use_cues, bool):
+        raise ValueError("use_cues must be true or false")
+    return float(cue_margin), use_cues
+
+
 def message_cues(message):
     """The cleaned `cues` of a message (ValueError when they are not valid); [] when it has none."""
     return cue_list(message.get("cues")) if isinstance(message, dict) else []

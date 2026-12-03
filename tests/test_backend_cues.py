@@ -29,7 +29,7 @@ def hits_of(store, query):
 class CueStoreTests:
     """The checks every store that keeps cues must pass; a subclass says how to open one."""
 
-    def open(self):
+    def open(self, **options):
         raise NotImplementedError
 
     def fill(self, store, with_cues=True):
@@ -107,8 +107,9 @@ class CueStoreTests:
             store.remember([{"role": "user", "content": TEXTS["a"], "cues": ["it is hot"]}], ctl=ctl)
         self.assertEqual(list(store.records()), [])
 
-    def test_search_does_not_use_cues_yet(self):
-        with_cues, without = self.open(), self.open()
+    def test_search_ignores_cues_when_use_cues_is_false(self):
+        # the stores search by cues now (test_backend_cue_search.py); use_cues=False is the text alone
+        with_cues, without = self.open(use_cues=False), self.open()
         self.fill(with_cues)
         self.fill(without, with_cues=False)
         for query in QUERIES + ("it is hot", "heat wave", "need some exercise"):
@@ -124,8 +125,8 @@ class CueStoreTests:
 
 
 class InMemoryCueTests(CueStoreTests, unittest.TestCase):
-    def open(self):
-        return InMemoryBackend()
+    def open(self, **options):
+        return InMemoryBackend(**options)
 
     def test_seeded_memories_have_no_cues(self):
         store = InMemoryBackend(memories=["one two three"])
@@ -138,8 +139,8 @@ class SQLiteCueTests(CueStoreTests, unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.path = os.path.join(self._tmp.name, "mem.db")
 
-    def open(self):
-        store = SQLiteBackend(":memory:")
+    def open(self, **options):
+        store = SQLiteBackend(":memory:", **options)
         self.addCleanup(store.close)
         return store
 
@@ -255,7 +256,7 @@ class SQLiteCueTests(CueStoreTests, unittest.TestCase):
         self.assertEqual(again.record("n")["cues"], ["x"])
         self.assertNotIn("cues", again.record("a"))
 
-    def test_a_file_written_with_cues_is_searched_with_todays_scoring(self):
+    def test_a_file_written_with_cues_is_searched_with_todays_scoring_when_cues_are_off(self):
         with_cues = self.open_file()
         self.fill(with_cues)
         other = os.path.join(self._tmp.name, "plain.db")
@@ -263,7 +264,7 @@ class SQLiteCueTests(CueStoreTests, unittest.TestCase):
         self.addCleanup(plain.close)
         self.fill(plain, with_cues=False)
         with_cues.close()
-        again = self.open_file()
+        again = self.open_file(use_cues=False)
         for query in QUERIES:
             with self.subTest(query=query):
                 self.assertEqual(hits_of(again, query), hits_of(plain, query))
@@ -284,8 +285,9 @@ class SQLiteCueTests(CueStoreTests, unittest.TestCase):
 
 
 class HybridCueTests(unittest.TestCase):
-    def make(self, *children):
-        be = HybridBackend(list(children) or [{"type": "sqlite", "path": ":memory:"}, {"type": "inmemory"}])
+    def make(self, *children, **options):
+        be = HybridBackend(list(children) or [dict(type="sqlite", path=":memory:", **options),
+                                              dict(type="inmemory", **options)])
         self.addCleanup(be.close)
         return be
 
@@ -331,7 +333,7 @@ class HybridCueTests(unittest.TestCase):
                 child.record("r")
 
     def test_no_cues_no_change_for_the_hybrid(self):
-        plain, cued = self.make(), self.make()
+        plain, cued = self.make(), self.make(use_cues=False)  # the children search by cues unless told not to
         for be, cues in ((plain, None), (cued, ["it is hot"])):
             be.put("the owner loves ice cream", ref="a", cues=cues)
             be.put("the owner walks the dog", ref="b")

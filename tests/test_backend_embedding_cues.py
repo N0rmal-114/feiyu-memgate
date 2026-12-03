@@ -44,7 +44,7 @@ def hit_of(be, query, ref):
 class EmbeddingCueStoreTests(EmbeddingTestBase, CueStoreTests):
     """The shared checks of a store that keeps cues (record, records, replace, delete, remember)."""
 
-    def test_search_does_not_use_cues_yet(self):
+    def test_search_ignores_cues_when_use_cues_is_false(self):
         self.skipTest("the embedding store searches by cues: see CueSearchTests")
 
 
@@ -414,7 +414,7 @@ class HybridCueSearchTests(unittest.TestCase):
         found = {h.ref: h for h in be.find(CUE_A, 5)}
         self.assertIn("m", found)
         self.assertGreater(found["m"].score, found["o"].score if "o" in found else 0.0)
-        self.assertEqual(found["m"].meta["child_scores"][0], None)  # the keyword child has no word of it
+        self.assertGreater(found["m"].meta["child_scores"][0], 0.0)  # the keyword child finds it by the cue's words
         self.assertGreater(found["m"].meta["child_scores"][1], 0.5)
 
     def test_remember_hands_the_cues_to_both_children(self):

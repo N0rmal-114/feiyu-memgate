@@ -168,6 +168,107 @@ class RunnerCuesTest(unittest.TestCase):
         self.assertEqual(len(run.run_split(FIXTURES, "sqlite", run.DEFAULT_URL, run.DEFAULT_MODEL, [a, c])), 2)
 
 
+class RunnerKeywordCuesTest(unittest.TestCase):
+    """--keyword-cue-margin, --keyword-cues and --vector-cues: store options, recorded only when given."""
+
+    DEFAULT_KEYS = RunnerCuesTest.DEFAULT_KEYS
+    NAMES = ("keyword_cue_margin", "keyword_cues", "vector_cues")
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(self._tmp.cleanup)
+        with open(os.path.join(FIXTURES, "fixture-world.json"), encoding="utf-8") as handle:
+            self.world = json.load(handle)
+
+    def spec(self, backend, **kwargs):
+        return run.store_spec(backend, self._tmp.name, run.DEFAULT_URL, run.DEFAULT_MODEL, **kwargs)
+
+    def test_without_them_the_spec_and_the_settings_are_what_they_were(self):
+        self.assertEqual(self.spec("sqlite"), {"type": "sqlite", "path": os.path.join(self._tmp.name, "keyword.db")})
+        for backend in ("embedding", "hybrid"):
+            text = json.dumps(self.spec(backend))
+            self.assertNotIn("use_cues", text)
+            self.assertNotIn("cue_margin", text)
+        self.assertEqual(set(run.merged_settings({})), self.DEFAULT_KEYS)
+        self.assertEqual(set(run.merged_settings({name: None for name in self.NAMES})), self.DEFAULT_KEYS)
+
+    def test_the_keyword_options_reach_the_sqlite_store_and_the_keyword_child(self):
+        sqlite_spec = self.spec("sqlite", keyword_cue_margin=0.2, keyword_cues="off", vector_cues="off")
+        self.assertEqual(sqlite_spec["cue_margin"], 0.2)
+        self.assertIs(sqlite_spec["use_cues"], False)
+        hybrid = self.spec("hybrid", keyword_cue_margin=0.2, keyword_cues="off", vector_cues="on")
+        keyword, vector = hybrid["children"]
+        self.assertEqual((keyword["cue_margin"], keyword["use_cues"]), (0.2, False))
+        self.assertIs(vector["use_cues"], True)
+        self.assertNotIn("cue_margin", vector)
+
+    def test_vector_cues_reach_the_embedding_store_and_the_vector_child_only(self):
+        embedding = self.spec("embedding", keyword_cue_margin=0.2, keyword_cues="off", vector_cues="off")
+        self.assertIs(embedding["use_cues"], False)
+        self.assertNotIn("cue_margin", embedding)
+        keyword, vector = self.spec("hybrid", vector_cues="off")["children"]
+        self.assertIs(vector["use_cues"], False)
+        self.assertNotIn("use_cues", keyword)
+        self.assertNotIn("cue_margin", keyword)
+        self.assertNotIn("use_cues", self.spec("sqlite", vector_cues="off"))
+
+    def test_the_session_opens_the_store_with_them(self):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as directory:
+            session = run.Session(self.world, "sqlite", run.DEFAULT_URL, run.DEFAULT_MODEL, directory,
+                                  keyword_cue_margin=0.25, keyword_cues="off")
+            try:
+                session.client("broad", 5)
+                store = session.store()
+                self.assertEqual(store.cue_margin, 0.25)
+                self.assertIs(store.use_cues, False)
+            finally:
+                session.close()
+
+    def test_the_settings_record_them_only_when_given(self):
+        result = run.run_split(FIXTURES, "sqlite", run.DEFAULT_URL, run.DEFAULT_MODEL,
+                               [run.merged_settings({"keyword_cue_margin": 0.1, "keyword_cues": "off",
+                                                     "vector_cues": "on"})])[0]
+        settings = run.result_document(result, FIXTURES, "sqlite", run.DEFAULT_URL, run.DEFAULT_MODEL)["settings"]
+        self.assertEqual((settings["keyword_cue_margin"], settings["keyword_cues"], settings["vector_cues"]),
+                         (0.1, "off", "on"))
+        only = run.merged_settings({"keyword_cues": "on"})
+        self.assertEqual(set(only) - self.DEFAULT_KEYS, {"keyword_cues"})
+
+    def test_the_command_line_takes_all_three(self):
+        out = os.path.join(self._tmp.name, "out.json")
+        with contextlib.redirect_stdout(io.StringIO()):
+            code = run.main(["--split", FIXTURES, "--backend", "sqlite", "--keyword-cue-margin", "0.1",
+                             "--keyword-cues", "off", "--vector-cues", "on", "--out", out])
+        self.assertEqual(code, 0)
+        with open(out, encoding="utf-8") as handle:
+            settings = json.load(handle)["settings"]
+        self.assertEqual((settings["keyword_cue_margin"], settings["keyword_cues"], settings["vector_cues"]),
+                         (0.1, "off", "on"))
+
+    def test_bad_values_stop_the_run(self):
+        for bad in ({"keyword_cue_margin": -0.1}, {"keyword_cue_margin": 0.6}, {"keyword_cue_margin": True},
+                    {"keyword_cue_margin": "x"}, {"keyword_cues": "maybe"}, {"keyword_cues": True},
+                    {"vector_cues": "maybe"}, {"vector_cues": 1}):
+            with self.subTest(bad=bad):
+                with self.assertRaises(SystemExit):
+                    run.check_settings(run.merged_settings(bad), "sqlite")
+
+    def test_the_settings_of_one_run_must_agree(self):
+        a, b = run.merged_settings({"keyword_cues": "off"}), run.merged_settings({})
+        with self.assertRaises(SystemExit):
+            run.run_split(FIXTURES, "sqlite", run.DEFAULT_URL, run.DEFAULT_MODEL, [a, b])
+
+    def test_switching_the_keyword_cues_off_gives_the_result_of_a_run_without_cues(self):
+        folder = os.path.join(self._tmp.name, "cues")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "fixture-demo.json"), "w", encoding="utf-8") as handle:
+            json.dump({"m001": ["天气很热", "夏天到了"]}, handle, ensure_ascii=False)
+        plain = run.run_split(FIXTURES, "sqlite", run.DEFAULT_URL, run.DEFAULT_MODEL, [run.merged_settings({})])[0]
+        off = run.run_split(FIXTURES, "sqlite", run.DEFAULT_URL, run.DEFAULT_MODEL,
+                            [run.merged_settings({"cues": [folder], "keyword_cues": "off"})])[0]
+        self.assertEqual(plain["cases"], off["cases"])
+
+
 class RunnerCuesWithEmbeddingsTest(unittest.TestCase):
     def setUp(self):
         self.server = FakeEmbeddingServer()

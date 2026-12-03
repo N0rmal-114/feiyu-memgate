@@ -25,8 +25,10 @@ whatever was delivered, after the fact, outside the gateway.
 all; more, a world without a file in a folder or an unknown memory id stops the run, naming the world).
 --cue-margin N is the `cue_margin` option of the embedding store (of the vector child of a hybrid). --min-score N
 and --ratio N replace the `value` of the gateway's `min_score` stage and the `ratio` of its `relative_score`
-stage for the run (default: the profile's own lines). All four are recorded in the result's settings, and only
-when given: without them the output is what it was.
+stage for the run (default: the profile's own lines). --keyword-cue-margin N is the `cue_margin` of the sqlite
+store (of the keyword child of a hybrid), --keyword-cues on|off its `use_cues` (default on), --vector-cues on|off
+the `use_cues` of the embedding store (of the vector child of a hybrid, default on). All of them are recorded in
+the result's settings, and only when given: without them the output is what it was.
 
 Query variants, the question test and link expansion live in methods.py. Link expansion (--links) asks for
 the neighbours of the first --link-top delivered memories and adds up to --link-max of them to what was
@@ -131,8 +133,10 @@ DEFAULTS = {
 }
 # Settings that are in a result only when they are given (a default would put a new key into every result):
 # the cue folders (a list), the cue margin of the embedding store, and a min_score line and relative_score ratio
-# that replace the profile's own.
-OPTIONAL_SETTINGS = ("cues", "cue_margin", "min_score", "ratio")
+# that replace the profile's own, and the cue options of the keyword and vector stores ("on" / "off" for the
+# switches). The ones that belong to the store files, which one run writes once for every setting, come first.
+STORE_SETTINGS = ("cues", "cue_margin", "keyword_cue_margin", "keyword_cues", "vector_cues")
+OPTIONAL_SETTINGS = STORE_SETTINGS + ("min_score", "ratio")
 
 
 class RunError(Exception):
@@ -177,7 +181,10 @@ def check_settings(settings, backend):
         for folder in cues:
             if not os.path.isdir(folder):
                 raise SystemExit("%s is not a folder" % folder)
-    for key, low, high in (("cue_margin", 0.0, 0.5), ("ratio", 0.0, 1.0)):
+    for key in ("keyword_cues", "vector_cues"):
+        if settings.get(key) not in (None, "on", "off"):
+            raise SystemExit("%s must be on or off, not %r" % (key, settings[key]))
+    for key, low, high in (("cue_margin", 0.0, 0.5), ("keyword_cue_margin", 0.0, 0.5), ("ratio", 0.0, 1.0)):
         value = settings.get(key)
         if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))
                                   or not low <= value <= high):
@@ -214,6 +221,13 @@ def add_setting_arguments(parser):
                         help="a folder of <world name>.json = {memory id: [cue, ...]}; write the memories with these "
                              "cues (repeatable: the cues of all folders, in order, at most 6)")
     parser.add_argument("--cue-margin", type=float, help="the cue_margin option of the embedding store (0 to 0.5)")
+    parser.add_argument("--keyword-cue-margin", type=float,
+                        help="the cue_margin option of the sqlite store (of the keyword child of a hybrid; 0 to 0.5)")
+    parser.add_argument("--keyword-cues", choices=("on", "off"),
+                        help="the use_cues option of the sqlite store and of the keyword child of a hybrid (default on)")
+    parser.add_argument("--vector-cues", choices=("on", "off"),
+                        help="the use_cues option of the embedding store and of the vector child of a hybrid "
+                             "(default on)")
     parser.add_argument("--min-score", type=float, help="the value of the min_score stage (default: the profile's own)")
     parser.add_argument("--ratio", type=float,
                         help="the ratio of the relative_score stage (default: the profile's own)")
@@ -311,12 +325,19 @@ class _Warnings:
             self.lines.append(str(fmt))
 
 
-def store_spec(backend, directory, url, model, cue_margin=None):
+def store_spec(backend, directory, url, model, cue_margin=None, keyword_cue_margin=None, keyword_cues=None,
+               vector_cues=None):
     keyword = {"type": "sqlite", "path": os.path.join(directory, "keyword.db")}
     vector = {"type": "embedding", "path": os.path.join(directory, "vector.db"), "url": url, "model": model,
               "timeout": EMBED_TIMEOUT}
     if cue_margin is not None:
         vector["cue_margin"] = cue_margin
+    if keyword_cue_margin is not None:
+        keyword["cue_margin"] = keyword_cue_margin
+    if keyword_cues is not None:
+        keyword["use_cues"] = keyword_cues == "on"
+    if vector_cues is not None:
+        vector["use_cues"] = vector_cues == "on"
     if backend == "sqlite":
         return keyword
     if backend == "embedding":
@@ -327,11 +348,13 @@ def store_spec(backend, directory, url, model, cue_margin=None):
 class Session:
     """One world: its store files, the gateways over them, the maps from refs to memory ids, the neighbour stores."""
 
-    def __init__(self, world, backend, url, model, directory, cues=None, cue_margin=None):
+    def __init__(self, world, backend, url, model, directory, cues=None, cue_margin=None, keyword_cue_margin=None,
+                 keyword_cues=None, vector_cues=None):
         self.world = world
         self.backend = backend
         self.directory = directory
-        self.spec = store_spec(backend, directory, url, model, cue_margin)
+        self.spec = store_spec(backend, directory, url, model, cue_margin, keyword_cue_margin, keyword_cues,
+                               vector_cues)
         self.memories = world["memories"]
         self.cues = load_cues(world, cues)  # {memory id: [cue, ...]}, empty without --cues
         self.by_text = {m["text"]: mid for mid, m in self.memories.items()}
@@ -546,16 +569,17 @@ def run_split(split, backend, url, model, settings_list, verbose=False):
     asked for every setting, so a grid costs one embedding pass per world."""
     for settings in settings_list:
         check_settings(settings, backend)
-    # the cues and the margin belong to the store files, which one run writes once for every setting
-    shared = [(s.get("cues"), s.get("cue_margin")) for s in settings_list]
+    # the cues and the cue options belong to the store files, which one run writes once for every setting
+    shared = [tuple(s.get(name) for name in STORE_SETTINGS) for s in settings_list]
     if any(item != shared[0] for item in shared):
-        raise SystemExit("the settings of one run must all have the same --cues and --cue-margin")
-    cues, cue_margin = shared[0] if shared else (None, None)
+        raise SystemExit("the settings of one run must all have the same --cues, --cue-margin, "
+                         "--keyword-cue-margin, --keyword-cues and --vector-cues")
+    cues, cue_margin, *keyword_and_vector = shared[0] if shared else (None,) * len(STORE_SETTINGS)
     results = [{"settings": settings, "cases": []} for settings in settings_list]
     for path in world_files(split):
         world = load_world(path)
         with tempfile.TemporaryDirectory(prefix="chat-bench-", ignore_cleanup_errors=True) as directory:
-            session = Session(world, backend, url, model, directory, cues, cue_margin)
+            session = Session(world, backend, url, model, directory, cues, cue_margin, *keyword_and_vector)
             try:
                 for result in results:
                     for case in world["cases"]:

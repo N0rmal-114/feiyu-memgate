@@ -13,8 +13,15 @@ The record fields of a memory (model.FIELDS) are kept in a second mapping beside
 (text, date) shape; `find` returns them in `Hit.fields` and `records()` / `record(ref)` with the memory.
 
 Recall cues (`stores_cues`): the cues of a memory (put(..., cues=...), a message key "cues") are kept in a third
-mapping and come back as "cues" in `records()` / `record(ref)`. Searching does not use them yet. Replacing a ref
-replaces its cues (none given: the old ones go); deleting a memory deletes them.
+mapping and come back as "cues" in `records()` / `record(ref)`. Replacing a ref replaces its cues (none given:
+the old ones go); deleting a memory deletes them.
+
+Searching by cues: the terms of every cue are counted apart from the text's terms, and the weight of a query term
+counts the memories whose text holds it plus the cues that hold it, out of memories plus cues (with no cue in
+the store: exactly the number above). A memory with cues scores `max(text score, best cue score - cue_margin)`,
+a cue's score being the same containment as a text's; a hit that owes its score to a cue has
+`Hit.meta["via"] = "cue"`. Options: `cue_margin` (0 to 0.5, default 0.0) and `use_cues` (default True; False
+searches the text alone). A store with no cue answers as it did before cues were searched.
 
 Audiences: `stamp_audience(level)` gives every memory without an audience `level` the first time it is called
 and sets a flag; `checks_audience` is True from then on (the `record_audience` recall stage then reads each
@@ -28,13 +35,14 @@ from ..core.tidy import PreparedQuery, gram_weights, terms
 from ..errors import BackendError
 from ..registry import register
 from ..model import AUDIENCES, Hit, clean_fields
-from .base import (MemoryBackend, cue_list, message_cues, message_date, message_fields, new_receipt, new_ref,
-                   receipt_ref, require_writable)
+from .base import (MemoryBackend, cue_list, cue_search_options, message_cues, message_date, message_fields,
+                   new_receipt, new_ref, receipt_ref, require_writable)
 
 
 @register("backend", "inmemory")
 class InMemoryBackend(MemoryBackend):
-    """Options: writable (default True), memories (texts to start with)."""
+    """Options: writable (default True), memories (texts to start with), cue_margin (0 to 0.5, default 0.0),
+    use_cues (default True)."""
 
     # Scores are IDF-weighted keyword overlap: the gateway's min_score stage starts from this
     # (the same scoring as the sqlite backend, chosen on the development set bench/dev).
@@ -44,15 +52,18 @@ class InMemoryBackend(MemoryBackend):
     broad_relative_ratio = 0.70
     excerpt_min_score = 0.50  # the line for delivering an excerpt of a long memory, see the sqlite backend
     stores_fields = True  # the record fields (model.FIELDS) are kept beside text and date
-    stores_cues = True  # the recall cues are kept too, and not searched yet
+    stores_cues = True  # the recall cues are kept too, and searched (see the module docstring)
 
-    def __init__(self, writable=True, memories=()):
+    def __init__(self, writable=True, memories=(), cue_margin=0.0, use_cues=True):
+        self.cue_margin, self.use_cues = cue_search_options(cue_margin, use_cues)
         self.writable = bool(writable)
         self._lock = threading.Lock()
         self._items = {}  # ref -> (text, date or None)
         self._fields = {}  # ref -> the record fields of that memory (only memories that have some)
         self._cues = {}  # ref -> the recall cues of that memory, in order (only memories that have some)
         self._frequency: collections.Counter[str] = collections.Counter()  # gram -> how many memories hold it
+        # term -> how many cues hold it (a cue counts once per term), kept up to date with `_cues`
+        self._cue_frequency: collections.Counter[str] = collections.Counter()
         self._stamped = False  # stamp_audience() has run (see checks_audience)
         for text in memories:
             self._store(text)  # seeding works for a read-only store too
@@ -79,10 +90,20 @@ class InMemoryBackend(MemoryBackend):
             self._fields[ref] = dict(fields)
         else:
             self._fields.pop(ref, None)
+        self._forget_cues(ref)
         if cues:
             self._cues[ref] = list(cues)
-        else:
-            self._cues.pop(ref, None)
+            for cue in cues:
+                self._cue_frequency.update(terms(cue))
+
+    def _forget_cues(self, ref):
+        """Take the cues of the memory `ref` (if any) away and out of the counts. Under the lock."""
+        for cue in self._cues.pop(ref, ()):
+            for term in terms(cue):
+                if self._cue_frequency[term] <= 1:
+                    del self._cue_frequency[term]
+                else:
+                    self._cue_frequency[term] -= 1
 
     def _forget_grams(self, ref):
         """Take the grams of the memory stored under `ref` (if any) out of the counts. Under the lock."""
@@ -109,7 +130,7 @@ class InMemoryBackend(MemoryBackend):
             self._forget_grams(ref)
             del self._items[ref]
             self._fields.pop(ref, None)
-            self._cues.pop(ref, None)
+            self._forget_cues(ref)
             return True
 
     def receipt_refs(self, receipt):
@@ -124,12 +145,28 @@ class InMemoryBackend(MemoryBackend):
     def find(self, query, limit, timeout=None, ctl=None):
         prepared = PreparedQuery(query)  # normalised once, not once per memory
         with self._lock:
-            items = [(ref, text, date, self._fields.get(ref)) for ref, (text, date) in self._items.items()]
+            items = [(ref, text, date, self._fields.get(ref), self._cues.get(ref) if self.use_cues else None)
+                     for ref, (text, date) in self._items.items()]
+            n_cues = sum(len(cues) for *_rest, cues in items if cues)
             if len(prepared.norm) >= 2:  # the weights are read under the lock: they match `items`
-                prepared = PreparedQuery(query, gram_weights(query, self._frequency.get, len(items)))
-        hits = [Hit(ref=ref, score=prepared.score(text), text=text, date=date, fields=dict(fields or {}))
-                for ref, text, date, fields in items]
-        hits = [h for h in hits if h.score > 0]
+                if n_cues:  # texts and cues count together, out of memories plus cues
+                    def frequency(term):
+                        return self._frequency.get(term, 0) + self._cue_frequency.get(term, 0)
+                    prepared = PreparedQuery(query, gram_weights(query, frequency, len(items) + n_cues))
+                else:
+                    prepared = PreparedQuery(query, gram_weights(query, self._frequency.get, len(items)))
+        hits = []
+        for ref, text, date, fields, cues in items:
+            score, via = prepared.score(text), False
+            for cue in cues or ():
+                cue_score = prepared.score(cue) - self.cue_margin
+                if cue_score > score:
+                    score, via = cue_score, True
+            if score > 0:
+                hit = Hit(ref=ref, score=score, text=text, date=date, fields=dict(fields or {}))
+                if via:
+                    hit.meta["via"] = "cue"
+                hits.append(hit)
         hits.sort(key=lambda h: -h.score)
         return hits[:limit]
 
