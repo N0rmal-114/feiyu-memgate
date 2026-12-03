@@ -82,7 +82,7 @@ Authorization: Bearer <令牌>
 3. 限流：429 `rate_limited`；然后权限：403 `forbidden`（这个客户端不能召回或不能写；`/v1/standing` 要 `standing`，`/v1/standing/core` 要 `standing_edit`，光有召回的权利不够）。这两步不看请求体。`tenant_binding = "token"` 的客户端在这里就按令牌里的租户限流。
 4. 请求体：没有 `Content-Length` 411，`Content-Length` 不是非负整数 400 `bad_request`，超过 64 KiB 413；这些都通过了，才回 `100 Continue`（见 [`Expect: 100-continue`](#expect-100-continue)）；读完后不是 JSON 对象 400 `bad_request`。
 5. 租户（`tenant_id` 的规则见上）；默认模式的多租户客户端在这里按租户限流，所以编造不存在的租户也会用掉额度。
-6. 各接口自己的字段：`bad_query`、`bad_limit`、`bad_context`、`bad_speaker`、`bad_history`、`bad_messages`、`bad_used`、`bad_set`。
+6. 各接口自己的字段：`bad_query`、`bad_limit`、`bad_context`、`bad_speaker`、`bad_history`、`bad_messages`、`bad_cues`、`bad_used`、`bad_set`。
 7. 工作线程和租户名额：503 `busy`。
 8. 真正做事，各接口的结果见下。
 
@@ -236,6 +236,7 @@ Authorization: Bearer <令牌>
 | `excerpt` | 对象 | 交付了的候选如果是节选，这里是和 `results[].excerpt` 一样的对象；别的候选没有这个键 |
 | `date` | 字符串 | 候选有日期才有这个键，格式同 `results[].date` |
 | `fields` | 对象 | 这条记忆有的全部字段（`speaker`、`about`、`channel`、`audience`、`origin`、`event_date`、`kind` 中有的那些）；一个都没有时这个键不出现 |
+| `via` | 字符串 | 只在这条候选的分数来自记忆的召回线索、而不是它的文字时才有，值是 `"cue"`（存储给这条命中放了 `Hit.meta["via"] = "cue"`，目前只有 `embedding`）；文字命中的候选没有这个键。普通召回的回答不变 |
 
 | `outcome` | 意思 |
 |---|---|
@@ -276,13 +277,15 @@ Authorization: Bearer <令牌>
 | `messages[].event_date` | 字符串或 `null` | 否 | 这件事发生的日期，写成 `YYYY-MM-DD`，必须是真实存在的日期 |
 | `messages[].kind` | 字符串或 `null` | 否 | 这是哪一类事实：`"identity"`、`"preference"`、`"event"`、`"plan"`、`"entity"` 之一 |
 | `messages[].audience` | 字符串或 `null` | 否 | 这条记忆最多给谁看：`"owner"`、`"group"`、`"public"` 之一，只能比存储的受众窄或一样，不能更宽 |
+| `messages[].cues` | 字符串数组或 `null` | 否 | 召回线索：1 到 6 条短语，说这条记忆在什么时候该想起来（比如记忆是“主人爱吃冰淇淋”，线索是“天气很热”）。每条去掉首尾空白后 1 到 60 个字符，不能含换行；同一条消息里完全相同的线索只留第一条。别的写法（不是数组、空数组、超过 6 条、不是字符串、空的或太长的线索）整个请求 400 `bad_cues`。不算在上面的字数限制里 |
 | `tenant_id` | 字符串 | 看客户端 | 见上面的“租户字段” |
 | `context` | 对象 | 否 | 同 `/v1/recall` |
 
-任何一条消息不合规，整个请求回 400 `bad_messages`，一条都不写。
+任何一条消息不合规，整个请求回 400 `bad_messages`（`cues` 不合规回 400 `bad_cues`），一条都不写。
 
 - `time`、`speaker` 可以不写，写 `null` 等于没写。`time` 是这句话什么时候说的，`speaker` 是谁说的。它们交给写入守卫和存储；公开客户端的这两项也会被脱敏。消息里的其他键丢掉。
 - 五个记忆的字段 `channel`、`origin`、`event_date`、`kind`、`audience` 同样可以不写，`null` 等于没写，值不合规整个请求 400 `bad_messages`。目标存储记录字段（`stores_fields`，见[扩展接口](#记忆的字段)）时，网关在写入守卫之前给每条消息加上一个键 `"fields"`，由它们合成：`audience` 是目标存储的受众（共享存储自己的，`"@tenant"` 是租户来源的），消息要求更窄的就用更窄的，要求更宽的整个请求 400 `bad_messages`，所以写进这样的存储的每条记忆都有受众；`channel` 用消息的，没有就用请求 `context` 里的字符串 `channel`（要符合上面的格式，否则不用），都没有就不记；`origin`、`event_date`、`kind` 照写的记。五个键本身从消息里拿掉，所以交给守卫和存储的消息只有 `role`、`content`、可选的 `time`、`speaker` 和 `fields`。目标存储不记录字段时，这五个键检查之后丢掉，守卫和存储收到的消息和以前一样。
+- `cues` 不是记忆的字段，而是消息自己的一个键。线索由写这条记忆的人写（比如宿主的聊天模型，通过记忆工具），网关从不调用模型：它只存线索、算线索的向量、在搜索时用。目标存储声明了 `stores_cues = True`（`sqlite`、`inmemory`、`embedding`，以及子后端都声明了的 `hybrid`，见[扩展接口](#记忆的字段)）时，写入守卫之前的消息带着清洗过的 `cues`（去掉首尾空白、去掉重复）；别的存储（比如 `openviking`）不记录线索，线索检查之后丢掉，写入照常成功，守卫和存储收到的消息和以前一样。写入守卫 `redact` 像清洗 `content` 一样清洗每一条线索，清洗后是空的线索丢掉，一条消息的线索全丢了就没有 `cues`；自己写的守卫如果新建消息字典，要和 `fields` 一样把 `cues` 带过去。`sqlite` 和 `inmemory` 记下线索但搜索时还不用；`embedding` 给每条线索算一个向量，一条记忆的相似度取它的文字和线索里更好的那个（见 [backends.md](backends.md)）。
 - 配置了 `[identity]` 时，`speaker` 和 `about` 是账号，在写入守卫之前、脱敏之前换成人名（见“账号和身份”）：消息的 `speaker` 变成换算后的值，目标存储记录字段时，`fields` 里多一项 `speaker`，写了 `about` 的还有 `about`；`about` 这个键本身从消息里拿掉，没写就没有（网关不猜）。原来的账号从这里起不再出现，守卫、存储和日志都看不到。没有 `[identity]` 时，`speaker` 照旧：检查、交给守卫、不存；`about` 丢掉。
 - `origin` 是宿主自己说的来历，网关只是记下，不凭它给任何权限。客户端能写哪些来历由它的配置 `origins` 决定（默认 `["said", "tool"]`）；消息写了别的来历，整个请求回 403 `forbidden`，一条都不写。
 - `time` 的开头是一个真实存在的 `YYYY-MM-DD` 日期（后面可以接 `T` 或空格再接时间，如 `2026-11-14T20:15:00+08:00`）时，`sqlite`、`embedding`、`hybrid`、`inmemory` 后端用这个日期作为这条记忆的日期，召回结果的 `date` 就是它；没有 `time` 或开头不是合格的日期时，仍用写入当天的 UTC 日期（`inmemory` 不记日期）。取的是 `time` 里写着的日期，不换算时区，所以客户端带上本地时间，记忆的日期就是用户所在地的日期。`openviking` 后端不涉及（日期由 OpenViking 决定）。已经发送 `time` 的客户端，升级后会在记忆上看到这个日期，而不再是 UTC 的当天。
@@ -306,7 +309,7 @@ Authorization: Bearer <令牌>
 |---|---|---|
 | 200 | | `{"status": "ok", ...}` 或 `{"status": "skipped"}` |
 | 400 | `bad_request` | 请求体不是 JSON 对象，或者 `Content-Length` 不对 |
-| 400 | `bad_messages`、`bad_context`、`bad_tenant` | 见上 |
+| 400 | `bad_messages`、`bad_cues`、`bad_context`、`bad_tenant` | 见上 |
 | 401 | `unauthorized` | 令牌不对或没带 |
 | 403 | `forbidden` | 这个客户端没有 `write`，或者消息写了这个客户端不能写的 `origin`；配置了 `[identity]` 时，还有 `speaker`、`about` 的平台不在客户端的 `platforms` 里、`about` 是别人而客户端的受众不是 `owner`、没过 `only_for` |
 | 403 | `unknown_tenant`、`tenant_mismatch` | 见“租户字段” |
@@ -517,6 +520,7 @@ curl -s http://127.0.0.1:8080/v1/standing/core \
 | `bad_query` | 400 | 查询词空、不是字符串或超过 500 字 |
 | `bad_limit` | 400 | `limit` 不是整数 |
 | `bad_messages` | 400 | 消息格式不对、太长或太多 |
+| `bad_cues` | 400 | 写入的某条消息的 `cues` 不合规：不是数组、空数组、超过 6 条、某条不是字符串、去掉首尾空白后是空的或超过 60 个字符、含换行 |
 | `bad_context` | 400 | `context` 不合规 |
 | `bad_speaker` | 400 | 配置了 `[identity]`，召回或解释的 `speaker` 不是账号 |
 | `bad_history` | 400 | 召回或解释的 `history` 不合规：不是列表、超过 6 项、某项的 `role` 或 `content` 不对（`content` 1 到 500 字、不能是空白） |
@@ -562,7 +566,7 @@ from feiyu_memgate.client import (MemoryClient, LocalClient, BlockFormatter, for
 - **租户**：带 `tenant_id` 的调用只用 `tenant_token`（`LocalClient` 里是 `tenant_client`），并且一定把 `tenant_id` 放进请求；不带的调用只用主令牌（`client`），从不发 `tenant_id`。两个令牌之间没有回退：没有 `tenant_token` 时带 `tenant_id` 的调用不发出去。`tenant_id` 可以是字符串或整数（不能是 `True`/`False`），去掉空白后不能是空的，否则不发出去。
 - **不截断**：超过网关上限的查询词、消息，不发送，也不截短：截掉一半的话会变成另一句话。查询词最多 500 字；消息 1 到 20 条，每条 `role` 是 `"user"` 或 `"assistant"`、`content` 去掉空白后非空且最多 4000 字，合计最多 16000 字，`time` 最多 40 字，`speaker` 和 `about` 最多 64 字；`channel`、`origin`、`event_date`、`kind`、`audience` 用网关自己的检查（同一份代码，见 `POST /v1/remember`）。
 - **不发的情况**：没配置好（`configured` 为假）、参数不合规、截止时间已过，都是“没发出去”：`recall_detail` 得 `None`，`recall` 得 `[]`，写入得 `"failed"`，`report_used` 得 `False`，`standing` 得 `{}`，`mark_core` 得 `None`。
-- **消息的键**：`remember_messages` 的每条消息除了 `role`、`content`、`time`、`speaker`，还可以带 `about`、`channel`、`origin`、`kind`、`event_date`、`audience`（字符串，`None` 等于没写），原样发给网关，值的规则和网关的一样（客户端直接用网关的检查函数）：不合规的整个调用得 `"failed"`，什么都不发。不写这些键时，请求体和以前完全一样。客户端只检查形状，不检查 `speaker`、`about` 是不是账号：配置了 `[identity]` 的网关才要求账号，由它回 400。
+- **消息的键**：`remember_messages` 的每条消息除了 `role`、`content`、`time`、`speaker`，还可以带 `about`、`channel`、`origin`、`kind`、`event_date`、`audience`（字符串，`None` 等于没写）和 `cues`（1 到 6 条短字符串的列表，见 `POST /v1/remember`；客户端发出去的是去掉首尾空白、去掉重复之后的），原样发给网关，值的规则和网关的一样（客户端直接用网关的检查函数）：不合规的整个调用得 `"failed"`，什么都不发。不写这些键时，请求体和以前完全一样。客户端只检查形状，不检查 `speaker`、`about` 是不是账号：配置了 `[identity]` 的网关才要求账号，由它回 400。
 - **`speaker`**：`recall_detail`、`recall`、`explain` 有只能按名字传的 `speaker=None`，给了就作为请求里的 `"speaker"` 发出（谁在问，一个账号 `<平台>:<编号>`，最多 64 字，见“账号和身份”）；不给，请求体和以前完全一样。不是字符串、是空的或超过 64 字：不发，得 `None`（`recall` 得 `[]`）。配置了 `[identity]` 的网关替这个账号认人，客户端的 `platforms` 或 `only_for` 不允许时回 403，客户端当作失败；没有 `[identity]` 的网关忽略它。
 - **`history`**：`recall_detail`、`recall`、`explain` 有只能按名字传的 `history=None`，给了就作为请求里的 `"history"` 发出（最近几轮对话，最多 6 项，每项 `{"role": "user" 或 "assistant", "content": 1 到 500 字、不能是空白}`，项里别的键去掉，规则见 [`POST /v1/recall`](#post-v1recall)，网关和客户端用同一个检查函数 `model.clean_history`）；不给，请求体和以前完全一样。不合规的不发，和超长的查询词一样：`recall_detail` 和 `explain` 得 `None`，`recall` 得 `[]`，日志里一行警告，不含内容。`history` 只交给自己写的召回步骤（`RecallContext.history`），自带的步骤不读它。`MemoryClient` 和 `LocalClient` 的参数一致。
 - **请求体按 UTF-8 发**，中文不转义成 `\uXXXX`。每次调用一个新连接；不读代理环境变量，不跟随重定向，不重试。回答超过 256 KiB 按失败处理。
@@ -611,7 +615,7 @@ explain(query, timeout=8.5, tenant_id=None, *, limit=None, context=None, speaker
 
 **`recall(query, timeout=8.5, tenant_id=None)`**：`recall_detail` 的 `results` 列表，任何失败得 `[]`。分不清“什么都没找到”和“没能去找”；要分，用 `recall_detail`。
 
-**`remember_messages(messages, deadline=None, tenant_id=None)`**：写入一个消息列表，每条是 `{"role": "user" 或 "assistant", "content": str}`，可以带字符串 `time`、`speaker`、`about`、`channel`、`origin`、`kind`、`event_date`、`audience`（`None` 等于没写，规则见上面“消息的键”）。返回下面五个词之一，从不抛异常。列表不合规（条数、长度、形状）：返回 `"failed"`，什么都不发。`deadline` 是绝对的 `time.monotonic()` 时间，不写是现在起 12 秒（网关自己的写入时限是 10 秒）；到点之后不再发。
+**`remember_messages(messages, deadline=None, tenant_id=None)`**：写入一个消息列表，每条是 `{"role": "user" 或 "assistant", "content": str}`，可以带字符串 `time`、`speaker`、`about`、`channel`、`origin`、`kind`、`event_date`、`audience` 和字符串列表 `cues`（`None` 等于没写，规则见上面“消息的键”）。返回下面五个词之一，从不抛异常。列表不合规（条数、长度、形状）：返回 `"failed"`，什么都不发。`deadline` 是绝对的 `time.monotonic()` 时间，不写是现在起 12 秒（网关自己的写入时限是 10 秒）；到点之后不再发。
 
 | 返回 | 意思 |
 |---|---|
@@ -1013,12 +1017,15 @@ class Hit:
 |---|---|
 | `stores_fields = True` | 类属性。为 `True` 时网关才会把字段交给它；基类是 `False`。打开方式不能升级旧文件的后端（只读）把它设成 `False` |
 | `put(text, ref=None, date=None, fields=None)` | 多一个 `fields`；同一个 `ref` 重放会连字段一起替换（不带字段的 `put` 清掉旧的字段）。`put_many` 的字典项可以带 `"fields"` |
+| `stores_cues = True` | 类属性，记录召回线索（见下）的后端设它；基类是 `False`。为 `True` 时网关才会把消息的键 `"cues"` 交给它，别的后端收不到线索，写入照常成功。`put(..., cues=None)`、`put_many` 的字典项 `"cues"`、`remember` 消息里的 `"cues"` 带线索（`backends.base.message_cues(message)` 取出并检查，不合规抛 `ValueError`）；同一个 `ref` 重放会连线索一起替换，不带线索的 `put` 清掉旧的线索。`records()`、`record(ref)` 给有线索的记忆多一个键 `"cues"`：线索的文字，按写入的顺序；没有线索的记忆没有这个键。只读打开、文件里没有线索表的存储把 `stores_cues` 设成 `False` |
 | `remember(messages, ...)` | 消息里可以有键 `"fields"`（网关给的，见 `POST /v1/remember`），用 `backends.base.message_fields(message)` 取出并检查 |
 | `find`、`neighbours` | 返回的 `Hit.fields` 带上这条记忆的字段 |
 | `records()`、`record(ref)` | `records()` 按 `items()` 的顺序给出每条记忆的 `{"ref", "text", "date", "fields"}`；`record(ref)` 给一条，不存在抛 `KeyError` |
 | `stamp_audience(level)` | 第一次调用时，给每条没有受众的记忆设上 `level`，并记下这个存储已经打过标记（SQLite 类的存储是 `info` 表里的 `audience_stamp` 一行，内存存储是一个标志）；以后再调用什么都不做。只有可写的、带字段列的存储能打标记，别的什么都不做。返回这次设了几条。`hybrid` 对有这个方法的子后端逐个调用 |
 | `checks_audience` | 只读属性，打过标记后为 `True`。召回步骤 `record_audience` 靠它决定要不要逐条检查；没有它或者为假的存储，只受配置里存储这一层的受众规则管 |
 | `set_audience(level, only_missing=True)` | 把记忆的受众设成 `level`：只设没有受众的，或者全部。同时算作已打过标记。返回改了几条。`restamp` 命令用它 |
+
+**召回线索。** `model.clean_cues(value)` 是线索的唯一一条规则（网关、存储和客户端共用）：1 到 `MAX_CUES`（6）条字符串，每条去掉首尾空白后 1 到 `MAX_CUE_CHARS`（60）个字符、不含换行，完全相同的只留第一条；不合规返回 `None`。记录线索的后端在搜索时怎么用它们由后端决定：`embedding` 给每条线索算一个向量，一条记忆的相似度是 `max(文字的余弦, 它最好的两条线索余弦的平均 - cue_margin)`，由线索得分的命中带 `Hit.meta["via"] = "cue"`，`Hit.meta["cosine"]` 是用上的那个余弦；别的后端只记下线索。
 
 网关在建好时给每个共享存储打一次标记（用存储声明的受众），租户的存储每次由提供方交出时打（第一次之后只是一个标志判断）。打了标记之后，不带受众写进去的记忆（直接 `put()` 不带字段、旧版本往文件里写、直接的 SQL）保持没有受众，召回时按 `"owner"` 处理：只给主人级的客户端看。
 

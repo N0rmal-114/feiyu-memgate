@@ -9,6 +9,10 @@ read-only connections both backends use. Standard library only.
 Record fields: the `memories` table has a nullable TEXT column for each of model.FIELDS (who said it, the
 channel and so on). A file made before they existed is upgraded by `ensure_fields` when it is opened
 writable and read without them when it is not; the SELECT lists below are built for either case.
+
+Recall cues: the table `cues` (ref, n, text; the embedding store adds a vector column) holds the cues of a memory
+in order. `ensure_cues` creates it when a file is opened writable and finds it missing; a read-only open of a
+file without it has no cues. No `info` marker is written, so an older version simply ignores the table.
 """
 import os
 import sqlite3
@@ -83,6 +87,42 @@ def ensure_fields(db, writable):
     return True
 
 
+CUES_TABLE = """CREATE TABLE IF NOT EXISTS cues (
+    ref TEXT NOT NULL,
+    n INTEGER NOT NULL,
+    text TEXT NOT NULL%s,
+    PRIMARY KEY (ref, n)
+) WITHOUT ROWID"""
+CUE_VECTOR_COLUMN = ",\n    vector BLOB NOT NULL"  # the embedding store's table holds one vector per cue
+
+
+def ensure_cues(db, writable, extra_columns=""):
+    """True when `db` has the `cues` table afterwards. It is created (with `extra_columns` after the shared
+    ones) when `writable` and missing; a read-only open changes nothing and gets False when it is missing."""
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'cues'").fetchone() is not None:
+        return True
+    if not writable:
+        return False
+    with db:
+        db.execute(CUES_TABLE % extra_columns)
+    return True
+
+
+def replace_cues(db, ref, cues, vectors=None):
+    """Make `cues` (texts, in order) the cues of the memory `ref`, in the caller's transaction: the old rows go,
+    the new ones come (none given: only the old ones go). `vectors` (float32 arrays, one per cue) for the
+    embedding store's table."""
+    db.execute("DELETE FROM cues WHERE ref = ?", (ref,))
+    if not cues:
+        return
+    if vectors is None:
+        db.executemany("INSERT INTO cues (ref, n, text) VALUES (?, ?, ?)",
+                       [(ref, n, text) for n, text in enumerate(cues)])
+    else:
+        db.executemany("INSERT INTO cues (ref, n, text, vector) VALUES (?, ?, ?, ?)",
+                       [(ref, n, text, vec.tobytes()) for n, (text, vec) in enumerate(zip(cues, vectors))])
+
+
 def field_columns(stored):
     """", speaker, about, ..." for a SELECT list when the table has the field columns, else ""."""
     return ", " + FIELD_LIST if stored else ""
@@ -98,9 +138,10 @@ def field_values(fields):
     return tuple(fields.get(name) for name in FIELDS)
 
 
-def record_rows(read, stored, ref=None):
+def record_rows(read, stored, ref=None, cued=False):
     """Rows of {"ref", "text", "date", "fields"}: one memory when `ref` is given (empty list when it is not
-    stored), else everything, in the order of items()."""
+    stored), else everything, in the order of items(). With `cued` (the file has the `cues` table) a memory
+    that has cues also has "cues": [the texts, in order]."""
     sql = "SELECT ref, text, date%s FROM memories" % field_columns(stored)
     args: tuple = ()
     if ref is not None:
@@ -108,9 +149,23 @@ def record_rows(read, stored, ref=None):
         args = (ref,)
     else:
         sql += " ORDER BY created_at, ref"
+    cues: dict[str, list[str]] = {}
     with read() as db:
         rows = db.execute(sql, args).fetchall()
-    return [{"ref": r[0], "text": r[1], "date": r[2], "fields": fields_of(r[3:])} for r in rows]
+        if cued:
+            if ref is not None:
+                found = db.execute("SELECT ref, text FROM cues WHERE ref = ? ORDER BY n", (ref,))
+            else:
+                found = db.execute("SELECT ref, text FROM cues ORDER BY ref, n")
+            for owner, text in found:
+                cues.setdefault(owner, []).append(text)
+    out = []
+    for r in rows:
+        record = {"ref": r[0], "text": r[1], "date": r[2], "fields": fields_of(r[3:])}
+        if r[0] in cues:
+            record["cues"] = cues[r[0]]
+        out.append(record)
+    return out
 
 
 STAMP_KEY = "audience_stamp"  # info row: the store was stamped (its value is the level it was stamped with)

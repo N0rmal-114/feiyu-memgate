@@ -34,7 +34,8 @@ class WriteGuard:
     A message is a dict with "role", "content" and optionally "time" and "speaker", and, when the store it
     goes to keeps record fields, "fields": a dict of model.FIELDS (the audience of the record among them).
     A guard that builds new message dicts must carry "fields" over; a guard that drops it drops what the
-    store would keep, and the record then has no audience.
+    store would keep, and the record then has no audience. The same goes for "cues" (1 to 6 short phrases that
+    say when the memory should come to mind), which a message has only when the store keeps them.
     """
 
     name = None
@@ -74,14 +75,16 @@ class WriteContext:
 
 
 # The message keys that hold free text: the redact guard cleans all of them. "fields" holds no free text (each
-# value was checked against a fixed set or pattern by the gateway) and is carried over as it is.
+# value was checked against a fixed set or pattern by the gateway) and is carried over as it is. The list "cues"
+# is free text too: every cue is cleaned, one that is empty afterwards is dropped, and a message left with none
+# has no "cues" key.
 TEXT_FIELDS = ("content", "speaker", "time")
 
 
 @register("write_guard", "redact")
 class RedactGuard(WriteGuard):
     """Clean every message with the redactor chosen for this client before it is stored:
-    its content, and its optional speaker and time."""
+    its content, its optional speaker and time, and each of its optional cues."""
 
     enforces = ("redaction",)
 
@@ -92,6 +95,13 @@ class RedactGuard(WriteGuard):
             for key in TEXT_FIELDS:
                 if isinstance(clean.get(key), str):
                     clean[key] = ctx.redact(clean[key])
+            if "cues" in clean:
+                cues = [ctx.redact(cue) for cue in clean["cues"] if isinstance(cue, str)]
+                cues = [cue for cue in cues if isinstance(cue, str) and cue.strip()]
+                if cues:
+                    clean["cues"] = cues
+                else:
+                    del clean["cues"]
             out.append(clean)
         return out
 

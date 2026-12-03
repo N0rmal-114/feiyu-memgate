@@ -43,8 +43,8 @@ from .tokens import (  # noqa: F401
 from .validate import (  # noqa: F401
     MAX_CONTEXT_KEYS, MAX_CONTEXT_KEY_CHARS, MAX_CONTEXT_VALUE_CHARS, MAX_MESSAGE_CHARS, MAX_MESSAGES,
     MAX_QUERY_CHARS, MAX_SPEAKER_CHARS, MAX_TIME_CHARS, MAX_TOTAL_CHARS, MAX_USED, MAX_USED_ID_CHARS,
-    MAX_USED_SOURCE_CHARS, _BadMessages, _check_shape, _valid_context, _valid_core_marks, _valid_history,
-    _valid_messages, _valid_used)
+    MAX_USED_SOURCE_CHARS, BadCues, _BadMessages, _check_shape, _valid_context, _valid_core_marks,
+    _valid_history, _valid_messages, _valid_used)
 
 DEFAULT_LIMIT = 8
 MAX_LIMIT = 10
@@ -797,11 +797,13 @@ class Gateway:
 
     def remember(self, name, body, bound_tenant=None):
         """Store {"messages": [{"role", "content", "time"?, "speaker"?, "channel"?, "origin"?, "event_date"?,
-        "kind"?, "audience"?}], "tenant_id": str, "context": {...}} for the client `name`. bound_tenant: as
-        for recall().
+        "kind"?, "audience"?, "cues"?}], "tenant_id": str, "context": {...}} for the client `name`. bound_tenant:
+        as for recall().
 
-        The last five keys are record fields (gateway/fields.py): a store that keeps fields stores them,
-        together with the audience of every record; the guards see them as the message key "fields"."""
+        Five of the keys are record fields (gateway/fields.py): a store that keeps fields stores them,
+        together with the audience of every record; the guards see them as the message key "fields". "cues"
+        (1 to 6 short phrases, 400 bad_cues when they break the rules) stay a message key: the guards clean
+        them, and only a store that declares `stores_cues` is given them; for any other they are dropped."""
         return self._guarded(self._remember, name, body, bound_tenant)
 
     def _remember(self, name, body, bound_tenant):
@@ -812,7 +814,10 @@ class Gateway:
         if isinstance(tenant, Reply):
             return tenant
         tenant_id, tenant_store = tenant
-        messages = _valid_messages(body.get("messages"), accounts=self.identity is not None)
+        try:
+            messages = _valid_messages(body.get("messages"), accounts=self.identity is not None)
+        except BadCues:
+            return error_reply(400, "bad_cues", "bad cues")
         if messages is None:
             return error_reply(400, "bad_messages", "bad messages")
         context = _valid_context(body.get("context"))
@@ -822,6 +827,7 @@ class Gateway:
         try:
             messages = request_fields(messages, level=self.audiences[self._write_source(policy)], policy=policy,
                                       context=context, keeps=getattr(store, "stores_fields", False) is True,
+                                      keeps_cues=getattr(store, "stores_cues", False) is True,
                                       identity=self.identity, scope=self._scope(policy, tenant_id, policy.write))
         except Refused as refused:
             return error_reply(refused.status, refused.code, refused.text)

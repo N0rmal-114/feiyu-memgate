@@ -55,6 +55,13 @@ record_version "2"); opened read-only it is left alone, answers without fields a
 False. Today's `INSERT OR REPLACE INTO memories (ref, text, created_at, date) ...` still works on the new
 table (the row then has no fields).
 
+Recall cues (`stores_cues`): the table `cues (ref, n, text)`, one row per cue in order, made when a file is opened
+writable and lacks it (no `info` marker changes: an older version ignores the table). `put` (cues=...) and the
+messages of `remember` (key "cues") keep it in step inside the transaction they already use; replacing a ref
+replaces its cues (none given: the old ones go) and `delete` removes them. `records()` / `record(ref)` return them
+as "cues". Searching does not use them yet. A read-only open of a file without the table has no cues and
+`stores_cues` is False.
+
 Audiences: `stamp_audience(level)` gives every memory without an audience `level` the first time it is called
 and records that in `info` (row `audience_stamp`); from then on `checks_audience` is True and the `record_audience`
 recall stage drops a memory narrower than its client, a memory without an audience counting as "owner".
@@ -74,8 +81,8 @@ from ..registry import register
 from . import _sqlfile
 from ._sqlfile import SCAN_BATCH
 from ._sqlfile import Readers as _Readers  # noqa: F401 - the pool lives in _sqlfile, shared with the embedding backend
-from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, message_date, message_fields, new_receipt, new_ref,
-                   receipt_ref, require_writable)
+from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, cue_list, message_cues, message_date, message_fields,
+                   new_receipt, new_ref, receipt_ref, require_writable)
 from .base import today as _today
 
 MAX_QUERY_GRAMS = 600  # distinct query grams looked at (their document frequency is probed)
@@ -156,6 +163,9 @@ class SQLiteBackend(MemoryBackend):
     # Keeps the record fields (see the module docstring); an instance over an old file it may not upgrade
     # (read-only) sets it False.
     stores_fields = True
+    # Keeps the recall cues (see the module docstring); an instance over a file without the `cues` table that it
+    # may not create (read-only) sets it False.
+    stores_cues = True
 
     def __init__(self, path, writable=True, roles=("user",), max_candidates=2000, max_postings=20000,
                  max_readers=16):
@@ -173,6 +183,7 @@ class SQLiteBackend(MemoryBackend):
             self._scheme, self._table, self._column = 3, "terms", "term"  # until _open_scheme has looked at the file
             self._open_scheme()
             self.stores_fields = self._stored = _sqlfile.ensure_fields(self._db, self.writable)
+            self.stores_cues = self._cued = _sqlfile.ensure_cues(self._db, self.writable)
             self._stamped = self._stored and _sqlfile.is_stamped(self._db)
         except Exception:
             self._db.close()
@@ -276,18 +287,20 @@ class SQLiteBackend(MemoryBackend):
 
     # ------------------------------------------------------------ writing
 
-    def put(self, text, ref=None, date=None, fields=None):
+    def put(self, text, ref=None, date=None, fields=None, cues=None):
         """Store one memory text as it is and return its ref. An existing ref is replaced
-        together with its index rows and its fields (a put without fields clears them)."""
+        together with its index rows, its fields and its cues (a put without fields or cues clears them)."""
         require_writable(self)
         fields = clean_fields(fields)
+        cues = cue_list(cues)
         ref = ref or new_ref()
         rows = [(t, ref) for t in terms(text, self._scheme)]
         with self._lock:
-            with self._db:  # one transaction: a memory and its index rows go together
+            with self._db:  # one transaction: a memory, its index rows and its cues go together
                 self._db.execute("DELETE FROM terms WHERE ref = ?", (ref,))
                 self._insert(ref, text, int(time.time()), date, fields)
                 self._db.executemany("INSERT OR IGNORE INTO terms (term, ref) VALUES (?, ?)", rows)
+                _sqlfile.replace_cues(self._db, ref, cues)
         return ref
 
     def _insert(self, ref, text, created_at, date, fields):
@@ -299,11 +312,12 @@ class SQLiteBackend(MemoryBackend):
         )
 
     def delete(self, ref):
-        """Remove one memory and its index rows. True when it existed."""
+        """Remove one memory, its index rows and its cues. True when it existed."""
         require_writable(self)
         with self._lock:
             with self._db:
                 self._db.execute("DELETE FROM terms WHERE ref = ?", (ref,))
+                self._db.execute("DELETE FROM cues WHERE ref = ?", (ref,))
                 cur = self._db.execute("DELETE FROM memories WHERE ref = ?", (ref,))
                 return cur.rowcount > 0
 
@@ -317,22 +331,24 @@ class SQLiteBackend(MemoryBackend):
         require_writable(self)
         receipt = new_receipt()
         today = _today()
-        rows = []  # (ref, text, date, index rows, fields)
+        rows = []  # (ref, text, date, index rows, fields, cues)
         for index, message in enumerate(messages):
             if message["role"] in self.roles:
                 ref = receipt_ref(receipt, index)
                 text = message["content"]
                 index_rows = [(t, ref) for t in terms(text, self._scheme)]
-                rows.append((ref, text, message_date(message, today), index_rows, message_fields(message)))
+                rows.append((ref, text, message_date(message, today), index_rows, message_fields(message),
+                             message_cues(message)))
         if not rows:
             return None
         now = int(time.time())
         with self._lock:
-            with self._db:  # one transaction for every memory and its index rows
-                for ref, text, date, index_rows, fields in rows:
+            with self._db:  # one transaction for every memory, its index rows and its cues
+                for ref, text, date, index_rows, fields, cues in rows:
                     self._db.execute("DELETE FROM terms WHERE ref = ?", (ref,))
                     self._insert(ref, text, now, date, fields)
                     self._db.executemany("INSERT OR IGNORE INTO terms (term, ref) VALUES (?, ?)", index_rows)
+                    _sqlfile.replace_cues(self._db, ref, cues)
                 if ctl is not None and ctl.cancelled:
                     raise BackendError("cancelled")  # leaving the block rolls everything back
         return receipt
@@ -347,12 +363,14 @@ class SQLiteBackend(MemoryBackend):
         return _sqlfile.items(self._read)
 
     def records(self):
-        """Iterate {"ref", "text", "date", "fields"} over everything stored, in the order of items()."""
-        return iter(_sqlfile.record_rows(self._read, self._stored))
+        """Iterate {"ref", "text", "date", "fields"} over everything stored, in the order of items(); a memory
+        that has recall cues also has "cues": [the texts, in order]."""
+        return iter(_sqlfile.record_rows(self._read, self._stored, cued=self._cued))
 
     def record(self, ref):
-        """{"ref", "text", "date", "fields"} of one memory; KeyError when it is not stored."""
-        rows = _sqlfile.record_rows(self._read, self._stored, ref)
+        """{"ref", "text", "date", "fields"} of one memory (and "cues" when it has some); KeyError when it is
+        not stored."""
+        rows = _sqlfile.record_rows(self._read, self._stored, ref, self._cued)
         if not rows:
             raise KeyError(ref)
         return rows[0]

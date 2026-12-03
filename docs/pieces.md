@@ -260,7 +260,7 @@ class NoLinks(WriteGuard):
 | 存储出错或超时 | 502，全部 `rollback` |
 | `rollback` 或 `after` 抛异常 | 只记日志，不影响别的守卫，也不影响结果 |
 
-内置的 `redact` 清洗每条消息的 `content`、`speaker` 和 `time`；`daily_cap` 先占一个名额再写，写入没成就把名额还回去，所以同时来的写入不会超过上限。
+内置的 `redact` 清洗每条消息的 `content`、`speaker` 和 `time`，还有召回线索 `cues` 里的每一条（清洗后是空的线索丢掉，一条消息的线索全丢了就没有 `cues` 这个键）；自己写的守卫如果新建消息字典，要把 `fields` 和 `cues` 带过去；`daily_cap` 先占一个名额再写，写入没成就把名额还回去，所以同时来的写入不会超过上限。
 
 “公开场合先分类再入库”这类筛选，就是一块写入守卫：在 `before` 里把不该进记忆的消息去掉。
 

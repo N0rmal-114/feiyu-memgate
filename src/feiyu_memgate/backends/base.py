@@ -10,7 +10,7 @@ import abc
 import datetime
 import uuid
 
-from ..model import Hit, clean_fields
+from ..model import Hit, clean_cues, clean_fields
 
 DEFAULT_BUDGET = 10.0  # seconds for one find() when the caller gives none (the backends that use it)
 
@@ -100,6 +100,28 @@ def message_fields(message):
     return clean_fields(message.get("fields")) if isinstance(message, dict) else {}
 
 
+def cue_list(cues):
+    """The recall cues of one memory as a new list (model.clean_cues: stripped, repeats dropped); [] for none
+    (None or an empty list). ValueError when they break the rules (not a list of at most 6 strings of 1 to 60
+    characters without a line break)."""
+    if cues is None or (isinstance(cues, list) and not cues):
+        return []
+    clean = clean_cues(cues)
+    if clean is None:
+        raise ValueError("cues must be a list of 1 to 6 strings of 1 to 60 characters without line breaks")
+    return clean
+
+
+def message_cues(message):
+    """The cleaned `cues` of a message (ValueError when they are not valid); [] when it has none."""
+    return cue_list(message.get("cues")) if isinstance(message, dict) else []
+
+
+def item_cues(item):
+    """The cleaned cues of one item given to put_many(): only a dict item can carry them ("cues"); [] otherwise."""
+    return cue_list(item.get("cues")) if isinstance(item, dict) else []
+
+
 def parse_record(item):
     """(text, ref, date, fields) of one item given to put_many(): a text, a (text, ref, date) tuple (ref
     and date optional) or a dict with "text" and optionally "ref", "date" and "fields" (a dict, see
@@ -161,10 +183,12 @@ class MemoryBackend(abc.ABC):
                                            Needs writable=True (PermissionError otherwise).
         put(text, ref=None, date=None)  -> ref. Stores one memory text as it is (creates or
                                            replaces). Needs writable=True. A backend with
-                                           `stores_fields` True also takes `fields=None` (see below).
+                                           `stores_fields` True also takes `fields=None` (see below), and
+                                           `stores_cues` True also takes `cues=None` (see below).
         records()                       -> iterable of {"ref", "text", "date", "fields"} dicts for every
                                            memory, in the order of items() (only backends that keep fields
-                                           and have items() offer it).
+                                           and have items() offer it). A backend that keeps cues adds
+                                           "cues": [the texts, in order] to the record of a memory that has some.
         record(ref)                     -> that dict for one memory; KeyError when it does not exist.
         stamp_audience(level)           -> how many memories got `level`. Only for backends that keep
                                            fields. The first call gives every memory without an audience
@@ -196,6 +220,12 @@ class MemoryBackend(abc.ABC):
     # message key "fields" of remember(); see model.FIELDS) and returns them in the Hit.fields of find() and
     # neighbours() and in records() / record(). A backend without it is never given fields.
     stores_fields = False
+    # True when the backend keeps the recall `cues` of a memory: 1 to 6 short phrases that say when the memory
+    # should come to mind (put(..., cues=...), a dict item of put_many() with "cues", a message key "cues" of
+    # remember(); at most 6 strings of 1 to 60 characters, see model.clean_cues), returns them in records() /
+    # record(), and may search by them. The gateway hands the message key "cues" only to a backend that says
+    # True; for any other the cues are dropped and the write goes on. A backend without it is never given cues.
+    stores_cues = False
     # False makes remember() refuse; the gateway also checks it before writing.
     writable = False
     # True when write_state() can tell what became of a write. The gateway then

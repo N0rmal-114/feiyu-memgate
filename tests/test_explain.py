@@ -64,6 +64,18 @@ class EngineCase(StageTestCase):
 
 
 class OutcomeTests(EngineCase):
+    def test_a_candidate_that_owes_its_score_to_a_cue_shows_via(self):
+        found = [Hit("m1", 0.9, "likes tea", meta={"via": "cue"}), Hit("m2", 0.8, "likes milk"),
+                 Hit("m3", 0.7, "likes rice", meta={"cosine": 0.7}), Hit("m4", 0.6, "likes jam", meta={"via": "text"})]
+        _, rows = self.explain(found, [])
+        self.assertEqual(rows["m1"]["via"], "cue")
+        for ref in ("m2", "m3", "m4"):
+            self.assertNotIn("via", rows[ref])  # a text match shows nothing
+
+    def test_the_plain_answer_does_not_show_via(self):
+        out = recall({"a": FakeStore([Hit("m1", 0.9, "likes tea", meta={"via": "cue"})])}, [], self.ctx(limit=5))
+        self.assertEqual(out["results"], [{"id": "m1", "source": "a", "text": "likes tea", "score": 0.9}])
+
     def test_delivered(self):
         out, rows = self.explain(hits(("m1", 0.9, "likes tea")), [])
         self.assertEqual(rows["m1"], {"source": "a", "id": "m1", "found": 0.9, "score": 0.9, "outcome": "delivered",

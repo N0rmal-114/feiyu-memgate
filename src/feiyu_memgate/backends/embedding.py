@@ -78,6 +78,21 @@ record_version "2"); opened read-only it is left alone, answers without fields a
 Today's named-column `INSERT OR REPLACE INTO memories (ref, text, created_at, date, vector) ...` still works on
 the new table (the row then has no fields).
 
+Recall cues (`stores_cues`): a memory may carry 1 to 6 short phrases that say when it should come to mind
+(`put(..., cues=...)`, a dict item of `put_many` ("cues"), the message key "cues" of `remember`). They are kept in
+the table `cues (ref, n, text, vector)`, one row per cue in order, with the cue's vector (embedded with the
+document prefix, in the same batched requests as the memory texts and before anything is written, so a write is
+still all or nothing; a failing endpoint stores neither the memory nor its cues). The table is made when a file is
+opened writable and lacks it, with no `info` marker (an older version ignores it); a read-only open of a file
+without it has no cues and `stores_cues` is False. `records()` / `record(ref)` return them as "cues".
+In `find`, a memory with cues has the cosine `max(text cosine, cue - cue_margin)`, where `cue` is the mean of its two
+highest cue cosines (one cue: that one); everything after that (the score mapping, the lines, the lines of the
+presets) is unchanged. A hit that owes its cosine to the cue side has `Hit.meta["via"] = "cue"` (and the cosine in
+`Hit.meta["cosine"]` is the one that was used). `cue_margin` (0 to 0.5) comes from the model's preset and can be
+set as an option; `use_cues = false` searches as if there were no cues. `neighbours` uses the text vectors only.
+The cache of vectors holds the cue vectors too and follows the same generation counter. A store with no cue
+anywhere answers exactly as before.
+
 Audiences: `stamp_audience(level)` gives every memory without an audience `level` the first time it is called and
 records that in `info` (row `audience_stamp`); `checks_audience` is True from then on, and the `record_audience`
 recall stage drops a memory narrower than its client (a memory without an audience counts as "owner").
@@ -104,38 +119,42 @@ from ..errors import BackendError
 from ..registry import register
 from . import _sqlfile
 from ._sqlfile import SCAN_BATCH, Readers
-from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, clamp01, kept_messages, make_hit,  # noqa: F401
-                   message_fields, new_receipt, parse_item, parse_record, receipt_ref, require_writable)
+from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, clamp01, item_cues, kept_messages,  # noqa: F401
+                   make_hit, message_cues, message_fields, new_receipt, parse_item, parse_record, receipt_ref,
+                   require_writable)
 from .base import today as _today
 
 PRESETS = (
     # (pattern, values): the first pattern contained in the lower-cased model name wins. "min_score" and
     # "ratio" become default_min_score / default_relative_ratio of the instance. See the docstring above.
+    # "cue_margin" is how much lower than a text match a match through a recall cue counts (see the docstring):
+    # 0.03 for bge-m3; 0.05 for every other row (and for GENERIC), not measured for that model.
     ("bge-m3", {"floor": 0.40, "ceil": 0.80, "min_score": 0.50, "ratio": 0.85,
-                "broad_min_score": 0.30, "broad_ratio": 0.60,
+                "broad_min_score": 0.30, "broad_ratio": 0.60, "cue_margin": 0.03,
                 "query_prefix": "", "document_prefix": ""}),
     ("bge-small-zh", {"floor": 0.40, "ceil": 0.80, "min_score": 0.30, "ratio": 0.90,
-                      "broad_min_score": 0.10, "broad_ratio": 0.65,
+                      "broad_min_score": 0.10, "broad_ratio": 0.65, "cue_margin": 0.05,  # not measured
                       "query_prefix": "", "document_prefix": ""}),
     # BAAI's retrieval instruction for the v1.5 Chinese models; it helped the base model on bench/dev and not
     # the small one (ranked MRR@10), so only the base preset uses it.
     ("bge-base-zh", {"floor": 0.35, "ceil": 0.80, "min_score": 0.25, "ratio": 0.75,
-                     "broad_min_score": 0.05, "broad_ratio": 0.50,
+                     "broad_min_score": 0.05, "broad_ratio": 0.50, "cue_margin": 0.05,  # not measured
                      "query_prefix": "为这个句子生成表示以用于检索相关文章：", "document_prefix": ""}),
     # Google's prompts for embeddinggemma (`task: search result | query: ` and `title: none | text: `) lowered
     # ranked MRR@10 on bench/dev, so the preset sends no prefix.
     ("embeddinggemma", {"floor": 0.30, "ceil": 0.75, "min_score": 0.55, "ratio": 0.85,
-                        "broad_min_score": 0.30, "broad_ratio": 0.60,
+                        "broad_min_score": 0.30, "broad_ratio": 0.60, "cue_margin": 0.05,  # not measured
                         "query_prefix": "", "document_prefix": ""}),
     ("qwen3-embedding", {"floor": 0.35, "ceil": 0.80, "min_score": 0.20, "ratio": 0.95,
-                         "broad_min_score": 0.15, "broad_ratio": 0.65,
+                         "broad_min_score": 0.15, "broad_ratio": 0.65, "cue_margin": 0.05,  # not measured
                          "query_prefix": "Instruct: Given a web search query, retrieve relevant passages that "
                                          "answer the query\nQuery:", "document_prefix": ""}),
 )
 # What an unknown model gets: the bge-m3 numbers, without prefixes.
-# The broad numbers are the bge-m3 ones too (a guess for an unknown model, like the rest).
+# The broad numbers are the bge-m3 ones too (a guess for an unknown model, like the rest); the cue margin is 0.05,
+# not measured.
 GENERIC: dict[str, Any] = {"floor": 0.40, "ceil": 0.80, "min_score": 0.50, "ratio": 0.85, "broad_min_score": 0.30,
-           "broad_ratio": 0.60, "query_prefix": "", "document_prefix": ""}
+           "broad_ratio": 0.60, "cue_margin": 0.05, "query_prefix": "", "document_prefix": ""}
 
 _log = logging.getLogger("feiyu_memgate.backends.embedding")
 _warned: set[str] = set()  # model names already warned about in this process
@@ -322,10 +341,13 @@ class EmbeddingBackend(MemoryBackend):
     # Keeps the record fields (see the module docstring); an instance over an old file it may not upgrade
     # (read-only) sets it False.
     stores_fields = True
+    # Keeps the recall cues, with a vector each, and searches by them (see the module docstring); an instance over a
+    # file without the `cues` table that it may not create (read-only) sets it False.
+    stores_cues = True
 
     def __init__(self, path, url, model, key=None, writable=True, roles=("user",), timeout=10.0,
                  batch=32, floor=None, ceil=None, query_prefix=None, document_prefix=None,
-                 max_readers=MAX_READERS):
+                 max_readers=MAX_READERS, cue_margin=None, use_cues=True):
         roles = as_roles(roles)
         if not isinstance(model, str) or not model:
             raise ValueError("model must be a non-empty string")
@@ -344,6 +366,12 @@ class EmbeddingBackend(MemoryBackend):
         timeout = float(timeout)
         if not timeout > 0:
             raise ValueError("timeout must be positive")
+        cue_margin = preset["cue_margin"] if cue_margin is None else cue_margin
+        if (isinstance(cue_margin, bool) or not isinstance(cue_margin, (int, float))
+                or not 0.0 <= cue_margin <= 0.5):  # NaN fails the comparison too
+            raise ValueError("cue_margin must be a number from 0 to 0.5")
+        if not isinstance(use_cues, bool):
+            raise ValueError("use_cues must be true or false")
         for prefix in (query_prefix, document_prefix):
             if not isinstance(prefix, str) or len(prefix) > MAX_PREFIX:
                 raise ValueError("a prefix must be a string of at most %d characters" % MAX_PREFIX)
@@ -355,6 +383,8 @@ class EmbeddingBackend(MemoryBackend):
         self.default_relative_ratio = preset["ratio"]
         self.broad_min_score = preset["broad_min_score"]
         self.broad_relative_ratio = preset["broad_ratio"]
+        self.cue_margin = float(cue_margin)
+        self.use_cues = use_cues
         self._timeout = timeout
         self._batch = max(1, int(batch))
         self._model = model
@@ -366,11 +396,13 @@ class EmbeddingBackend(MemoryBackend):
         self._closed = False
         self._dim = None
         # Scan cache: ref -> float32 unit vector, loaded on the first search, then kept in step with our
-        # own writes. `_generation` is the write counter (see the module docstring) the cache is current at.
-        # `_cache_lock` guards `_vectors` and `_generation` (held for a swap or a copy, never for a load);
-        # `_load_lock` lets one search load at a time. Order: _lock, then _cache_lock; _load_lock is taken
-        # alone (a ":memory:" load takes _lock inside it).
+        # own writes. `_cue_vectors` is the same for the cues: ref -> [their vectors, in order], only memories that
+        # have some, only held when `use_cues`. `_generation` is the write counter (see the module docstring) the
+        # cache is current at. `_cache_lock` guards `_vectors`, `_cue_vectors` and `_generation` (held for a swap
+        # or a copy, never for a load); `_load_lock` lets one search load at a time. Order: _lock, then
+        # _cache_lock; _load_lock is taken alone (a ":memory:" load takes _lock inside it).
         self._vectors = None
+        self._cue_vectors = {}
         self._generation = None
         self._cache_lock = threading.Lock()
         self._load_lock = threading.Lock()
@@ -382,6 +414,8 @@ class EmbeddingBackend(MemoryBackend):
         try:
             self._check_model()
             self.stores_fields = self._stored = _sqlfile.ensure_fields(self._db, self.writable)
+            self.stores_cues = self._cued = _sqlfile.ensure_cues(self._db, self.writable,
+                                                                 _sqlfile.CUE_VECTOR_COLUMN)
             self._stamped = self._stored and _sqlfile.is_stamped(self._db)
         except Exception:
             self._db.close()
@@ -503,69 +537,91 @@ class EmbeddingBackend(MemoryBackend):
 
     # ------------------------------------------------------------ writing
 
-    def put(self, text, ref=None, date=None, timeout=None, ctl=None, fields=None):
-        """Store one memory text as it is and return its ref (an existing ref is replaced, its fields
-        too: a put without fields clears them)."""
-        item = {"text": text, "ref": ref, "date": date, "fields": fields}
+    def put(self, text, ref=None, date=None, timeout=None, ctl=None, fields=None, cues=None):
+        """Store one memory text as it is and return its ref (an existing ref is replaced, its fields and cues
+        too: a put without fields or cues clears them)."""
+        item = {"text": text, "ref": ref, "date": date, "fields": fields, "cues": cues}
         return self.put_many([item], timeout=timeout, ctl=ctl)[0]
 
     def put_many(self, items, timeout=None, ctl=None):
         """Store several memories with batched embedding requests and return their refs.
 
         Each item is a text, a (text, ref, date) tuple (ref and date optional) or a dict with
-        "text" and optionally "ref", "date" and "fields" (a dict of model.FIELDS; text and tuple items have
-        none). All embeddings are fetched before anything is
-        written, so a failing endpoint leaves the store unchanged. A text the endpoint refuses is embedded from
-        a shorter beginning of it and stored in full (see `_embed`); only a text it keeps refusing fails the
-        write."""
+        "text" and optionally "ref", "date", "fields" (a dict of model.FIELDS) and "cues" (1 to 6 short strings,
+        model.clean_cues; text and tuple items have neither). All embeddings, the cues' too, are fetched before
+        anything is written, so a failing endpoint leaves the store unchanged. A text the endpoint refuses is
+        embedded from a shorter beginning of it and stored in full (see `_embed`); only a text it keeps refusing
+        fails the write."""
         require_writable(self)
         rows = [parse_record(i) for i in items]
         if not rows:
             return []
-        vectors = self._embed([r[0] for r in rows], timeout, ctl, self._doc_prefix)
-        self._store([(ref, text, date, vec, fields) for (text, ref, date, fields), vec in zip(rows, vectors)])
+        cues = [item_cues(i) for i in items]
+        vectors, cue_vectors = self._embed_with_cues([r[0] for r in rows], cues, timeout, ctl)
+        self._store([(ref, text, date, vec, fields, own, own_vectors)
+                     for (text, ref, date, fields), vec, own, own_vectors in zip(rows, vectors, cues, cue_vectors)])
         return [r[1] for r in rows]
 
+    def _embed_with_cues(self, texts, cues, timeout, ctl):
+        """(vectors of the texts, [vectors of the cues of each text]) with the document prefix: the cue texts
+        follow the memory texts in the same batched requests."""
+        flat = list(texts) + [cue for group in cues for cue in group]
+        vectors = self._embed(flat, timeout, ctl, self._doc_prefix)
+        rest = iter(vectors[len(texts):])
+        return vectors[:len(texts)], [[next(rest) for _ in group] for group in cues]
+
     def _store(self, rows):
-        """Write `rows` ((ref, text, date, vector, fields), at least one) in one transaction and bring the
-        cache along."""
+        """Write `rows` ((ref, text, date, vector, fields, cues, cue vectors), at least one) in one transaction
+        and bring the cache along."""
         now = int(time.time())
         with self._lock:
             self._db.execute("BEGIN IMMEDIATE")  # the file's write lock: the counter read below is exact
             try:
                 self._bind_dim(len(rows[0][3]))
+                if any(len(vec) != self._dim for row in rows for vec in row[6]):
+                    raise BackendError("embedding size differs from the store")
                 before = _generation(self._db)
                 self._db.execute("INSERT OR REPLACE INTO info (key, value) VALUES ('gen', ?)", (str(before + 1),))
-                for ref, text, date, vec, fields in rows:
+                for ref, text, date, vec, fields, cues, cue_vecs in rows:
                     self._db.execute(
                         "INSERT OR REPLACE INTO memories (ref, text, created_at, date, vector, %s) "
                         "VALUES (?, ?, ?, ?, ?, %s)" % (_sqlfile.FIELD_LIST, _sqlfile.FIELD_MARKS),
                         (ref, text, now, date, vec.tobytes()) + _sqlfile.field_values(fields),
                     )
+                    _sqlfile.replace_cues(self._db, ref, cues, cue_vecs)
                 self._db.commit()
             except BaseException:
                 self._db.rollback()
                 raise
-            self._apply(before, [(ref, vec) for ref, _, _, vec, _ in rows], ())
+            self._apply(before, [(row[0], row[3]) for row in rows], (), [(row[0], row[6]) for row in rows])
 
-    def _apply(self, before, upserts, removed):
+    def _apply(self, before, upserts, removed, cue_upserts=()):
         """Bring the cache along with a write that took the counter from `before` to `before + 1`. A cache
-        that was not at `before` (not loaded, or behind another writer) is left for the next search to reload."""
+        that was not at `before` (not loaded, or behind another writer) is left for the next search to reload.
+        `cue_upserts` is [(ref, [cue vectors])] for every memory written, an empty list clearing the old ones."""
         with self._cache_lock:
             if self._vectors is not None and self._generation == before:
                 for ref, vec in upserts:
                     self._vectors[ref] = vec
+                if self.use_cues:
+                    for ref, vecs in cue_upserts:
+                        if vecs:
+                            self._cue_vectors[ref] = list(vecs)
+                        else:
+                            self._cue_vectors.pop(ref, None)
                 for ref in removed:
                     self._vectors.pop(ref, None)
+                    self._cue_vectors.pop(ref, None)
                 self._generation = before + 1
 
     def delete(self, ref):
-        """Remove one memory. True when it existed."""
+        """Remove one memory and its cues. True when it existed."""
         require_writable(self)
         with self._lock:
             self._db.execute("BEGIN IMMEDIATE")
             try:
                 before = _generation(self._db)
+                self._db.execute("DELETE FROM cues WHERE ref = ?", (ref,))
                 cur = self._db.execute("DELETE FROM memories WHERE ref = ?", (ref,))
                 deleted = cur.rowcount > 0
                 if deleted:
@@ -592,9 +648,11 @@ class EmbeddingBackend(MemoryBackend):
         if any(not isinstance(t, str) or not t.strip() for t in texts):
             raise ValueError("a memory text must be a non-empty string")
         kept_fields = [message_fields(messages[index]) for index, _, _ in kept]
-        vectors = self._embed(texts, timeout, ctl, self._doc_prefix)
-        self._store([(receipt_ref(receipt, index), content, date, vec, fields)
-                     for (index, content, date), vec, fields in zip(kept, vectors, kept_fields)])
+        kept_cues = [message_cues(messages[index]) for index, _, _ in kept]
+        vectors, cue_vectors = self._embed_with_cues(texts, kept_cues, timeout, ctl)
+        self._store([(receipt_ref(receipt, index), content, date, vec, fields, cues, cue_vecs)
+                     for (index, content, date), vec, fields, cues, cue_vecs
+                     in zip(kept, vectors, kept_fields, kept_cues, cue_vectors)])
         return receipt
 
     # ------------------------------------------------------------ reading
@@ -665,12 +723,14 @@ class EmbeddingBackend(MemoryBackend):
         return changed
 
     def records(self):
-        """Iterate {"ref", "text", "date", "fields"} over everything stored, in the order of items()."""
-        return iter(_sqlfile.record_rows(self._read, self._stored))
+        """Iterate {"ref", "text", "date", "fields"} over everything stored, in the order of items(); a memory
+        that has recall cues also has "cues": [the texts, in order]."""
+        return iter(_sqlfile.record_rows(self._read, self._stored, cued=self._cued))
 
     def record(self, ref):
-        """{"ref", "text", "date", "fields"} of one memory; KeyError when it is not stored."""
-        rows = _sqlfile.record_rows(self._read, self._stored, ref)
+        """{"ref", "text", "date", "fields"} of one memory (and "cues" when it has some); KeyError when it is
+        not stored."""
+        rows = _sqlfile.record_rows(self._read, self._stored, ref, self._cued)
         if not rows:
             raise KeyError(ref)
         return rows[0]
@@ -691,43 +751,60 @@ class EmbeddingBackend(MemoryBackend):
             raise KeyError(ref)
         return row[0]
 
-    def _current(self, generation):
-        """[(ref, vector)] from the cache when it is at `generation` or newer, else None."""
+    def _current(self, generation, cues):
+        """([(ref, vector)], {ref: [cue vectors]}) from the cache when it is at `generation` or newer, else None.
+        The cue vectors are only copied out when `cues` is true (else {})."""
         with self._cache_lock:
             if self._vectors is not None and self._generation >= generation:
-                return list(self._vectors.items())
+                return list(self._vectors.items()), (dict(self._cue_vectors) if cues else {})
         return None
 
     def _snapshot(self, deadline=None):
-        """[(ref, vector)] of the whole store. Loads the cache on first use and again when another writer
+        """[(ref, vector)] of the whole store (the text vectors only)."""
+        return self._loaded(deadline, False)[0]
+
+    def _loaded(self, deadline, cues):
+        """([(ref, vector)], {ref: [cue vectors, in order]}) of the whole store; the second is {} unless `cues`
+        (and the store was opened with use_cues). Loads the cache on first use and again when another writer
         has written since (see the module docstring); the load runs on a reader connection, without the
         writer's lock, and one search loads while the others wait for it."""
         with self._read(deadline) as db:
             generation = _generation(db)
-        found = self._current(generation)
+        found = self._current(generation, cues)
         if found is not None:
             return found
         with self._load_lock:
-            found = self._current(generation)  # the search that held the load lock did it
+            found = self._current(generation, cues)  # the search that held the load lock did it
             if found is not None:
                 return found
+            loaded_cues: dict[str, list[Any]] = {}
             with self._read(deadline) as db:
                 db.execute("BEGIN")  # one snapshot for the counter and the vectors
                 try:
                     loaded_at = _generation(db)
                     loaded = {ref: _blob_to_vector(blob)
                               for ref, blob in db.execute("SELECT ref, vector FROM memories")}
+                    if self._cued and self.use_cues:
+                        for ref, blob in db.execute("SELECT ref, vector FROM cues ORDER BY ref, n"):
+                            loaded_cues.setdefault(ref, []).append(_blob_to_vector(blob))
                 finally:
                     db.rollback()
             with self._cache_lock:
                 if self._closed:
                     raise BackendError("the store is closed")
                 if self._vectors is None or loaded_at > self._generation:
-                    self._vectors, self._generation = loaded, loaded_at
-                return list(self._vectors.items())
+                    self._vectors, self._cue_vectors, self._generation = loaded, loaded_cues, loaded_at
+                return list(self._vectors.items()), (dict(self._cue_vectors) if cues else {})
 
     def _score(self, cosine):
         return clamp01((cosine - self.floor) / (self.ceil - self.floor))
+
+    @staticmethod
+    def _cue_cosine(qvec, vectors):
+        """The mean of the two highest cosines between the query and the cue vectors of one memory (one cue:
+        that one)."""
+        best = heapq.nlargest(2, (_sumprod(qvec, vec) for vec in vectors))
+        return sum(best) / len(best)
 
     def find(self, query, limit, timeout=None, ctl=None):
         """Up to `limit` hits, best first; memories at or below `floor` cosine are left out.
@@ -737,16 +814,24 @@ class EmbeddingBackend(MemoryBackend):
         if not isinstance(query, str) or not query.strip() or limit < 1:
             return []
         qvec = self._query_vector(query, total, ctl)
-        snapshot = self._snapshot(deadline)
+        snapshot, cues = self._loaded(deadline, self.use_cues)
         if snapshot and len(snapshot[0][1]) != len(qvec):
             raise BackendError("embedding size differs from the store")
         scored = []
+        via = set()  # the memories whose cosine comes from their cues
         for start in range(0, len(snapshot), SCORE_CHECK_EVERY):
             if time.monotonic() > deadline:
                 raise BackendError("deadline exceeded")
             for ref, vec in snapshot[start:start + SCORE_CHECK_EVERY]:
-                scored.append((_sumprod(qvec, vec), ref))
-        return self._top_hits(scored, limit, deadline)
+                cosine = _sumprod(qvec, vec)
+                owned = cues.get(ref)
+                if owned:
+                    cue = self._cue_cosine(qvec, owned) - self.cue_margin
+                    if cue > cosine:
+                        cosine = cue
+                        via.add(ref)
+                scored.append((cosine, ref))
+        return self._top_hits(scored, limit, deadline, via)
 
     def neighbours(self, ref, limit, timeout=None, ctl=None):
         """Up to `limit` memories most similar to the stored memory `ref`, best first, never `ref` itself.
@@ -779,15 +864,17 @@ class EmbeddingBackend(MemoryBackend):
                     scored.append((_sumprod(own, vec), key))
         return self._top_hits(scored, limit, deadline)
 
-    def _top_hits(self, scored, limit, deadline=None):
-        """The `limit` best of `scored` ([(cosine, ref)]) above the floor, as hits with their text."""
+    def _top_hits(self, scored, limit, deadline=None, via=()):
+        """The `limit` best of `scored` ([(cosine, ref)]) above the floor, as hits with their text. A ref in `via`
+        owes its cosine to a recall cue: its hit has meta "via" = "cue"."""
         best = [(c, r) for c, r in heapq.nlargest(limit, scored) if self._score(c) > 0.0]
         texts = self._texts([r for _, r in best], deadline)
         hits = []
         for cosine, ref in best:
             if ref in texts:  # deleted by another connection between scan and fetch: skip
                 text, date, fields = texts[ref]
-                hits.append(make_hit(ref, self._score(cosine), text, date, {"cosine": cosine}, fields))
+                meta = {"cosine": cosine, "via": "cue"} if ref in via else {"cosine": cosine}
+                hits.append(make_hit(ref, self._score(cosine), text, date, meta, fields))
         return hits
 
     def _texts(self, refs, deadline=None):
@@ -820,5 +907,6 @@ class EmbeddingBackend(MemoryBackend):
             self._db.close()
         with self._cache_lock:
             self._vectors = None
+            self._cue_vectors = {}
         if self._readers is not None:
             self._readers.close()

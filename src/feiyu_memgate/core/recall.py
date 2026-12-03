@@ -277,6 +277,8 @@ class Trace:
             row["excerpt"] = dict(candidate.excerpt)
         if candidate.fields:
             row["fields"] = dict(candidate.fields)
+        if isinstance(candidate.meta, dict) and candidate.meta.get("via") == "cue":
+            row["via"] = "cue"  # the score comes from one of the memory's recall cues, not from its text
         return row
 
 

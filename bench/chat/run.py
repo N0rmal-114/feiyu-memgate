@@ -4,6 +4,7 @@
     python -B bench/chat/run.py --split bench/chat/dev --backend hybrid --model bge-m3 --query v2 --out out.json
     python -B bench/chat/run.py --split bench/chat/dev --backend hybrid --links either --link-min-kw 0.2 --table
     python -B bench/chat/run.py --split bench/chat/dev --backend embedding --linked off --table
+    python -B bench/chat/run.py --split bench/chat/dev --backend embedding --cues cues/set-a --cue-margin 0.03 --table
 
 For every world file in the split folder: a fresh temporary store, the 60 memories written through the
 real gateway in process (LocalClient.from_config, remember_messages, `time` = the memory's date, at most
@@ -18,6 +19,14 @@ holds the `linked` stage (it adds, for a store that has `neighbours`, the memori
 delivered ones); off is the same list without `linked`, so before and after the stage are measured through
 the real gateway. The --links flags below are another thing: an experiment that adds neighbours on top of
 whatever was delivered, after the fact, outside the gateway.
+
+--cues FOLDER (repeatable) writes recall cues with the memories: a folder holds `<world name>.json` =
+{memory id: [cue, ...]}, and a memory is written with the cues of all the given folders, in order (at most 6 in
+all; more, a world without a file in a folder or an unknown memory id stops the run, naming the world).
+--cue-margin N is the `cue_margin` option of the embedding store (of the vector child of a hybrid). --min-score N
+and --ratio N replace the `value` of the gateway's `min_score` stage and the `ratio` of its `relative_score`
+stage for the run (default: the profile's own lines). All four are recorded in the result's settings, and only
+when given: without them the output is what it was.
 
 Query variants, the question test and link expansion live in methods.py. Link expansion (--links) asks for
 the neighbours of the first --link-top delivered memories and adds up to --link-max of them to what was
@@ -74,6 +83,7 @@ import contextlib
 import importlib.util
 import itertools
 import json
+import math
 import os
 import sys
 import tempfile
@@ -103,6 +113,7 @@ from feiyu_memgate.backends.embedding import EmbeddingBackend  # noqa: E402
 from feiyu_memgate.backends.sqlite import SQLiteBackend  # noqa: E402
 from feiyu_memgate.client import LocalClient  # noqa: E402
 from feiyu_memgate.core import stages as stages_module  # noqa: E402
+from feiyu_memgate.model import MAX_CUES  # noqa: E402
 
 BACKENDS = ("sqlite", "embedding", "hybrid")
 TYPES = ("remark-assoc", "remark-named", "follow-up", "quiet")
@@ -118,6 +129,10 @@ DEFAULTS = {
     "remark_profile": "none", "linked": "on", "links": "none", "link_top": 3, "link_max": 2, "link_min_kw": 0.15,
     "link_min_vec": 0.5, "ranks": False,
 }
+# Settings that are in a result only when they are given (a default would put a new key into every result):
+# the cue folders (a list), the cue margin of the embedding store, and a min_score line and relative_score ratio
+# that replace the profile's own.
+OPTIONAL_SETTINGS = ("cues", "cue_margin", "min_score", "ratio")
 
 
 class RunError(Exception):
@@ -131,8 +146,9 @@ def merged_settings(*layers):
     out = dict(DEFAULTS)
     for layer in layers:
         for key, value in (layer or {}).items():
-            if key not in DEFAULTS:
-                raise SystemExit("unknown setting %r (known: %s)" % (key, ", ".join(SETTING_NAMES)))
+            if key not in DEFAULTS and key not in OPTIONAL_SETTINGS:
+                raise SystemExit("unknown setting %r (known: %s)" % (
+                    key, ", ".join(SETTING_NAMES + OPTIONAL_SETTINGS)))
             if value is not None:
                 out[key] = value
     return out
@@ -154,6 +170,22 @@ def check_settings(settings, backend):
     for key in ("link_min_kw", "link_min_vec"):
         if isinstance(settings[key], bool) or not isinstance(settings[key], (int, float)):
             raise SystemExit("%s must be a number" % key)
+    cues = settings.get("cues")
+    if cues is not None:
+        if not isinstance(cues, (list, tuple)) or not cues or not all(isinstance(f, str) for f in cues):
+            raise SystemExit("cues must be a list of cue folders")
+        for folder in cues:
+            if not os.path.isdir(folder):
+                raise SystemExit("%s is not a folder" % folder)
+    for key, low, high in (("cue_margin", 0.0, 0.5), ("ratio", 0.0, 1.0)):
+        value = settings.get(key)
+        if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))
+                                  or not low <= value <= high):
+            raise SystemExit("%s must be a number from %s to %s" % (key, low, high))
+    value = settings.get("min_score")
+    if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float))
+                              or not math.isfinite(value)):
+        raise SystemExit("min_score must be a number")
     if settings["links"] in ("vec", "either") and backend == "sqlite":
         raise SystemExit("--links %s needs the embedding store of the world, which --backend sqlite does not have: "
                          "use --backend embedding or hybrid, or --links kw" % settings["links"])
@@ -178,10 +210,17 @@ def add_setting_arguments(parser):
     parser.add_argument("--link-min-vec", type=float, help="vector neighbour minimum (default 0.5)")
     parser.add_argument("--ranks", action="store_true", default=None,
                         help="also record rank and score of every labelled memory in an unthresholded ranking")
+    parser.add_argument("--cues", action="append", metavar="FOLDER",
+                        help="a folder of <world name>.json = {memory id: [cue, ...]}; write the memories with these "
+                             "cues (repeatable: the cues of all folders, in order, at most 6)")
+    parser.add_argument("--cue-margin", type=float, help="the cue_margin option of the embedding store (0 to 0.5)")
+    parser.add_argument("--min-score", type=float, help="the value of the min_score stage (default: the profile's own)")
+    parser.add_argument("--ratio", type=float,
+                        help="the ratio of the relative_score stage (default: the profile's own)")
 
 
 def settings_from_args(args):
-    return merged_settings({name: getattr(args, name, None) for name in SETTING_NAMES})
+    return merged_settings({name: getattr(args, name, None) for name in SETTING_NAMES + OPTIONAL_SETTINGS})
 
 
 def add_store_arguments(parser):
@@ -209,6 +248,38 @@ def load_world(path):
         if key not in world:
             raise SystemExit("%s: missing %r" % (os.path.basename(path), key))
     return world
+
+
+def load_cues(world, folders):
+    """{memory id: [cue, ...]} of one world from the cue folders, in order (a memory's cues are those of every
+    folder one after the other). RunError, naming the world, for a folder without a file for it, a file that is
+    not {memory id: [text, ...]}, a memory the world does not have, or a memory with more than MAX_CUES cues in
+    all."""
+    name = world["world"]
+    out = {}
+    for folder in folders or ():
+        where = "%s: %s" % (name, os.path.basename(os.path.normpath(folder)))
+        path = os.path.join(folder, name + ".json")
+        if not os.path.isfile(path):
+            raise RunError("%s has no file %s.json" % (where, name))
+        try:
+            with open(path, encoding="utf-8") as handle:
+                rows = json.load(handle)
+        except ValueError:
+            raise RunError("%s/%s.json is not valid JSON" % (where, name)) from None
+        if not isinstance(rows, dict):
+            raise RunError("%s/%s.json must be {memory id: [cue, ...]}" % (where, name))
+        for mid, cues in rows.items():
+            if mid not in world["memories"]:
+                raise RunError("%s/%s.json names the memory %s, which the world does not have" % (where, name, mid))
+            if not isinstance(cues, list) or not all(isinstance(cue, str) for cue in cues):
+                raise RunError("%s/%s.json: the cues of %s must be a list of texts" % (where, name, mid))
+            out.setdefault(mid, []).extend(cues)
+    for mid, cues in out.items():
+        if len(cues) > MAX_CUES:
+            raise RunError("%s: the memory %s has %d cues in all the cue folders, at most %d" % (
+                name, mid, len(cues), MAX_CUES))
+    return out
 
 
 @contextlib.contextmanager
@@ -240,10 +311,12 @@ class _Warnings:
             self.lines.append(str(fmt))
 
 
-def store_spec(backend, directory, url, model):
+def store_spec(backend, directory, url, model, cue_margin=None):
     keyword = {"type": "sqlite", "path": os.path.join(directory, "keyword.db")}
     vector = {"type": "embedding", "path": os.path.join(directory, "vector.db"), "url": url, "model": model,
               "timeout": EMBED_TIMEOUT}
+    if cue_margin is not None:
+        vector["cue_margin"] = cue_margin
     if backend == "sqlite":
         return keyword
     if backend == "embedding":
@@ -254,12 +327,13 @@ def store_spec(backend, directory, url, model):
 class Session:
     """One world: its store files, the gateways over them, the maps from refs to memory ids, the neighbour stores."""
 
-    def __init__(self, world, backend, url, model, directory):
+    def __init__(self, world, backend, url, model, directory, cues=None, cue_margin=None):
         self.world = world
         self.backend = backend
         self.directory = directory
-        self.spec = store_spec(backend, directory, url, model)
+        self.spec = store_spec(backend, directory, url, model, cue_margin)
         self.memories = world["memories"]
+        self.cues = load_cues(world, cues)  # {memory id: [cue, ...]}, empty without --cues
         self.by_text = {m["text"]: mid for mid, m in self.memories.items()}
         self.refs = {}
         self.warnings = _Warnings()
@@ -270,12 +344,21 @@ class Session:
 
     # ---- gateways
 
-    def client(self, profile, limit, linked="on"):
-        key = (profile, limit, linked)
+    def client(self, profile, limit, linked="on", min_score=None, ratio=None):
+        key = (profile, limit, linked, min_score, ratio)
         if key not in self._clients:
             recall = {"profile": profile}
-            if linked == "off":  # the gateway's default list without the `linked` stage
-                recall["stages"] = [name for name in stages_module.DEFAULT_STAGES if name != "linked"]
+            if linked == "off" or min_score is not None or ratio is not None:
+                names = [name for name in stages_module.DEFAULT_STAGES if linked != "off" or name != "linked"]
+                specs = []  # the gateway's default list (without `linked` when off), with the given lines
+                for name in names:
+                    if name == "min_score" and min_score is not None:
+                        specs.append({"type": "min_score", "value": min_score})
+                    elif name == "relative_score" and ratio is not None:
+                        specs.append({"type": "relative_score", "ratio": ratio})
+                    else:
+                        specs.append(name)
+                recall["stages"] = specs
             config = {
                 "stores": {"private": self.spec},
                 # no rate limit that could stop a long run; no daily cap is set either
@@ -292,6 +375,13 @@ class Session:
     def store(self):
         return next(iter(self._clients.values())).gateway.stores["private"]
 
+    def message(self, mid, memory):
+        """The message that writes one memory: its text, its date and, when --cues gave it some, its cues."""
+        message = {"role": "user", "content": memory["text"], "time": memory["date"]}
+        if self.cues.get(mid):
+            message["cues"] = list(self.cues[mid])
+        return message
+
     def _write(self, client):
         store = client.gateway.stores["private"]
         if self.backend != "sqlite":
@@ -300,8 +390,7 @@ class Session:
         with counted_ids():
             for start in range(0, len(rows), WRITE_BATCH):
                 batch = rows[start:start + WRITE_BATCH]
-                status = client.remember_messages(
-                    [{"role": "user", "content": m["text"], "time": m["date"]} for _, m in batch])
+                status = client.remember_messages([self.message(mid, m) for mid, m in batch])
                 if status != "saved":
                     raise RunError("%s: writing memories %s..%s gave %r (%s)" % (
                         self.world["world"], batch[0][0], batch[-1][0], status, "; ".join(self.warnings.lines[-3:])))
@@ -429,7 +518,8 @@ def run_case(session, case, settings, verbose=False):
     profile = settings["profile"]
     if settings["remark_profile"] == "precise" and not methods.is_question(message):
         profile = "precise"
-    client = session.client(profile, settings["limit"], settings["linked"])
+    client = session.client(profile, settings["limit"], settings["linked"], settings.get("min_score"),
+                            settings.get("ratio"))
     delivered = session.lookup(client, queries, settings["limit"], case["id"]) if queries else []
     delivered_ids = list(dict.fromkeys(mid for mid, _ in delivered))
     added = expansion(session, settings, delivered_ids)
@@ -456,11 +546,16 @@ def run_split(split, backend, url, model, settings_list, verbose=False):
     asked for every setting, so a grid costs one embedding pass per world."""
     for settings in settings_list:
         check_settings(settings, backend)
+    # the cues and the margin belong to the store files, which one run writes once for every setting
+    shared = [(s.get("cues"), s.get("cue_margin")) for s in settings_list]
+    if any(item != shared[0] for item in shared):
+        raise SystemExit("the settings of one run must all have the same --cues and --cue-margin")
+    cues, cue_margin = shared[0] if shared else (None, None)
     results = [{"settings": settings, "cases": []} for settings in settings_list]
     for path in world_files(split):
         world = load_world(path)
         with tempfile.TemporaryDirectory(prefix="chat-bench-", ignore_cleanup_errors=True) as directory:
-            session = Session(world, backend, url, model, directory)
+            session = Session(world, backend, url, model, directory, cues, cue_margin)
             try:
                 for result in results:
                     for case in world["cases"]:
@@ -592,6 +687,8 @@ def format_table(summary):
 
 def result_document(result, split, backend, url, model):
     settings = dict(result["settings"], backend=backend, split=os.path.basename(os.path.normpath(split)))
+    if "cues" in settings:  # folders by name, like the split
+        settings["cues"] = [os.path.basename(os.path.normpath(folder)) for folder in settings["cues"]]
     if backend != "sqlite":
         settings.update(model=model, url=url)
     return {"settings": settings, "cases": result["cases"], "summary": result["summary"]}
