@@ -195,6 +195,7 @@ bench/chat/
   standing_tool.py     给记忆标类型、写常驻题的小工具：show、set-cases、set-labels、agree
   standing.py          量常驻题：每道题交出来哪些记忆，直接相关的有没有交出来
   time_tool.py         写 updates、dated 和 partials 用的小工具：show、set-updates、set-dated、set-partials、ranges
+  timecases.py         量 dated、updates、partials 和带固定“今天”的普通题：dated、updates、partials、regular
   DATE-PHRASES.md      日期词的意思：每个词在某一天指哪一段时间
   replies/             回复质量的评估：脚本和任务单（见下面“回复质量”）
   dev/<世界>.json      开发集：选规则、调参数只看这里
@@ -246,6 +247,24 @@ python -B bench/chat/run.py --split bench/chat/dev --backend hybrid --url <embed
 `run.py` 的 `--limit` 默认是 5，记录的结果都是这样量的。网关的默认条数现在是 8，加 `--limit 8` 量的就是这个默认值。
 
 `--linked off` 是去掉 `linked` 步骤的默认管线，用来和现在的默认（`on`）比。`methods.py`、`sweep.py`、`vector_lab.py`、`model_lab.py`、`session_lab.py` 是实验用的：把一种改法做成可以对比的变体，在开发集上扫参数。它们不是产品代码。`model_lab.py` 比的是要靠语言模型的做法，模型写的文字作为文件交给它，它自己不调用模型。`session_lab.py` 按轮回放 `sessions`，量的是一段对话里的事：晚一轮才到的记忆、历史被压缩、隔天新开对话。`noise.py` 是这两个脚本共用的几种过滤规则（只从结果里往下拿记忆）。已经量过的做法和结果见 [docs/design/2026-11-18-linked-recall.md](../../docs/design/2026-11-18-linked-recall.md) 、[docs/design/2026-11-18-recall-with-a-model.md](../../docs/design/2026-11-18-recall-with-a-model.md) 、[docs/design/2026-11-18-sessions.md](../../docs/design/2026-11-18-sessions.md) 和 [docs/design/2026-11-21-noise.md](../../docs/design/2026-11-21-noise.md)。
+
+### 带日期的话、事实变了、只变了一半
+
+`timecases.py` 量上面“事实变了和带日期的话”一节的三个列表，外加一组带固定“今天”的普通题。它们同样通过真实的网关（进程内）跑：每个世界一个新的临时存储，记忆只通过网关写一次，查找走网关自己的召回；输出只有编号和数字，不打印记忆原文和主人的话。
+
+```bash
+python -B bench/chat/timecases.py dated --split bench/chat/dev --backend hybrid --url <embeddings 接口> --model bge-m3 --stage on
+python -B bench/chat/timecases.py updates --split bench/chat/dev --backend hybrid --url <embeddings 接口> --model bge-m3 --marks oracle --superseded drop
+python -B bench/chat/timecases.py partials --split bench/chat/dev --backend hybrid --url <embeddings 接口> --model bge-m3 --marks oracle --superseded after
+python -B bench/chat/timecases.py regular --split bench/chat/dev --backend hybrid --url <embeddings 接口> --model bge-m3 --stage on
+```
+
+- `dated`：每个世界的 `dated` 题各用自己的 `today` 查一遍。每题一条记录：交出来的编号、网关的日期解析器从这句话里读出的范围，以及它和标注的 `range` 是否相同（`parsed`）；`recall`（直接记忆交出来的比例，没有直接记忆的题为空）、`all`（直接记忆全部交出来为 1）、`items`、`noise`（交出来的既不是直接记忆也不在 `also_ok` 里的条数）、`quiet`（什么也没交为 1）。不加 `--stage on` 是网关的默认管线；加了就在 `linked` 之后放 `date_range` 步骤，选项是 `--mode`（`prefer` 或 `only`）、`--add`、`--add-when`（`none` 或 `always`）、`--add-for`（`past` 或 `any`）。
+- `updates`：先写完世界的记忆，再按日期顺序写每条 `updates` 的 `new` 记忆，然后查每条的两句 `asks`。`--marks none`（默认）原样写入；`--marks oracle` 另把每条 `change` 的旧记忆直接在存储里标成“已被新的取代”，是标记能做到的上限；`--marks 文件夹` 读 `文件夹/<世界>.json`（条目编号到 `{"replaces": "原话"}`，是聊天模型写进工具参数的那句话），随写入一起发给网关，由网关决定标哪条。每句 ask 一条记录：`new`、`old`（交出来为 1）、`stale_only`（只有旧的没有新的）、`old_first`（两条都在而旧的在前）、`both`；另按条目记下标到了哪条（`right`、`wrong`、`none`）。
+- `partials`：一条记忆里两件事只变了一件，之后的话需要没变的那件，这条记忆还交不交出来。`--marks` 同上，`--partials 文件夹` 改读 `文件夹/<世界>.json` 里的同样形状的列表，不用世界文件里的。每题一条记录和汇总：`marked`（标对的条数）、`kept`（旧记忆仍交出来的比例）、`new`、`new_first`（两条都在而新的在前）。
+- `regular`：世界里的普通题（闲聊、追问、该安静的）经 `run.py` 的 `run_case` 跑，汇总也是 `run.py` 的。“今天”定为世界里最晚一条记忆的后一天，`--today-after 0` 改为当天，让“昨天”“最近”这样的词遇到的记忆和实际用起来一样。
+- `--superseded off|drop|after`（`updates`、`partials`、`regular`）：把网关默认管线里的 `superseded` 步骤拿掉，或指定它的 `mode`；不写就是网关自己的默认。`--limit` 是每次查找要的条数（默认 8），`--out` 把设置、逐条记录和汇总写成 JSON。
+- `--backend sqlite` 是关键词存储，不要向量服务；`embedding` 和 `hybrid` 要一个兼容 OpenAI 的嵌入接口，用 `--url` 和 `--model` 给出（默认 `http://127.0.0.1:11434/v1` 和 `bge-m3`）。
 
 ## 回复质量
 
