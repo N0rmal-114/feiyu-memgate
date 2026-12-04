@@ -554,7 +554,8 @@ class Linked(RecallStage):
 
 DATE_RANGE_WAIT = 1.0  # seconds all the listings of one request may take together at most
 DATE_RANGE_MODES = ("prefer", "only")
-DATE_RANGE_WHEN = ("none", "always", "bare")
+DATE_RANGE_WHEN = ("none", "always")
+DATE_RANGE_FOR = ("past", "any")
 MAX_DATE_LISTING = 50  # the most memories one `dated` call may list (backends.base.MAX_DATED)
 
 
@@ -586,8 +587,10 @@ class DateRange(RecallStage):
       meta["by_date"] = True. Its score is spread evenly between the highest score outside the range (0.0 when
       there is none) and the lowest score inside it (1.0 when there is none), so what is added stands after the
       candidates of the range and before the others, and no score leaves 0..1. `add_when`: "none" (the default)
-      only when no candidate of the range is left at this point, "always", or "bare" only when the sentence without
-      its date phrase has fewer than `bare_chars` meaningful characters (as `tidy.normalize` counts them).
+      only when no candidate of the range is left at this point, or "always". `add_for`: "past" (the default) lists
+      only when the period the phrase names ended before today; a period that contains today or lies ahead
+      ("今天", "这周", "最近", "明天", "下个月") is never listed for (its candidates are still put first or kept by
+      `mode`); "any" lists for every period.
     - The listings of one request together wait at most 1 second and at most half of the time left, through
       ctx.run like the lookups of `linked`. A store that fails or runs out of time is one fault
       "date-range-failed" for the access log (names and exception types only: never the query, a date, a text or
@@ -604,14 +607,14 @@ class DateRange(RecallStage):
     checked against the audience, read, redacted and counted like any other candidate. It is not a default stage:
     a gateway that does not name it answers byte for byte as before.
 
-    Options: mode ("prefer" or "only"; default "prefer"), add (0 to 8, default 4), add_when ("none", "always" or
-    "bare"; default "none"), bare_chars (1 to 50, default 6), future (default true; false makes a phrase about the
+    Options: mode ("prefer" or "only"; default "prefer"), add (0 to 8, default 4), add_when ("none" or "always";
+    default "none"), add_for ("past" or "any"; default "past"), future (default true; false makes a phrase about the
     future count as no phrase), utc_offset_hours (default None), clock (default the UTC clock).
     """
 
     after = ("min_score", "relative_score")
 
-    def __init__(self, mode="prefer", add=4, add_when="none", bare_chars=6, future=True, utc_offset_hours=None,
+    def __init__(self, mode="prefer", add=4, add_when="none", add_for="past", future=True, utc_offset_hours=None,
                  clock=None):
         if mode not in DATE_RANGE_MODES:
             raise ConfigError("date_range: mode must be one of %s" % ", ".join(DATE_RANGE_MODES))
@@ -619,8 +622,8 @@ class DateRange(RecallStage):
             raise ConfigError("date_range: add must be a whole number from 0 to 8")
         if add_when not in DATE_RANGE_WHEN:
             raise ConfigError("date_range: add_when must be one of %s" % ", ".join(DATE_RANGE_WHEN))
-        if not _whole(bare_chars, 1, 50):
-            raise ConfigError("date_range: bare_chars must be a whole number from 1 to 50")
+        if add_for not in DATE_RANGE_FOR:
+            raise ConfigError("date_range: add_for must be one of %s" % ", ".join(DATE_RANGE_FOR))
         if not isinstance(future, bool):
             raise ConfigError("date_range: future must be true or false")
         if utc_offset_hours is not None and (isinstance(utc_offset_hours, bool)
@@ -632,7 +635,7 @@ class DateRange(RecallStage):
         self.mode = mode
         self.add = add
         self.add_when = add_when
-        self.bare_chars = bare_chars
+        self.add_for = add_for
         self.future = future
         self.utc_offset_hours = utc_offset_hours
         self.clock = clock or _utc_now
@@ -652,10 +655,6 @@ class DateRange(RecallStage):
         if now.tzinfo is not None:
             now = now.astimezone(datetime.timezone.utc)
         return (now + datetime.timedelta(hours=self.utc_offset_hours or 0)).date()
-
-    def _bare(self, query, span):
-        """True when the query without its date phrase has fewer than `bare_chars` meaningful characters."""
-        return len(tidy.normalize(query[:span[0]] + query[span[1]:])) < self.bare_chars
 
     def _prepared(self, candidates, ctx):
         found = dates.find_range(ctx.query, self._today(ctx))
@@ -679,8 +678,8 @@ class DateRange(RecallStage):
         high = min((scores[id(c)] for c in inside), default=1.0)
         low = max((scores[id(c)] for c in outside), default=0.0)
         room = min(self.add, ctx.limit - len(inside))
-        wanted = room > 0 and (self.add_when == "always" or (self.add_when == "none" and not inside)
-                               or (self.add_when == "bare" and self._bare(ctx.query, found.span)))
+        over = self.add_for == "any" or found.end < self._today(ctx)
+        wanted = over and room > 0 and (self.add_when == "always" or not inside)
         added = self._listed(candidates, first, last, room, ctx) if wanted else []
         listed = []
         for place, (source, store, hit) in enumerate(added, 1):

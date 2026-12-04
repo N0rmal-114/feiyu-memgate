@@ -129,19 +129,20 @@ class EngineTest(unittest.TestCase):
 class OptionsTest(unittest.TestCase):
     def test_the_defaults(self):
         stage = stages.DateRange()
-        self.assertEqual((stage.mode, stage.add, stage.add_when, stage.bare_chars, stage.future, stage.utc_offset_hours),
-                         ("prefer", 4, "none", 6, True, None))
+        self.assertEqual((stage.mode, stage.add, stage.add_when, stage.add_for, stage.future, stage.utc_offset_hours),
+                         ("prefer", 4, "none", "past", True, None))
 
     def test_the_ranges(self):
         for options in ({"mode": "only"}, {"mode": "prefer"}, {"add": 0}, {"add": 8}, {"add_when": "always"},
-                        {"add_when": "bare"}, {"add_when": "none"}, {"bare_chars": 1}, {"bare_chars": 50},
+                        {"add_when": "none"}, {"add_for": "past"}, {"add_for": "any"},
                         {"future": False}, {"utc_offset_hours": -12}, {"utc_offset_hours": 14},
                         {"utc_offset_hours": 8}, {"utc_offset_hours": 5.5}, {"utc_offset_hours": 0},
                         {"utc_offset_hours": None}, {"clock": lambda: datetime.datetime.now(datetime.timezone.utc)}):
             stages.DateRange(**options)
         for options in ({"mode": "x"}, {"mode": None}, {"mode": 1}, {"add": -1}, {"add": 9}, {"add": 1.5},
-                        {"add": True}, {"add": "4"}, {"add_when": "x"}, {"add_when": True}, {"bare_chars": 0},
-                        {"bare_chars": 51}, {"bare_chars": True}, {"bare_chars": 2.5}, {"future": "yes"},
+                        {"add": True}, {"add": "4"}, {"add_when": "x"}, {"add_when": True},
+                        {"add_when": "bare"}, {"add_for": "x"}, {"add_for": None}, {"add_for": True},
+                        {"add_for": "Past"}, {"future": "yes"},
                         {"future": 1}, {"future": None}, {"utc_offset_hours": True}, {"utc_offset_hours": "8"},
                         {"utc_offset_hours": 15}, {"utc_offset_hours": -13}, {"utc_offset_hours": float("nan")},
                         {"utc_offset_hours": float("inf")}, {"clock": "now"}):
@@ -453,24 +454,45 @@ class ListingTest(Case):
         self.assertEqual(self.ids(out)[0], "r")
         self.assertEqual(len(out), 5)
 
-    def test_add_when_bare_lists_when_the_sentence_without_its_phrase_is_short(self):
-        options = {"add_when": "bare"}
-        for query, listed in (("上周", True), ("上周？", True), ("上周啊", True), ("上周 ！ ！", True),
-                              ("我们上周聊了啥", True),               # 5 meaningful characters: fewer than 6
-                              ("我们上周聊了什么", False),             # 6: not fewer
-                              ("上周我都忙了些啥", False), ("what did we do last week?", False),
-                              ("last week?", True), ("last week, anything?", False), ("Last Week", True)):
-            with self.subTest(query=query):
-                _, _, stores = self.run_stage([cand("r", 0.9, "2026-11-24")], options, query=query)
-                self.assertEqual(len(stores["s"].calls), 1 if listed else 0)
+    def test_add_when_bare_and_bare_chars_are_gone(self):
+        for options in ({"type": "date_range", "add_when": "bare"}, {"type": "date_range", "bare_chars": 6}):
+            with self.assertRaises(ConfigError, msg=options):
+                registry.create("recall_stage", options)
+        with self.assertRaises(ConfigError) as caught:
+            registry.create("recall_stage", {"type": "date_range", "bare_chars": 6})
+        self.assertIn("bare_chars", str(caught.exception))
+        with self.assertRaises(ConfigError) as caught:
+            stages.DateRange(add_when="bare")
+        self.assertEqual(str(caught.exception), "date_range: add_when must be one of none, always")
+        self.assertFalse(hasattr(stages.DateRange, "_bare"))
 
-    def test_bare_chars_moves_the_line(self):
-        _, _, stores = self.run_stage([], {"add_when": "bare", "bare_chars": 2}, query="我们上周聊了啥")
+    def test_add_for_must_be_past_or_any(self):
+        with self.assertRaises(ConfigError) as caught:
+            stages.DateRange(add_for="x")
+        self.assertEqual(str(caught.exception), "date_range: add_for must be one of past, any")
+
+    def test_add_for_past_lists_only_for_a_period_that_is_over(self):
+        for query, listed in (("上周", True), ("昨天", True), ("上个月", True), ("去年", True), ("last week", True),
+                              ("今天", False), ("这周", False), ("最近", False), ("明天", False),
+                              ("下个月", False), ("这个月", False), ("this week", False), ("next week", False)):
+            with self.subTest(query=query):
+                _, _, stores = self.run_stage([], query=query)
+                self.assertEqual(len(stores["s"].calls), 1 if listed else 0)
+                _, _, stores = self.run_stage([], {"add_for": "any"}, query=query)
+                self.assertEqual(len(stores["s"].calls), 1)
+
+    def test_add_for_past_with_add_when_always_still_does_not_list_for_the_present(self):
+        _, _, stores = self.run_stage([], {"add_when": "always"}, query="今天")
         self.assertEqual(stores["s"].calls, [])
-        _, _, stores = self.run_stage([], {"add_when": "bare", "bare_chars": 2}, query="我上周")
-        self.assertEqual(len(stores["s"].calls), 1)
-        _, _, stores = self.run_stage([], {"add_when": "bare", "bare_chars": 50}, query="我们上周聊了什么事情啊今天好热")
-        self.assertEqual(len(stores["s"].calls), 1)
+
+    def test_add_for_past_still_puts_the_candidates_of_the_period_first(self):
+        cands = [cand("o", 0.9, "2026-11-01"), cand("t", 0.5, "2026-12-04")]
+        out, _, stores = self.run_stage(cands, query="今天")
+        self.assertEqual(self.ids(out), ["t", "o"])
+        self.assertEqual([c.score for c in out], [0.9, 0.5])
+        self.assertEqual(stores["s"].calls, [])
+        out, _, _ = self.run_stage(cands, {"mode": "only"}, query="今天")
+        self.assertEqual(self.ids(out), ["t"])
 
     def test_add_when_none_does_not_look_at_the_rest_of_the_sentence(self):
         _, _, stores = self.run_stage([], query="上周我们聊了很多很多很多事情吧")
@@ -613,7 +635,7 @@ class RecallTest(Case):
         for with_stage, expected in ((False, []), (True, ["film", "park"])):
             with self.subTest(with_stage=with_stage):
                 ctx = RecallContext("上周我都忙了些啥", 5, pool=self.pool, context={"today": TODAY}, notes=[])
-                out = recall({"s": self.store()}, self.pipeline(with_stage=with_stage, add_when="bare", bare_chars=8), ctx)
+                out = recall({"s": self.store()}, self.pipeline(with_stage=with_stage, add_when="always"), ctx)
                 self.assertEqual([r["id"] for r in out["results"]], expected)
 
     def test_the_added_memories_are_read_cleaned_and_counted_like_any_other(self):

@@ -1273,8 +1273,8 @@ class RecallStage:
 |---|---|---|
 | `mode` | `"prefer"` | `"prefer"`：属于这段日子的候选先，别的在后（分数在候选之间交换，分数的集合不变，原来的分数记在 `meta["similarity"]`）；`"only"`：别的丢掉 |
 | `add` | `4` | 0 到 8：最多列出补进来几条；`0` 不列 |
-| `add_when` | `"none"` | 什么时候列：`"none"` 只在没有属于这段日子的候选时；`"always"`；`"bare"` 只在去掉日期说法后有意义的字不到 `bare_chars` 个时 |
-| `bare_chars` | `6` | 1 到 50，给 `"bare"` 用 |
+| `add_when` | `"none"` | 什么时候列：`"none"` 只在没有属于这段日子的候选时；`"always"` |
+| `add_for` | `"past"` | 对哪些日子列：`"past"` 只在这段日子已经过完（结束的那天早于今天）时列；`"any"` 对每一段都列。不影响 `mode` 的排序 |
 | `future` | `true` | `false`：关于将来的说法（“明天”“next week”）当作没有说法 |
 | `utc_offset_hours` | 不写 | -12 到 14 的数：主人那边时钟的偏移，用来算“今天”；不写按 UTC |
 
