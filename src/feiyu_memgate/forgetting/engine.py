@@ -249,30 +249,59 @@ class Forgetting:
                 row["failed"] += 1
         return row
 
+    def forget_now(self, key, store, refs, now=None):
+        """Forget these memories at once, whatever their retention and even when pinned: the order and the state
+        left behind are a sweep's (read the record, write the archive, delete from the store, drop the ledger row;
+        a failure leaves that memory where it is), so `restore` brings one back. Returns numbers only:
+        {"forgotten": n, "missing": refs the store does not hold, "failed": refs left in place}. ValueError for a
+        store without the capabilities forgetting needs (see `supports`)."""
+        if not supports(store):
+            raise ValueError("the store lacks refs, delete or put")
+        now = self.wall() if now is None else now
+        dates: dict[Any, Any] = {}
+        for ref, date in store.refs():
+            dates.setdefault(ref, date)
+        report = {"forgotten": 0, "missing": 0, "failed": 0}
+        refs = list(dict.fromkeys(refs))
+        entries = self.ledger.get_many(key, refs) if refs else {}
+        for ref in refs:
+            if ref not in dates:
+                report["missing"] += 1
+            elif self._forget(key, store, ref, dates[ref], entries.get(ref), now):
+                report["forgotten"] += 1
+            else:
+                report["failed"] += 1
+        return report
+
     def forget_limit(self, size):
         """How many memories one sweep may forget in a store holding `size` memories."""
         return max(int(self.max_forget_min), int(math.floor(self.max_forget_fraction * size + 1e-9)))
 
     def _forget(self, key, store, ref, date, entry, now):
         try:
-            fields = {}
+            fields: dict[str, Any] = {}
+            cues: list[str] = []
             record = getattr(store, "record", None)
             if callable(record):
                 try:
                     row = record(ref)
                     text, fields = row["text"], dict(row.get("fields") or {})
+                    cues = [cue for cue in (row.get("cues") or ()) if isinstance(cue, str)]
                 except Exception:  # noqa: BLE001 - a store that cannot give the record is archived as before
-                    text, fields = store.read(ref), {}
+                    text, fields, cues = store.read(ref), {}, []
             else:
                 text = store.read(ref)
             if not isinstance(text, str):
                 return False
+            # Only what the memory has is named: an archive written for memories without fields or cues is
+            # called exactly as before.
+            extra: dict[str, Any] = {}
             if fields:
-                self.archive.add(key, ref, text, date, entry.uses if entry else 0, now,
-                                 now + self.archive_days * DAY, fields=fields)
-            else:
-                self.archive.add(key, ref, text, date, entry.uses if entry else 0, now,
-                                 now + self.archive_days * DAY)
+                extra["fields"] = fields
+            if cues:
+                extra["cues"] = cues
+            self.archive.add(key, ref, text, date, entry.uses if entry else 0, now,
+                             now + self.archive_days * DAY, **extra)
         except Exception:  # noqa: BLE001 - nothing was deleted, so nothing is lost
             return False
         try:
@@ -304,7 +333,8 @@ class Forgetting:
         """Write an archived memory back to its store and address. False when it is not archived.
 
         A store that keeps record fields gets the memory's archived fields back; one archived before records
-        had an audience is restored with the store's declared audience (never with none)."""
+        had an audience is restored with the store's declared audience (never with none). A store that keeps
+        recall cues gets the archived cues back."""
         record = self.archive.get(key, ref)
         if record is None:
             return False
@@ -312,10 +342,13 @@ class Forgetting:
         fields = dict(record.fields)
         if keeps and "audience" not in fields and self.audience_of(key) is not None:
             fields["audience"] = self.audience_of(key)
+        extra: dict[str, Any] = {}
         if fields and keeps:
-            store.put(record.text, ref=ref, date=record.date, fields=fields)
-        else:
-            store.put(record.text, ref=ref, date=record.date)
+            extra["fields"] = fields
+        cues = list(getattr(record, "cues", None) or ())
+        if cues and getattr(store, "stores_cues", False) is True:
+            extra["cues"] = cues
+        store.put(record.text, ref=ref, date=record.date, **extra)
         self.ledger.revive(key, ref, self.wall())
         self.archive.remove(key, ref)
         return True

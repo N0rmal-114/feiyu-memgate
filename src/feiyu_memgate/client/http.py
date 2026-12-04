@@ -31,7 +31,9 @@ import urllib.parse
 
 # The gateway's own rule for a message's optional keys, one definition (a small file of pure checks:
 # it loads the model and nothing of the gateway's running parts).
-from ..model import REQUEST_FIELDS, clean_cues, clean_history, valid_request_field
+from ..model import (MANAGE_DEFAULT_LIMIT, REQUEST_FIELDS, clean_cues, clean_history, clean_manage_query,
+                     valid_manage_id, valid_manage_limit, valid_manage_offset, valid_manage_source,
+                     valid_request_field)
 
 RECALL_LIMIT = 8
 MAX_QUERY_CHARS = 500       # gateway limit for /v1/recall
@@ -45,6 +47,8 @@ USED_TIMEOUT = 5.0
 STANDING_TIMEOUT = 7.0      # gateway's own deadline is 5s
 CORE_MARKS = ("add", "remove", "none")  # the marks of POST /v1/standing/core
 REMEMBER_TIMEOUT = 12.0     # gateway's own deadline is 10s
+MANAGE_TIMEOUT = 7.0        # gateway's own deadline for the two reads is 5s
+MANAGE_WRITE_TIMEOUT = 12.0  # and 10s for changing cues
 MAX_RESPONSE_BYTES = 256 * 1024
 MAX_ERROR_BYTES = 4096
 
@@ -490,3 +494,88 @@ class MemoryClient:
                                    time.monotonic() + timeout, "core-mark", tenant_id)
         changed = data.get("changed") if outcome == OK and data and data.get("status") == "ok" else None
         return changed if isinstance(changed, int) and not isinstance(changed, bool) and changed >= 0 else None
+
+    def _manage_payload(self, speaker, context, what):
+        """The start of the body of a management call, or None (a warning, nothing sent) when the speaker or the
+        context is one the gateway would refuse."""
+        if not isinstance(speaker, str) or not 0 < len(speaker) <= MAX_SPEAKER_CHARS:
+            self.log.warning("memory %s not sent: bad speaker", what)
+            return None
+        if context is not None and not isinstance(context, dict):
+            self.log.warning("memory %s not sent: bad context", what)
+            return None
+        payload: dict[str, object] = {"speaker": speaker}
+        if context is not None:
+            payload["context"] = context
+        return payload
+
+    def list_memories(self, speaker, *, source=None, query=None, offset=0, limit=MANAGE_DEFAULT_LIMIT, context=None,
+                      tenant_id=None, timeout=MANAGE_TIMEOUT):
+        """Look through the stored memories as the owner (POST /v1/memories/list; only for a client the gateway
+        allows `manage`, and only when `speaker`, an account, is the owner in person). `source` picks one store,
+        `query` keeps the memories whose text or a cue holds it (1 to 200 characters after trimming), `offset` and
+        `limit` (1 to 50) page through the result, newest first. Returns the gateway's answer, {"memories": [...],
+        "total": int, "offset": int, "stores": [...]}, an empty dict on any failure; arguments the gateway would
+        refuse are not sent. Never raises."""
+        payload = self._manage_payload(speaker, context, "list")
+        if payload is None:
+            return {}
+        if source is not None and not valid_manage_source(source):
+            self.log.warning("memory list not sent: bad source")
+            return {}
+        if query is not None:
+            query = clean_manage_query(query)
+            if query is None:
+                self.log.warning("memory list not sent: bad query")
+                return {}
+        if not valid_manage_offset(offset) or not valid_manage_limit(limit):
+            self.log.warning("memory list not sent: bad offset or limit")
+            return {}
+        for key, value in (("source", source), ("query", query)):
+            if value is not None:
+                payload[key] = value
+        payload["offset"], payload["limit"] = offset, limit
+        data, outcome = self._post("/v1/memories/list", payload, time.monotonic() + timeout, "list", tenant_id)
+        if outcome != OK or not data:
+            return {}
+        memories, total, shown, stores = (data.get(key) for key in ("memories", "total", "offset", "stores"))
+        if (not isinstance(memories, list) or not isinstance(stores, list)
+                or any(not isinstance(n, int) or isinstance(n, bool) for n in (total, shown))):
+            return {}
+        return {"memories": [m for m in memories if isinstance(m, dict)], "total": total, "offset": shown,
+                "stores": [s for s in stores if isinstance(s, dict)]}
+
+    def get_memory(self, speaker, source, ref, *, context=None, tenant_id=None, timeout=MANAGE_TIMEOUT):
+        """One stored memory whole as the owner (POST /v1/memories/get): {"id", "source", "text", "length",
+        "date"?, "fields"?, "cues"?}. An empty dict on any failure (no such memory included); arguments the
+        gateway would refuse are not sent. Never raises."""
+        payload = self._manage_payload(speaker, context, "get")
+        if payload is None:
+            return {}
+        if not valid_manage_source(source) or not valid_manage_id(ref):
+            self.log.warning("memory get not sent: bad source or id")
+            return {}
+        payload.update({"source": source, "id": ref})
+        data, outcome = self._post("/v1/memories/get", payload, time.monotonic() + timeout, "get", tenant_id)
+        memory = data.get("memory") if outcome == OK and data else None
+        return dict(memory) if isinstance(memory, dict) else {}
+
+    def set_cues(self, speaker, source, ref, cues, *, context=None, tenant_id=None, timeout=MANAGE_WRITE_TIMEOUT):
+        """Replace the recall cues of one stored memory as the owner (POST /v1/memories/cues); an empty list
+        removes them. `cues` are cleaned the way the gateway does (stripped, repeats dropped, 1 to 6 of 1 to 60
+        characters, no line break). Returns the cues now stored (a list, empty when there are none), None on any
+        failure, nothing changed then; arguments the gateway would refuse are not sent. Never raises."""
+        payload = self._manage_payload(speaker, context, "cues")
+        if payload is None:
+            return None
+        if not valid_manage_source(source) or not valid_manage_id(ref):
+            self.log.warning("memory cues not sent: bad source or id")
+            return None
+        clean = [] if isinstance(cues, list) and not cues else clean_cues(cues)
+        if clean is None:
+            self.log.warning("memory cues not sent: the cues break the gateway's rules")
+            return None
+        payload.update({"source": source, "id": ref, "cues": clean})
+        data, outcome = self._post("/v1/memories/cues", payload, time.monotonic() + timeout, "cues", tenant_id)
+        stored = data.get("cues") if outcome == OK and data and data.get("status") == "ok" else None
+        return [c for c in stored if isinstance(c, str)] if isinstance(stored, list) else None

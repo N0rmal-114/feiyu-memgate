@@ -119,7 +119,7 @@ from ..errors import BackendError
 from ..registry import register
 from . import _sqlfile
 from ._sqlfile import SCAN_BATCH, Readers
-from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, clamp01, item_cues, kept_messages,  # noqa: F401
+from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, clamp01, cue_list, item_cues, kept_messages,  # noqa: F401
                    make_hit, message_cues, message_fields, new_receipt, parse_item, parse_record, receipt_ref,
                    require_writable)
 from .base import today as _today
@@ -579,6 +579,39 @@ class EmbeddingBackend(MemoryBackend):
         vectors = self._embed(flat, timeout, ctl, self._doc_prefix)
         rest = iter(vectors[len(texts):])
         return vectors[:len(texts)], [[next(rest) for _ in group] for group in cues]
+
+    def set_cues(self, ref, cues, timeout=None, ctl=None):
+        """Replace the recall cues of the stored memory `ref` with `cues` (an empty list or None removes them).
+        Only the new cues are embedded (one request, before anything is written, so a failing endpoint leaves the
+        store unchanged); the text, its vector, date and fields stay. True when the memory exists, False (nothing
+        embedded, nothing changed) when it does not."""
+        require_writable(self)
+        if not self.stores_cues:
+            raise PermissionError("this store keeps no recall cues")
+        cues = cue_list(cues)
+        with self._read() as db:
+            if db.execute("SELECT 1 FROM memories WHERE ref = ?", (ref,)).fetchone() is None:
+                return False
+        vectors = self._embed(cues, timeout, ctl, self._doc_prefix) if cues else []
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")  # the file's write lock: the counter read below is exact
+            try:
+                if self._db.execute("SELECT 1 FROM memories WHERE ref = ?", (ref,)).fetchone() is None:
+                    self._db.rollback()
+                    return False  # deleted while the cues were being embedded
+                if vectors:
+                    self._bind_dim(len(vectors[0]))
+                    if any(len(vec) != self._dim for vec in vectors):
+                        raise BackendError("embedding size differs from the store")
+                before = _generation(self._db)
+                self._db.execute("INSERT OR REPLACE INTO info (key, value) VALUES ('gen', ?)", (str(before + 1),))
+                _sqlfile.replace_cues(self._db, ref, cues, vectors)
+                self._db.commit()
+            except BaseException:
+                self._db.rollback()
+                raise
+            self._apply(before, (), (), [(ref, vectors)])
+        return True
 
     def _store(self, rows):
         """Write `rows` ((ref, text, date, vector, fields, cues, cue vectors), at least one) in one transaction

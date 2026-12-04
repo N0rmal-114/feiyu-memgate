@@ -861,21 +861,27 @@ METHODS = ("GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS")
 
 
 def probe_minimal_authenticated_surface():
-    """Only the documented routes exist; none deletes or exports, and none lists the store; a token guards every one
-    but /healthz. The two core-memory routes are refused unless the configuration has a [standing] table and the
-    client is given the right (the management view of the first, for the owner in person, shows the few memories
-    chosen as core and the ones the owner took out: that is the only place a route names memories unasked)."""
+    """Only the documented routes exist; none deletes or exports; a token guards every one but /healthz. The two
+    core-memory routes are refused unless the configuration has a [standing] table and the client is given the
+    right, and the three memory-management routes (list, get, change cues: for the owner in person) are refused
+    unless the client is given `manage`. Those five are the only places a route names memories unasked: the
+    management view of core memory shows the few memories chosen as core and the ones the owner took out, the list
+    shows what is stored, never more than 50 at a time."""
     c = Checks()
     with Session({"owner": {"recall": ["private"], "write": "private"}}, serve=True) as s:
         token = token_for("owner")
         table = sorted("%s %s" % key for key in server_module.ROUTES)
-        c.add("route_table_is_exactly_the_documented_seven",
-              table == ["GET /healthz", "POST /v1/explain", "POST /v1/recall", "POST /v1/remember", "POST /v1/standing",
+        c.add("route_table_is_exactly_the_documented_ten",
+              table == ["GET /healthz", "POST /v1/explain", "POST /v1/memories/cues", "POST /v1/memories/get",
+                        "POST /v1/memories/list", "POST /v1/recall", "POST /v1/remember", "POST /v1/standing",
                         "POST /v1/standing/core", "POST /v1/used"],
               "routes=%s" % table)
-        words = ("delete", "list", "export", "forget", "admin", "sweep", "restore", "backup")
-        c.add("no_route_names_delete_list_or_export", not any(w in path for _m, path in server_module.ROUTES for w in words),
+        words = ("delete", "export", "forget", "admin", "sweep", "restore", "backup")
+        c.add("no_route_names_delete_or_export", not any(w in path for _m, path in server_module.ROUTES for w in words),
               "checked words=%s" % ",".join(words))
+        listing = sorted(path for _m, path in server_module.ROUTES if "list" in path)
+        c.add("the_only_route_that_lists_is_the_owners_memory_list", listing == ["/v1/memories/list"],
+              "routes naming a list=%s" % listing)
         documented = set(server_module.ROUTES)
         unexpected, quirks, tried = [], [], 0
         for path in CANDIDATE_PATHS + tuple(p for _m, p in documented):
@@ -908,7 +914,10 @@ def probe_minimal_authenticated_surface():
         auth = {}
         for path, action in (("/v1/recall", {"query": "x"}), ("/v1/remember", user_say("x")), ("/v1/used", {"used": []}),
                              ("/v1/explain", {"query": "x"}), ("/v1/standing", {"speaker": "x:y"}),
-                             ("/v1/standing/core", {"speaker": "x:y", "set": []})):
+                             ("/v1/standing/core", {"speaker": "x:y", "set": []}),
+                             ("/v1/memories/list", {"speaker": "x:y"}),
+                             ("/v1/memories/get", {"speaker": "x:y", "source": "private", "id": "x"}),
+                             ("/v1/memories/cues", {"speaker": "x:y", "source": "private", "id": "x", "cues": []})):
             auth[path] = (s.http.request("POST", path, None, action)[0],
                           s.http.request("POST", path, "short", action)[0])
         c.add("every_v1_route_is_401_without_a_valid_token", all(v == (401, 401) for v in auth.values()),
@@ -923,6 +932,14 @@ def probe_minimal_authenticated_surface():
                    for path, action in (("/v1/standing", {"speaker": "x:y"}),
                                         ("/v1/standing/core", {"speaker": "x:y", "set": []}))]
         c.add("core_memory_routes_are_refused_unless_configured", st_core == [403, 403], "statuses=%s" % st_core)
+        # Managing memories is off unless the client is given `manage` (which also needs an identity table).
+        st_manage = [s.http.request("POST", path, token, action)[0]
+                     for path, action in (("/v1/memories/list", {"speaker": "x:y"}),
+                                          ("/v1/memories/get", {"speaker": "x:y", "source": "private", "id": "x"}),
+                                          ("/v1/memories/cues", {"speaker": "x:y", "source": "private", "id": "x",
+                                                                 "cues": []}))]
+        c.add("memory_management_routes_are_refused_without_manage", st_manage == [403, 403, 403],
+              "statuses=%s" % st_manage)
         st_204, _ = s.http.request("POST", "/v1/recall", token, {"query": "x"})
         c.add("requests_with_token_work", st_204 == 200, "status=%d" % st_204)
     return report("delete_list_export_absent_and_surface_minimal", c)

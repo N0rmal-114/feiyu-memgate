@@ -794,10 +794,13 @@ class ForgettingFieldsTest(EngineCase):
         self.assertEqual(archive.get("s", "r").fields, {"speaker": "mia", "about": "tom 汤"})
         self.assertEqual([r.fields for r in archive.list()], [{}, {}])  # a listing has no content
 
-    def test_the_record_class_has_fields_last_and_positional_construction_works(self):
+    def test_the_record_class_ends_with_fields_then_cues_and_positional_construction_works(self):
+        # New members go to the end, each with a default: the seven positional values of before still make a Record.
         from feiyu_memgate.forgetting.archive import Record
-        self.assertEqual(list(Record.__dataclass_fields__)[-1], "fields")
-        self.assertEqual(Record("s", "r", "t", None, 0, 1.0, 2.0).fields, {})
+        self.assertEqual(list(Record.__dataclass_fields__)[-2:], ["fields", "cues"])
+        record = Record("s", "r", "t", None, 0, 1.0, 2.0)
+        self.assertEqual((record.fields, record.cues), ({}, []))
+        self.assertEqual(Record("s", "r", "t", None, 0, 1.0, 2.0, {"kind": "event"}).fields, {"kind": "event"})
 
     def test_an_old_archive_file_is_upgraded_and_its_rows_restore_without_fields(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -64,7 +64,7 @@ This project was extracted from the memory module of a long-running private comp
 - **Recall path**. After authentication, rate limiting and permission checks, every store the client can read is queried in parallel. Candidates pass through the recall stages in order (by default `min_score` → `relative_score` → `newer_first` → `linked` → `record_audience` → `fill_text` → `drop_oversize` → `redact` → `dedupe` → `budget`) and come back with score, date and source.
 - **Write path**. Length and format are validated, then the write guards run (by default `redact` and `daily_cap`), and the item lands in a shared store or in the current tenant's own store.
 - **Forgetting path** (optional). The ledger records only the address, time and use count, never the text. The sweeper archives memories whose retention has run out, then deletes them.
-- **Interface surface**. Seven routes only: `GET /healthz`, `POST /v1/recall`, `POST /v1/remember`, `POST /v1/used`, the read-only `POST /v1/explain` (what became of each candidate of a recall; off by default, and only for an owner-level client whose configuration turns it on), and the two core-memory routes `POST /v1/standing` and `POST /v1/standing/core` (refused unless the configuration has a `[standing]` table and the client is given the right). There is no network endpoint for deleting or exporting, and none that lists the store. Those operations are available only through the command line on the local machine; the management view of core memory, for the owner in person, shows the few memories chosen as core and the ones the owner took out.
+- **Interface surface**. Ten routes only: `GET /healthz`, `POST /v1/recall`, `POST /v1/remember`, `POST /v1/used`, the read-only `POST /v1/explain` (what became of each candidate of a recall; off by default, and only for an owner-level client whose configuration turns it on), the two core-memory routes `POST /v1/standing` and `POST /v1/standing/core` (refused unless the configuration has a `[standing]` table and the client is given the right), and the three routes with which the owner looks through and manages what is stored, `POST /v1/memories/list`, `/v1/memories/get` and `/v1/memories/cues` (refused unless the client is given `manage`; only for the owner in person, 50 memories a page at most, and they can only replace recall cues). There is no network endpoint for deleting or exporting. Those operations are available only through the command line on the local machine (`feiyu-memgate memories`); the management view of core memory, for the owner in person, shows the few memories chosen as core and the ones the owner took out.
 
 <details>
 <summary>Sequence diagram of one recall</summary>
@@ -879,7 +879,7 @@ Properties beyond retrieval, measured one by one on this project with probe scri
 | Output is bounded, whole or marked excerpt | ✓ | Item limit 10. Within the character budget a memory that fits is delivered whole; one longer than the whole budget is delivered as one excerpt marked with an `excerpt` key (can be switched off, then it is left out whole). A memory over 64 KiB is dropped whole |
 | Forgetting is recoverable | ✓ | A forgotten memory is archived first and can be restored unchanged during the retention period |
 | Writes do not need an LLM | ✓ | With the network disconnected, all writes and recalls on the SQLite path succeed |
-| Minimal network surface, authentication required | ✓ | Only 7 routes. The other 217 combinations of method and path all return 404 or 405 |
+| Minimal network surface, authentication required | ✓ | Only 10 routes. The other 235 combinations of method and path all return 404 or 405 |
 
 How each check was done, the numbers, and the places where a check did not pass are in [bench/results/design/self-check.en.md](bench/results/design/self-check.en.md). The probes were written and run by this project, and they show only that these checks hold on this version.
 
@@ -1147,6 +1147,7 @@ Put the class file next to the configuration file. No installation is needed. Th
 | `feiyu-memgate eval` | Evaluate recall with your own example memories, to help choose score thresholds |
 | `feiyu-memgate mcp` | Serve memory over MCP on standard input and output: a search tool and a remember tool |
 | `feiyu-memgate forget status / sweep / archive / restore / pin / unpin / explain` | Forgetting curve: status, sweep, archive, restore, pin, and explain a single item (memory text is not shown) |
+| `feiyu-memgate memories list / show / export / cues / delete` | The owner looks through, searches and exports what is stored on their own terminal, changes recall cues, or deletes (`show`, `export` and `list --show-text` print memory text) |
 | `feiyu-memgate backup` | Encrypted backup and export |
 | `feiyu-memgate tenants` | Manage tenant key files. `tenants token` mints a token bound to a single tenant |
 
@@ -1182,7 +1183,7 @@ Version 0.1.0. Running the tests needs no installation:
 python -m unittest discover -s tests -t .
 ```
 
-The gateway currently has 3306 tests and the two plugins another 948; they run automatically on Linux and Windows for every push and pull request. The gateway's approach comes from the version that actually ran in the project it was extracted from, but note the following:
+The gateway currently has 3532 tests and the two plugins another 948; they run automatically on Linux and Windows for every push and pull request. The gateway's approach comes from the version that actually ran in the project it was extracted from, but note the following:
 
 - This version, after the rework into a framework, has not yet run in production for a long time.
 - The forgetting curve has been verified only in simulation and is off by default.

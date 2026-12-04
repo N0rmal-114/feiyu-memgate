@@ -16,6 +16,7 @@ Their public names are re-exported here, so this module stays the one place to i
 """
 import collections
 import hmac
+import inspect
 import sys
 import threading
 import time
@@ -27,7 +28,7 @@ from ..core.pool import POOL_SIZE, Pool
 from ..core.recall import BUSY, OK, RECALL_DEADLINE, MAX_WAIT, RecallContext, StageError, call, piece_name, recall
 from ..core.watch import ExtractionWatch, RecallFailures
 from ..errors import WriteRejected
-from ..model import TENANT_STORE, platform_of, valid_account
+from ..model import MANAGE_DEFAULT_LIMIT, TENANT_STORE, clean_cues, platform_of, valid_account
 from . import policies
 from .fields import Refused, request_fields
 # The names below were defined in this module before it was split. They are imported here for
@@ -44,12 +45,16 @@ from .validate import (  # noqa: F401
     MAX_CONTEXT_KEYS, MAX_CONTEXT_KEY_CHARS, MAX_CONTEXT_VALUE_CHARS, MAX_MESSAGE_CHARS, MAX_MESSAGES,
     MAX_QUERY_CHARS, MAX_SPEAKER_CHARS, MAX_TIME_CHARS, MAX_TOTAL_CHARS, MAX_USED, MAX_USED_ID_CHARS,
     MAX_USED_SOURCE_CHARS, BadCues, _BadMessages, _check_shape, _valid_context, _valid_core_marks,
-    _valid_history, _valid_messages, _valid_used)
+    _valid_history, _valid_manage_id, _valid_manage_limit, _valid_manage_offset, _valid_manage_query,
+    _valid_manage_source, _valid_messages, _valid_used)
 
 DEFAULT_LIMIT = 8
 MAX_LIMIT = 10
 USED_DEADLINE = 3.0
 STANDING_DEADLINE = 5.0  # for a whole /v1/standing or /v1/standing/core request
+MANAGE_DEADLINE = 5.0  # for a whole /v1/memories/list or /v1/memories/get request
+MANAGE_WRITE_DEADLINE = 10.0  # for a whole /v1/memories/cues request
+MANAGE_TEXT_CHARS = 300  # how much of a memory's text the list shows
 COLD_RECALL_DEADLINE = 8.0
 COLD_AFTER = 600.0  # a local embedding model is often unloaded after 10 idle minutes
 REMEMBER_DEADLINE = 10.0
@@ -126,6 +131,7 @@ class Gateway:
         policies.check_identity(self.clients, identity)
         self.standing = standing
         policies.check_standing(self.clients, identity, standing)
+        policies.check_manage(self.clients, identity)
         self._tokens, self._minting = self._load_tokens(tokens)
         self.stages = list(stages) if stages is not None else default_stages()
         self.guards = list(guards) if guards is not None else default_guards()
@@ -330,8 +336,9 @@ class Gateway:
     def admit(self, name, action, bound_tenant=None):
         """The checks that need no request body: rate limits, then permission.
         `action` is "recall", "used" (both need the right to recall), "explain" (needs that and the
-        client's explain setting), "remember", "standing" (needs the client's standing setting) or "core" (needs
-        its standing_edit setting; neither needs the right to recall); bound_tenant is as for recall(). Returns a
+        client's explain setting), "remember", "standing" (needs the client's standing setting), "core" (needs
+        its standing_edit setting) or "manage" (needs its manage setting; none of the three needs the right to
+        recall); bound_tenant is as for recall(). Returns a
         Reply to refuse, None to go on.
 
         A tenant-bound client's whole rate limiting happens here, per tenant and in total, because
@@ -366,6 +373,8 @@ class Gateway:
             allowed = policy.standing
         elif action == "core":
             allowed = policy.standing_edit
+        elif action == "manage":  # the owner's management routes: their own setting, not the right to recall
+            allowed = policy.manage
         else:
             allowed = policy.can_recall and (action != "explain" or policy.explain)
         if not allowed:
@@ -792,6 +801,309 @@ class Gateway:
             if key:
                 self.tenant_budget.release(key)
         return Reply(200, {"status": "ok", "changed": changed}, "changed=%d" % changed)
+
+    # ---------------------------------------------------------------- managing memories
+
+    def list_memories(self, name, body, bound_tenant=None):
+        """The owner looks through the stored memories: {"speaker": account, "source"?, "query"?, "offset"?,
+        "limit"?, "context"?, "tenant_id"?}. Replies {"memories": [...], "total", "offset", "stores": [...]} (see
+        docs/api.md). Only for a client with `manage`, and only the owner in person gets an answer (403 for anyone
+        else). bound_tenant: as for recall()."""
+        return self._guarded(self._list_memories, name, body, bound_tenant)
+
+    def get_memory(self, name, body, bound_tenant=None):
+        """One memory whole: {"speaker": account, "source", "id", ...} as for list_memories. Replies
+        {"memory": {...}}."""
+        return self._guarded(self._get_memory, name, body, bound_tenant)
+
+    def set_memory_cues(self, name, body, bound_tenant=None):
+        """Replace the recall cues of one memory: {"speaker": account, "source", "id", "cues": [...]} (an empty list
+        removes them), as for list_memories. Replies {"status": "ok", "cues": [the cues now stored]}."""
+        return self._guarded(self._set_memory_cues, name, body, bound_tenant)
+
+    def _manage_start(self, policy, body, bound_tenant):
+        """(tenant id) for a management request whose client, tenant, context and asker are in order, or the Reply
+        that refuses it. Only the owner in person gets on: the asker is judged before any other field is looked at,
+        so that nobody else learns anything from the errors. A tenant's own store never takes part."""
+        if not policy.manage:
+            return error_reply(403, "forbidden", "forbidden")
+        tenant = self._tenant(policy, body, bound_tenant)
+        if isinstance(tenant, Reply):
+            return tenant
+        tenant_id, _ = tenant
+        if _valid_context(body.get("context")) is None:
+            return error_reply(400, "bad_context", "bad context")
+        owner = self._core_owner(policy, tenant_id, body)
+        if isinstance(owner, Reply):
+            return owner
+        if not owner:
+            return error_reply(403, "forbidden", "forbidden")
+        return tenant_id
+
+    def managed_stores(self, policy):
+        """The names of the shared stores a client with `manage` is about: the ones it recalls from, then the one it
+        writes to, in that order and without repeats (a tenant's own store never takes part). Whether the owner can
+        look through each is policies.manage_reason, whether they can change its cues policies.cues_reason."""
+        names = (*(policy.recall or ()), policy.write)
+        return [n for n in dict.fromkeys(names) if isinstance(n, str) and n != TENANT_STORE and n in self.stores]
+
+    @staticmethod
+    def _cues_of(redact, record):
+        """The recall cues of a record as the client's redactor leaves them: one that fails or comes out empty is
+        left out."""
+        out = []
+        for cue in record.get("cues") or ():
+            if not isinstance(cue, str):
+                continue
+            try:
+                cue = redact(cue)
+            except Exception:  # noqa: BLE001 - a redactor that fails shows nothing (fail closed)
+                continue
+            if isinstance(cue, str) and cue.strip():
+                out.append(cue)
+        return out
+
+    def _manage_item(self, policy, redact, source, record, whole):
+        """The item of one memory for the owner, or None when the redactor fails on its text or leaves nothing of
+        it. `whole` gives the whole text, else the first MANAGE_TEXT_CHARS characters (and "cut" when it is
+        longer)."""
+        stored = record.get("text")
+        try:
+            text = redact(stored)
+        except Exception:  # noqa: BLE001 - a redactor that fails shows nothing (fail closed)
+            return None
+        if not isinstance(text, str) or not text.strip():
+            return None
+        item = {"id": record["ref"], "source": source, "text": text if whole else text[:MANAGE_TEXT_CHARS],
+                "length": len(stored)}
+        if not whole and len(text) > MANAGE_TEXT_CHARS:
+            item["cut"] = True
+        if isinstance(record.get("date"), str) and record["date"]:
+            item["date"] = record["date"]
+        fields = record.get("fields")
+        if isinstance(fields, dict) and fields:
+            item["fields"] = dict(fields)
+        cues = self._cues_of(redact, record)
+        if cues:
+            item["cues"] = cues
+        return item
+
+    @staticmethod
+    def _usable(record):
+        """True for a record dict a store listed that has a ref and a text."""
+        return isinstance(record, dict) and isinstance(record.get("ref"), str) and isinstance(record.get("text"), str)
+
+    def _visible(self, policy, record):
+        fields = record.get("fields")
+        return stages_module.record_visible(fields if isinstance(fields, dict) else {}, policy.reach)
+
+    def _list_memories(self, name, body, bound_tenant):
+        policy = self.clients[name]
+        tenant_id = self._manage_start(policy, body, bound_tenant)
+        if isinstance(tenant_id, Reply):
+            return tenant_id
+        names = self.managed_stores(policy)
+        source, query = body.get("source"), body.get("query")
+        if source is not None and (not _valid_manage_source(source) or source not in names):
+            return error_reply(400, "bad_source", "bad source")
+        if query is not None:
+            query = _valid_manage_query(query)
+            if query is None:
+                return error_reply(400, "bad_query", "bad query")
+        offset, limit = body.get("offset"), body.get("limit")
+        if offset is not None and not _valid_manage_offset(offset):
+            return error_reply(400, "bad_offset", "bad offset")
+        if limit is not None and not _valid_manage_limit(limit):
+            return error_reply(400, "bad_limit", "bad limit")
+        offset = 0 if offset is None else offset
+        limit = MANAGE_DEFAULT_LIMIT if limit is None else limit
+        key = self._admit_tenant(policy, tenant_id)
+        if key is False:
+            return error_reply(503, "busy", "busy", "tenant-budget")
+        try:
+            return self._list(policy, names, source, query, offset, limit)
+        finally:
+            if key:
+                self.tenant_budget.release(key)
+
+    def _list(self, policy, names, source, query, offset, limit):
+        """The page for the owner: every managed store is listed on the worker pool (the answer says how many
+        visible records each holds), the memories of the asked-for store or of all of them are put in order
+        (newest date first, none last; then the order of the stores; then id) and the page is cut out. With a
+        query only the memories whose redacted text or one of whose redacted cues holds it (casefolded) stay."""
+        deadline = self.clock() + MANAGE_DEADLINE
+        redact = self._redactor(policy)
+        summary: list[dict[str, Any]] = []
+        rows: list[tuple[str, int, str, dict[str, Any]]] = []
+        failed = asked = 0
+        for index, entry in enumerate(names):
+            store = self.stores[entry]
+            row = {"source": entry, "count": None, "listable": policies.manage_reason(store) is None,
+                   "cues": policies.cues_reason(store) in (None, "read_only")}
+            summary.append(row)
+            if not row["listable"]:
+                continue
+            wanted = source is None or source == entry
+            asked += wanted
+            try:
+                records = self._core_scan(entry, deadline)
+            except RuntimeError:
+                failed += wanted
+                continue
+            visible = [r for r in records if self._usable(r) and self._visible(policy, r)]
+            row["count"] = len(visible)
+            if wanted:
+                rows.extend((r.get("date") if isinstance(r.get("date"), str) else "", index, entry, r)
+                            for r in visible)
+        if asked and failed >= asked:
+            return error_reply(503, "unavailable", "unavailable", "memories unavailable")
+        rows.sort(key=lambda r: r[3]["ref"])
+        rows.sort(key=lambda r: r[1])
+        rows.sort(key=lambda r: r[0], reverse=True)  # stable: equal dates keep the store and id order
+        if query is not None:
+            needle, kept = query.casefold(), []
+            for entry in rows:
+                if self.clock() >= deadline:
+                    return error_reply(503, "unavailable", "unavailable", "memories unavailable")
+                item = self._manage_item(policy, redact, entry[2], entry[3], True)
+                if item is not None and (needle in item["text"].casefold()
+                                         or any(needle in cue.casefold() for cue in item.get("cues", ()))):
+                    kept.append(entry)
+            rows = kept
+        if self.clock() >= deadline:
+            return error_reply(503, "unavailable", "unavailable", "memories unavailable")
+        memories = []
+        for _date, _index, entry, record in rows[offset:offset + limit]:
+            item = self._manage_item(policy, redact, entry, record, False)
+            if item is not None:
+                memories.append(item)
+        answer = {"memories": memories, "total": len(rows), "offset": offset, "stores": summary}
+        return Reply(200, answer, "memories=%d total=%d" % (len(memories), len(rows)))
+
+    def _manage_record(self, policy, source, ref, deadline):
+        """(record, None) for a memory read from its store now that the client may see, (None, None) when there is
+        no such memory or it is not visible at the client's level, or (None, Reply) when the store could not be
+        read."""
+        store = self.stores[source]
+        if not callable(getattr(store, "record", None)):
+            return None, None
+        outcome, record = call(self.pool, lambda t: store.record(ref), self.clock, deadline, wait=MAX_WAIT,
+                               slots=self.store_slots, store=store)
+        if outcome == BUSY:
+            return None, error_reply(503, "busy", "busy")
+        if outcome != OK:
+            if isinstance(record, KeyError):
+                return None, None
+            return None, error_reply(503, "unavailable", "unavailable")
+        if not self._usable(record) or not self._visible(policy, record):
+            return None, None
+        return dict(record, ref=ref), None
+
+    def _memory_target(self, policy, body):
+        """((source, ref), None) for the "source" and "id" of a body that name a memory of a store this client
+        manages, else (None, the Reply that refuses it)."""
+        source, ref = body.get("source"), body.get("id")
+        if not _valid_manage_source(source):
+            return None, error_reply(400, "bad_source", "bad source")
+        if not _valid_manage_id(ref):
+            return None, error_reply(400, "bad_id", "bad id")
+        return (source, ref), None
+
+    def _get_memory(self, name, body, bound_tenant):
+        policy = self.clients[name]
+        tenant_id = self._manage_start(policy, body, bound_tenant)
+        if isinstance(tenant_id, Reply):
+            return tenant_id
+        target, refusal = self._memory_target(policy, body)
+        if refusal is not None:
+            return refusal
+        source, ref = target
+        if source not in self.managed_stores(policy):
+            return error_reply(403, "forbidden", "forbidden")
+        key = self._admit_tenant(policy, tenant_id)
+        if key is False:
+            return error_reply(503, "busy", "busy", "tenant-budget")
+        try:
+            record, refusal = self._manage_record(policy, source, ref, self.clock() + MANAGE_DEADLINE)
+        finally:
+            if key:
+                self.tenant_budget.release(key)
+        if refusal is not None:
+            return refusal
+        item = None if record is None else self._manage_item(policy, self._redactor(policy), source, record, True)
+        if item is None:
+            return error_reply(404, "unknown_memory", "unknown memory")
+        item.pop("source")
+        item["source"] = source
+        return Reply(200, {"memory": item}, "memory=1")
+
+    def _set_memory_cues(self, name, body, bound_tenant):
+        policy = self.clients[name]
+        tenant_id = self._manage_start(policy, body, bound_tenant)
+        if isinstance(tenant_id, Reply):
+            return tenant_id
+        target, refusal = self._memory_target(policy, body)
+        if refusal is not None:
+            return refusal
+        source, ref = target
+        asked = body.get("cues")
+        if not isinstance(asked, list):
+            return error_reply(400, "bad_cues", "bad cues")
+        cues = [] if not asked else clean_cues(asked)
+        if cues is None:
+            return error_reply(400, "bad_cues", "bad cues")
+        if source not in self.managed_stores(policy):
+            return error_reply(403, "forbidden", "forbidden")
+        store = self.stores[source]
+        if policies.cues_reason(store) is not None:
+            return error_reply(409, "unsupported", "unsupported")
+        key = self._admit_tenant(policy, tenant_id)
+        if key is False:
+            return error_reply(503, "busy", "busy", "tenant-budget")
+        try:
+            deadline = self.clock() + MANAGE_WRITE_DEADLINE
+            record, refusal = self._manage_record(policy, source, ref, deadline)
+            if refusal is not None:
+                return refusal
+            if record is None:
+                return error_reply(404, "unknown_memory", "unknown memory")
+            redact = self._redactor(policy)
+            cleaned = [shown for shown in (redact(cue) for cue in cues) if isinstance(shown, str) and shown.strip()]
+            if cleaned:  # the redactor may have made a cue longer or split it: the stores' own rule decides
+                cleaned = clean_cues(cleaned)
+                if cleaned is None:
+                    return error_reply(400, "bad_cues", "bad cues")
+            outcome, result = call(self.pool, lambda t: self._call_set_cues(store, ref, cleaned, deadline, t),
+                                   self.clock, deadline, wait=MAX_WAIT, keep=self._keep(policy),
+                                   slots=self.store_slots, store=store)
+        finally:
+            if key:
+                self.tenant_budget.release(key)
+        if outcome == BUSY:  # never started: nothing reached the store
+            return error_reply(503, "busy", "busy")
+        if outcome != OK:
+            if isinstance(result, PermissionError):
+                return error_reply(409, "unsupported", "unsupported")
+            if result is not None:  # the exception the store raised (None: it ran out of time)
+                self._piece_error(policy.name, "store=%s where=set_cues error=%s" % (source, type(result).__name__))
+            return error_reply(502, "backend_unavailable", "memory backend unavailable")
+        if not result:  # gone while the cues were being made
+            return error_reply(404, "unknown_memory", "unknown memory")
+        return Reply(200, {"status": "ok", "cues": list(cleaned)}, "cues=%d" % len(cleaned))
+
+    def _call_set_cues(self, store, ref, cues, deadline, ctl):
+        """store.set_cues(ref, cues), with the time left and the control object for a store whose method takes them."""
+        method = store.set_cues
+        try:
+            names = set(inspect.signature(method).parameters)
+        except (TypeError, ValueError):
+            names = set()
+        extra = {}
+        if "timeout" in names:
+            extra["timeout"] = max(deadline - self.clock(), 0.05)
+        if "ctl" in names:
+            extra["ctl"] = ctl
+        return method(ref, cues, **extra)
 
     # ---------------------------------------------------------------- remember
 

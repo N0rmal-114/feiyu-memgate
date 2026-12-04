@@ -130,6 +130,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 | `platforms` | `[]` | 这个客户端可以报的账号平台（账号 `aiocqhttp:10001` 的平台是 `aiocqhttp`），每个符合 `[a-z0-9][a-z0-9_.-]{0,31}`。写入消息的 `speaker` 和 `about`、召回的 `speaker` 的平台必须在这里，否则 403 `forbidden`；不写就一个账号都报不了。必须有 `[identity]`，否则启动报错（没有谁来执行它），见下面“`[identity]`：身份表” |
 | `standing` | `false` | 允许这个客户端用 `POST /v1/standing`：取核心记忆。只给主人本人，四个条件缺一不可，见下面“`[standing]`：核心记忆”；不满足启动报错。必须是布尔值 |
 | `standing_edit` | `false` | 允许这个客户端用 `POST /v1/standing/core`：手动加上、去掉核心记忆。需要同时有 `standing = true`，否则启动报错。必须是布尔值 |
+| `manage` | `false` | 允许这个客户端用 `POST /v1/memories/list`、`/v1/memories/get`、`/v1/memories/cues`：主人翻看、搜索存着的记忆，换掉一条记忆的召回线索。只给主人本人，见下面“`manage`：翻看和管理记忆”；不满足启动报错。必须是布尔值 |
 | `only_for` | `[]` | 只替这几个人说话：`[identity.people]` 里的人名。写了以后，这个客户端写入的每条 `user` 消息、每次召回都必须带一个属于这几个人的 `speaker`，否则整个请求 403 `forbidden`。必须有 `[identity]`，名字必须在表里，否则启动报错 |
 
 租户的存储只有在 `recall` 里写了 `"@tenant"` 才会被搜，位置就是它在列表里的位置；没有 `tenants` 的客户端写 `"@tenant"` 启动报错。一个群聊机器人通常这样写：
@@ -476,9 +477,33 @@ standing_edit = true       # 可以改（可选）
 
 只有 `standing` 的客户端能取，不能改；只有 `standing_edit`（它要求同时有 `standing`）的客户端才能用 `/v1/standing/core`，而且只替主人本人改。主人级的 `standing` 客户端也可以有 `tenants`：`tenant_id` 照常检查，但租户的存储不参与。
 
+## `manage`：翻看和管理记忆
+
+客户端的一个设置，不是一节。以前，一条记忆能写入、能召回、能被钉成核心记忆、能被遗忘曲线忘掉，却没有地方让主人翻看存了些什么、搜一搜、换掉某一条的召回线索，除非直接打开 sqlite 文件。`manage = true` 打开三个只给主人本人的接口：`POST /v1/memories/list`（分页翻看、搜索）、`POST /v1/memories/get`（一条的整段正文）、`POST /v1/memories/cues`（换掉或清掉一条的召回线索）。接口见 [api.md](api.md#post-v1memorieslist)。
+
+```toml
+[clients.owner]
+token_env = "GATEWAY_TOKEN_OWNER"
+recall = ["private"]
+platforms = ["aiocqhttp"]
+manage = true             # 可以管理记忆
+```
+
+启动时核对三个条件，不满足是 `ConfigError`（`standing` 要的另外两个条件，`[standing]` 一节和单独的 `standing = true`，这里不要）：
+
+1. 这个客户端的受众是 `owner`（不写 `audience`、也不是 `public = true`）。给别人看的客户端不能用。
+2. 网关有 `[identity]` 身份表：没有身份表就不知道谁是主人。
+3. 这个客户端列了 `platforms`：没有它就报不出任何说话人。
+
+每一次请求再核对第四条：`speaker` 认出来是身份表里标了 `owner = true` 的那个人，否则 403 `forbidden`。
+
+能管理的存储是这个客户端 `recall` 里和 `write` 指向的共享存储（按配置里的顺序，不重复），租户自己的存储从不参与；有 `records()` 和 `record()` 的才能翻看，能换线索还要存储记录线索、有 `set_cues` 并且可写。每条记忆自己的受众照样检查，返回的文字和线索经过这个客户端的脱敏。`feiyu-memgate check` 会在这个客户端的那一行写上 `可以管理记忆`，并另有一节说哪个存储能管、能不能换线索，不能的原因是什么。更多见 [security.md](security.md#翻看和管理记忆只给主人本人)。
+
+这三个接口不能删除记忆，也不能改记忆的正文：删除只在主人自己的终端上用 `feiyu-memgate memories delete`（见 [api.md](api.md#memories)）。
+
 ## 写死的上限
 
-请求体、查询词、消息、`context`、`/v1/used` 和 `/v1/standing/core` 的上限不在配置里，是接口的一部分，写在 [api.md](api.md#写死的上限)。
+请求体、查询词、消息、`context`、`/v1/used`、`/v1/standing/core` 和 `/v1/memories/` 下三个接口的上限不在配置里，是接口的一部分，写在 [api.md](api.md#写死的上限)。
 
 ## HTTP 接口
 

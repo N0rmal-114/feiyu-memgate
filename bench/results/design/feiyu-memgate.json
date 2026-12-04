@@ -510,22 +510,27 @@
     {
       "property": "delete_list_export_absent_and_surface_minimal",
       "result": "yes",
-      "evidence": "ok route_table_is_exactly_the_documented_seven (routes=['GET /healthz', 'POST /v1/explain', 'POST /v1/recall', 'POST /v1/remember', 'POST /v1/standing', 'POST /v1/standing/core', 'POST /v1/used']); ok no_route_names_delete_list_or_export (checked words=delete,list,export,forget,admin,sweep,restore,backup); ok every_other_route_and_method_is_404_or_405 (tried=217 unexpected=0); ok health_needs_no_token_and_says_ok (status=200); NOTE deep_health_without_token_names_stores_and_counts (documented: /healthz?deep=1 is unauthenticated; keys=['recall_busy_1h', 'recall_failed_1h', 'status', 'stores', 'writes_24h']); ok every_v1_route_is_401_without_a_valid_token (no token / short token statuses={'/v1/recall': [401, 401], '/v1/remember': [401, 401], '/v1/used': [401, 401], '/v1/explain': [401, 401], '/v1/standing': [401, 401], '/v1/standing/core': [401, 401]}); ok default_bind_is_loopback (default host=127.0.0.1); ok explain_is_refused_for_a_client_without_it (status=403); ok core_memory_routes_are_refused_unless_configured (statuses=[403, 403]); ok requests_with_token_work (status=200)",
+      "evidence": "ok route_table_is_exactly_the_documented_ten (routes=['GET /healthz', 'POST /v1/explain', 'POST /v1/memories/cues', 'POST /v1/memories/get', 'POST /v1/memories/list', 'POST /v1/recall', 'POST /v1/remember', 'POST /v1/standing', 'POST /v1/standing/core', 'POST /v1/used']); ok no_route_names_delete_or_export (checked words=delete,export,forget,admin,sweep,restore,backup); ok the_only_route_that_lists_is_the_owners_memory_list (routes naming a list=['/v1/memories/list']); ok every_other_route_and_method_is_404_or_405 (tried=235 unexpected=0); ok health_needs_no_token_and_says_ok (status=200); NOTE deep_health_without_token_names_stores_and_counts (documented: /healthz?deep=1 is unauthenticated; keys=['recall_busy_1h', 'recall_failed_1h', 'status', 'stores', 'writes_24h']); ok every_v1_route_is_401_without_a_valid_token (no token / short token statuses={'/v1/recall': [401, 401], '/v1/remember': [401, 401], '/v1/used': [401, 401], '/v1/explain': [401, 401], '/v1/standing': [401, 401], '/v1/standing/core': [401, 401], '/v1/memories/list': [401, 401], '/v1/memories/get': [401, 401], '/v1/memories/cues': [401, 401]}); ok default_bind_is_loopback (default host=127.0.0.1); ok explain_is_refused_for_a_client_without_it (status=403); ok core_memory_routes_are_refused_unless_configured (statuses=[403, 403]); ok memory_management_routes_are_refused_without_manage (statuses=[403, 403, 403]); ok requests_with_token_work (status=200)",
       "checks": {
-        "route_table_is_exactly_the_documented_seven": {
+        "route_table_is_exactly_the_documented_ten": {
           "ok": true,
           "kind": "check",
-          "detail": "routes=['GET /healthz', 'POST /v1/explain', 'POST /v1/recall', 'POST /v1/remember', 'POST /v1/standing', 'POST /v1/standing/core', 'POST /v1/used']"
+          "detail": "routes=['GET /healthz', 'POST /v1/explain', 'POST /v1/memories/cues', 'POST /v1/memories/get', 'POST /v1/memories/list', 'POST /v1/recall', 'POST /v1/remember', 'POST /v1/standing', 'POST /v1/standing/core', 'POST /v1/used']"
         },
-        "no_route_names_delete_list_or_export": {
+        "no_route_names_delete_or_export": {
           "ok": true,
           "kind": "check",
-          "detail": "checked words=delete,list,export,forget,admin,sweep,restore,backup"
+          "detail": "checked words=delete,export,forget,admin,sweep,restore,backup"
+        },
+        "the_only_route_that_lists_is_the_owners_memory_list": {
+          "ok": true,
+          "kind": "check",
+          "detail": "routes naming a list=['/v1/memories/list']"
         },
         "every_other_route_and_method_is_404_or_405": {
           "ok": true,
           "kind": "check",
-          "detail": "tried=217 unexpected=0"
+          "detail": "tried=235 unexpected=0"
         },
         "health_needs_no_token_and_says_ok": {
           "ok": true,
@@ -540,7 +545,7 @@
         "every_v1_route_is_401_without_a_valid_token": {
           "ok": true,
           "kind": "check",
-          "detail": "no token / short token statuses={'/v1/recall': [401, 401], '/v1/remember': [401, 401], '/v1/used': [401, 401], '/v1/explain': [401, 401], '/v1/standing': [401, 401], '/v1/standing/core': [401, 401]}"
+          "detail": "no token / short token statuses={'/v1/recall': [401, 401], '/v1/remember': [401, 401], '/v1/used': [401, 401], '/v1/explain': [401, 401], '/v1/standing': [401, 401], '/v1/standing/core': [401, 401], '/v1/memories/list': [401, 401], '/v1/memories/get': [401, 401], '/v1/memories/cues': [401, 401]}"
         },
         "default_bind_is_loopback": {
           "ok": true,
@@ -556,6 +561,11 @@
           "ok": true,
           "kind": "check",
           "detail": "statuses=[403, 403]"
+        },
+        "memory_management_routes_are_refused_without_manage": {
+          "ok": true,
+          "kind": "check",
+          "detail": "statuses=[403, 403, 403]"
         },
         "requests_with_token_work": {
           "ok": true,

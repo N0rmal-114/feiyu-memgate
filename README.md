@@ -64,7 +64,7 @@
 - **召回路径**。认证、限流、权限检查之后，并行查询该客户端可读的每个存储，候选依次经过召回步骤（默认是 `min_score` → `relative_score` → `newer_first` → `linked` → `record_audience` → `fill_text` → `drop_oversize` → `redact` → `dedupe` → `budget`），返回带分数、日期和来源的结果。
 - **写入路径**。校验长度和格式，依次经过写入守卫（默认是 `redact` 和 `daily_cap`），落到一个共享存储或当前租户自己的存储。
 - **遗忘路径**（可选）。账本只记地址、时间和使用次数，不存正文。清理器按保持率把到期的记忆先写进归档再删除。
-- **接口面**。只有七个路由：`GET /healthz`、`POST /v1/recall`、`POST /v1/remember`、`POST /v1/used`，只读的 `POST /v1/explain`（说明一次召回里每条候选的去向；默认关闭，只有配置里打开了它的主人级客户端能用），和核心记忆的 `POST /v1/standing`、`POST /v1/standing/core`（配置里没有 `[standing]`、客户端没有被授权时一律拒绝）。没有删除、导出的网络接口，也没有列出整个库的接口，这些操作只能在本机用命令行做；核心记忆的管理视图只给主人本人，列出的是被选为核心的和主人移出的那几条。
+- **接口面**。只有十个路由：`GET /healthz`、`POST /v1/recall`、`POST /v1/remember`、`POST /v1/used`，只读的 `POST /v1/explain`（说明一次召回里每条候选的去向；默认关闭，只有配置里打开了它的主人级客户端能用），核心记忆的 `POST /v1/standing`、`POST /v1/standing/core`（配置里没有 `[standing]`、客户端没有被授权时一律拒绝），和主人翻看、管理存着的记忆的 `POST /v1/memories/list`、`/v1/memories/get`、`/v1/memories/cues`（客户端没有 `manage` 时一律拒绝，只给主人本人，每页最多 50 条，只能换召回线索）。没有删除、导出的网络接口，这些操作只能在本机用命令行做（`feiyu-memgate memories`）；核心记忆的管理视图只给主人本人，列出的是被选为核心的和主人移出的那几条。
 
 <details>
 <summary>一次召回的时序图</summary>
@@ -880,7 +880,7 @@ DSH 插件：人设卡加文件形式的长期记忆，这次只测记忆部分�
 | 输出有界，整条或节选 | ✓ | 条数上限 10；字数预算内，放得下的记忆整条交；比整个预算还长的记忆交一段带 `excerpt` 标记的节选（可关，关掉后整条不交）；超过 64 KiB 的整条丢弃 |
 | 遗忘可恢复 | ✓ | 被遗忘的记忆先归档，保留期内可以原样恢复 |
 | 写入不需要大模型 | ✓ | 断开网络时，SQLite 路径的写入和召回全部成功 |
-| 网络面最小且需鉴权 | ✓ | 只有 7 条路由；其余 217 种方法和路径的组合全部是 404 或 405 |
+| 网络面最小且需鉴权 | ✓ | 只有 10 条路由；其余 235 种方法和路径的组合全部是 404 或 405 |
 
 每一项的做法、数字和没有通过的地方见 [bench/results/design/self-check.md](bench/results/design/self-check.md)。探针是本项目自己写、自己跑的，只说明这些检查在这一版上成立。
 
@@ -1145,6 +1145,7 @@ stages = ["min_score", { type = "recency_stage:Recency", half_life_days = 30 }, 
 | `feiyu-memgate eval` | 用自己的示例记忆评测召回，帮助选分数线 |
 | `feiyu-memgate mcp` | 用 MCP 经标准输入输出提供记忆：搜索和记住两个工具 |
 | `feiyu-memgate forget status / sweep / archive / restore / pin / unpin / explain` | 遗忘曲线：状态、清理、归档、恢复、钉住、解释某一条（不显示记忆正文） |
+| `feiyu-memgate memories list / show / export / cues / delete` | 主人在自己的终端上翻看、搜索、导出存着的记忆，改召回线索，删除（`show`、`export`、`list --show-text` 会显示记忆正文） |
 | `feiyu-memgate backup` | 加密备份与导出 |
 | `feiyu-memgate tenants` | 管理租户密钥文件；`tenants token` 生成绑定到单个租户的令牌 |
 
@@ -1180,7 +1181,7 @@ stages = ["min_score", { type = "recency_stage:Recency", half_life_days = 30 }, 
 python -m unittest discover -s tests -t .
 ```
 
-目前网关有 3306 个测试，两个插件另有 948 个；每次推送和每个 pull request 都会在 Linux 和 Windows 上自动运行。网关的做法来自来源项目里实际运行的版本，但需要说明：
+目前网关有 3532 个测试，两个插件另有 948 个；每次推送和每个 pull request 都会在 Linux 和 Windows 上自动运行。网关的做法来自来源项目里实际运行的版本，但需要说明：
 
 - 改成框架之后的这一版还没有经过长时间的线上运行。
 - 遗忘曲线只在模拟里验证过，默认关闭。

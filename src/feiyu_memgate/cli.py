@@ -16,6 +16,7 @@ import math
 import os
 import sys
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +26,7 @@ from .errors import ConfigError
 from .client.http import MAX_SPEAKER_CHARS
 from .gateway import policies
 from .gateway.validate import MAX_CONTEXT_KEY_CHARS, MAX_CONTEXT_KEYS, MAX_CONTEXT_VALUE_CHARS
-from .model import TENANT_STORE
+from .model import MANAGE_DEFAULT_LIMIT, TENANT_STORE, clean_cues, clean_manage_query
 from .forgetting.engine import DAY, REQUIRED as FORGETTING_REQUIRED, date_to_epoch, supports
 
 # The clock of the forgetting commands. Tests replace it; it is not a user option.
@@ -120,6 +121,8 @@ def describe(gateway):
                             "令牌要交给别的程序时，改用 tenant_binding = \"token\"" % name)
         if policy.explain:
             line += "；可以查看召回的解释"
+        if policy.manage:
+            line += "；可以管理记忆"
         if policy.fields:
             line += "；召回结果带的字段 %s" % ", ".join(policy.fields)
         if policy.platforms:
@@ -177,6 +180,8 @@ def cmd_check(args):
         for line in describe_forgetting(gateway, cfg):
             print(line)
         for line in describe_standing(gateway):
+            print(line)
+        for line in describe_manage(gateway):
             print(line)
     finally:
         gateway.close()
@@ -434,14 +439,15 @@ def describe_forgetting(gateway, cfg):
     return lines
 
 
-def _resolve_store(gateway, key):
-    """The store behind a ledger key ("name" or "provider:tenant"), or None."""
+def _resolve_store(gateway, key, managed=True):
+    """The store behind a ledger key ("name" or "provider:tenant"), or None. With `managed` (the default) only a
+    store that [forgetting] looks after; without it any shared store or tenant store."""
     f = gateway.forgetting
     if key in gateway.stores:
-        return gateway.stores[key] if f.manages(key) else None
+        return gateway.stores[key] if not managed or f.manages(key) else None
     provider_name, sep, tenant_id = key.partition(":")
     provider = gateway.tenants.get(provider_name)
-    if not sep or provider is None or not f.manages(provider_name):
+    if not sep or provider is None or (managed and not f.manages(provider_name)):
         return None
     if not provider.valid_id(tenant_id):
         return None
@@ -843,6 +849,306 @@ def cmd_core(args):
         gateway.close()
 
 
+# ---------------------------------------------------------------- managing memories
+
+_MANAGE_REASON_TEXT = {"no_records": "不能列出记录"}
+_CUES_REASON_TEXT = {"read_only": "只读", "no_cues": "不记录线索"}
+MEMORIES_MAX_LIMIT = 1000
+
+
+def describe_manage(gateway):
+    """The memory management part of `check` as lines of text; nothing when no client has `manage`. For each such
+    client: the shared stores it can manage (and whether the owner can change the recall cues there) and the ones
+    it cannot, with the reason."""
+    names = [name for name, policy in gateway.clients.items() if policy.manage]
+    if not names:
+        return []
+    lines = ["记忆管理：", "  可以管理的客户端：%s" % "、".join(names)]
+    for name in names:
+        can, cannot = [], []
+        for store_name in gateway.managed_stores(gateway.clients[name]):
+            store = gateway.stores[store_name]
+            reason = policies.manage_reason(store)
+            if reason is not None:
+                cannot.append("%s：%s" % (store_name, _MANAGE_REASON_TEXT[reason]))
+                continue
+            cues = policies.cues_reason(store)
+            can.append("%s（%s）" % (store_name, "可以改线索" if cues is None
+                                    else "不能改线索：%s" % _CUES_REASON_TEXT[cues]))
+        lines.append("  %s：可以管理 %s" % (name, "、".join(can) or "（没有）"))
+        for text in cannot:
+            lines.append("  %s：不能管理 %s" % (name, text))
+    return lines
+
+
+def _memories_target(gateway, key):
+    """(store, None) for the shared store or "provider:tenant" a `memories` command names, else (None, message)."""
+    store = _resolve_store(gateway, key, managed=False)
+    if store is None:
+        return None, "错误：没有这个存储：%s" % key
+    return store, None
+
+
+def _memories_records(gateway, key, store):
+    """The usable records of one store as a list, or None when it cannot list them."""
+    if policies.manage_reason(store) is not None:
+        return None
+    return [r for r in store.records() if isinstance(r, dict) and isinstance(r.get("ref"), str)
+            and isinstance(r.get("text"), str)]
+
+
+def _memories_targets(gateway, args):
+    """([(label, store)], message): the stores a list or export covers, in order: the one named, or every shared
+    store. The message (else None) refuses a name that is no store."""
+    if args.store is None:
+        return list(gateway.stores.items()), None
+    store, message = _memories_target(gateway, args.store)
+    return ([(args.store, store)] if store is not None else []), message
+
+
+def _memories_rows(gateway, targets, query=None):
+    """([(label, record)], [labels of the stores that cannot list]): every memory of the stores that can, in the
+    order of the management list (newest date first, none last; then the order of the stores; then ref), those
+    whose text or one of whose cues holds `query` (casefolded) when it is given. No redactor: this is the
+    operator's own terminal."""
+    rows: list[tuple[str, int, str, dict[str, Any]]] = []
+    blind = []
+    for index, (label, store) in enumerate(targets):
+        records = _memories_records(gateway, label, store)
+        if records is None:
+            blind.append(label)
+            continue
+        rows.extend((record.get("date") if isinstance(record.get("date"), str) else "", index, label, record)
+                    for record in records)
+    rows.sort(key=lambda row: row[3]["ref"])
+    rows.sort(key=lambda row: row[1])
+    rows.sort(key=lambda row: row[0], reverse=True)  # stable: equal dates keep the store and ref order
+    if query is not None:
+        needle = query.casefold()
+        rows = [row for row in rows if needle in row[3]["text"].casefold()
+                or any(isinstance(c, str) and needle in c.casefold() for c in row[3].get("cues") or ())]
+    return [(row[2], row[3]) for row in rows], blind
+
+
+def _whole_number(text, least, most):
+    """`text` as an integer from `least` to `most`, or None."""
+    try:
+        number = int(text)
+    except (TypeError, ValueError):
+        return None
+    return number if least <= number <= most else None
+
+
+def _memories_list(gateway, args):
+    query = None
+    if args.query is not None:
+        query = clean_manage_query(args.query)
+        if query is None:
+            print("错误：--query 要 1 到 200 个字符（去掉前后空白以后）")
+            return 1
+    limit = MANAGE_DEFAULT_LIMIT if args.limit is None else _whole_number(args.limit, 1, MEMORIES_MAX_LIMIT)
+    offset = 0 if args.offset is None else _whole_number(args.offset, 0, 10 ** 9)
+    if limit is None or offset is None:
+        print("错误：--limit 要在 1 到 %d 之间，--offset 要是 0 或更大的整数" % MEMORIES_MAX_LIMIT)
+        return 1
+    targets, message = _memories_targets(gateway, args)
+    if message is not None:
+        print(message)
+        return 1
+    rows, blind = _memories_rows(gateway, targets, query)
+    for label, record in rows[offset:offset + limit]:
+        line = "%s %s %s %d %d" % (label, record["ref"], record.get("date") or "-", len(record["text"]),
+                                   len(record.get("cues") or ()))
+        if args.show_text:
+            line += " " + " ".join(record["text"][:SHOW_TEXT_CHARS].split())
+        print(line)
+    for label in blind:
+        print("%s：%s" % (label, _MANAGE_REASON_TEXT["no_records"]))
+    print("共 %d 条" % len(rows))
+    return 1 if blind else 0
+
+
+def _memories_record(gateway, args):
+    """(store, record, None) for the memory a command names, or (None, None, message)."""
+    store, message = _memories_target(gateway, args.store)
+    if store is None:
+        return None, None, message
+    if policies.manage_reason(store) is not None:
+        return None, None, "错误：存储 %s %s" % (args.store, _MANAGE_REASON_TEXT["no_records"])
+    try:
+        record = store.record(args.ref)
+    except KeyError:
+        return None, None, "错误：存储 %s 里没有这个记忆：%s" % (args.store, args.ref)
+    return store, record, None
+
+
+def _memories_show(gateway, args):
+    _, record, message = _memories_record(gateway, args)
+    if record is None:
+        print(message)
+        return 1
+    fields = record.get("fields") or {}
+    print("存储：%s" % args.store)
+    print("地址：%s" % args.ref)
+    print("日期：%s" % (record.get("date") or "-"))
+    print("字段：%s" % (" ".join("%s=%s" % item for item in fields.items()) or "（没有）"))
+    print("线索：%s" % ("；".join(record.get("cues") or ()) or "（没有）"))
+    print("正文：")
+    print(record["text"])
+    return 0
+
+
+def _write_lines(path, lines, force):
+    """Write `lines` to `path` through a temporary file in the same folder, then rename it over `path`: a failure
+    leaves no half file and no temporary one. The file is made readable by its owner only (it holds memories)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name("%s.tmp-%s" % (path.name, uuid.uuid4().hex))
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            for line in lines:
+                f.write(line + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+        if not force and path.exists():  # looked at again at the last moment
+            raise FileExistsError(path.name)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _memories_export(gateway, args):
+    if os.path.exists(args.out) and not args.force:
+        print("错误：已经有这个文件：%s（要覆盖就加 --force）" % args.out)
+        return 1
+    targets, message = _memories_targets(gateway, args)
+    if message is not None:
+        print(message)
+        return 1
+    rows, blind = _memories_rows(gateway, targets)
+    if args.store is not None and blind:
+        print("错误：存储 %s %s" % (args.store, _MANAGE_REASON_TEXT["no_records"]))
+        return 1
+
+    def objects():
+        for label, record in rows:
+            item = {"source": label, "id": record["ref"], "text": record["text"]}
+            if record.get("date"):
+                item["date"] = record["date"]
+            if record.get("fields"):
+                item["fields"] = record["fields"]
+            if record.get("cues"):
+                item["cues"] = record["cues"]
+            yield json.dumps(item, ensure_ascii=False)
+
+    _write_lines(args.out, objects(), args.force)
+    for label in blind:
+        print("跳过 %s：%s" % (label, _MANAGE_REASON_TEXT["no_records"]))
+    print("已导出 %d 条" % len(rows))
+    return 0
+
+
+def _memories_cues(gateway, args):
+    store, message = _memories_target(gateway, args.store)
+    if store is None:
+        print(message)
+        return 1
+    reason = policies.cues_reason(store)
+    if reason is not None:
+        print("错误：存储 %s 不能改线索：%s" % (args.store, _CUES_REASON_TEXT[reason]))
+        return 1
+    cues = [] if args.clear else clean_cues(args.set)
+    if cues is None:
+        print("错误：线索要 1 到 6 条，每条 1 到 60 个字，不能换行（什么都没有改）")
+        return 1
+    if not store.set_cues(args.ref, cues):
+        print("错误：存储 %s 里没有这个记忆：%s" % (args.store, args.ref))
+        return 1
+    print("现在有 %d 条线索" % len(cues))
+    return 0
+
+
+def _present(store, refs):
+    """The refs among `refs` that the store holds."""
+    if callable(getattr(store, "refs", None)):
+        held = {ref for ref, _ in store.refs()}
+        return {ref for ref in refs if ref in held}
+    found = set()
+    for ref in refs:
+        try:
+            store.read(ref)
+        except KeyError:
+            continue
+        found.add(ref)
+    return found
+
+
+def _memories_delete(gateway, args):
+    store, message = _memories_target(gateway, args.store)
+    if store is None:
+        print(message)
+        return 1
+    if not callable(getattr(store, "delete", None)):
+        print("错误：存储 %s 不能删除" % args.store)
+        return 1
+    refs = list(dict.fromkeys(args.refs))
+    present = _present(store, refs)
+    if not args.yes:
+        print("记忆地址 %d 个，其中存储里有 %d 个；没有加 --yes，什么都没有删" % (len(refs), len(present)))
+        return 1
+    managed = _resolve_store(gateway, args.store) if gateway.forgetting is not None else None
+    if managed is not None:
+        if not supports(store):
+            print("错误：存储 %s 不能存档（缺少 refs、delete 或 put），什么都没有删" % args.store)
+            return 1
+        report = gateway.forgetting.forget_now(args.store, store, refs)
+    else:
+        report = {"forgotten": 0, "missing": 0, "failed": 0}
+        for ref in refs:
+            if ref not in present:
+                report["missing"] += 1
+            elif store.delete(ref):
+                report["forgotten"] += 1
+            else:
+                report["missing"] += 1
+    print("已删除 %d 条，没找到 %d 条%s" % (report["forgotten"], report["missing"],
+                                       "，没删掉 %d 条（还在原处）" % report["failed"] if report["failed"] else ""))
+    if managed is not None and report["forgotten"]:
+        print("删除前都存了档：forget restore 可以恢复")
+    done = {ref for ref in refs if ref in present}
+    if report["missing"]:
+        for ref in refs:
+            if ref not in done:
+                print("没找到：%s" % ref)
+    return 1 if report["missing"] or report["failed"] else 0
+
+
+MEMORIES_ACTIONS = {"list": _memories_list, "show": _memories_show, "export": _memories_export,
+                    "cues": _memories_cues, "delete": _memories_delete}
+
+
+def cmd_memories(args):
+    """Build the gateway objects from the configuration without serving, run one sub-command, close them. Works on
+    the stores directly like `core` and `forget`: no running gateway, no client, no identity table and no `manage`
+    setting is needed, and no redactor is applied. Output never holds memory text except `show`, `export` and
+    `list --show-text`."""
+    cfg = config.load(args.config)
+    gateway = config.build_gateway(cfg, wall=_wall, log=lambda line: None)
+    try:
+        try:
+            return MEMORIES_ACTIONS[args.action](gateway, args)
+        except Exception as error:  # noqa: BLE001 - a store or file failure is a message, never a traceback or memory text
+            print("错误：%s" % type(error).__name__)
+            return 1
+    finally:
+        gateway.close()
+
+
 # ---------------------------------------------------------------- restamp
 
 def _restamp_store(gateway, args):
@@ -1109,6 +1415,43 @@ def build_parser():
     core_parser("add", "手动加入：排在规则选出的前面，优先于规则")
     core_parser("remove", "手动去掉：一定不会被选中")
     core_parser("clear", "清掉这些记忆上的手动标记")
+
+    p = sub.add_parser("memories", help="看、搜索、导出、改线索、删除存储里的记忆"
+                                        "（输出里只有 show、export 和 list --show-text 会带记忆正文）")
+    msub = p.add_subparsers(dest="action", required=True)
+
+    def memories_parser(name, help_text):
+        s = msub.add_parser(name, help=help_text)
+        s.add_argument("--config", required=True, metavar="FILE", help="TOML 配置文件")
+        s.set_defaults(func=cmd_memories)
+        return s
+
+    store_help = "共享存储的名字，或 提供方:租户编号"
+    s = memories_parser("list", "一条一行：存储、地址、日期、字数、线索条数；最后一行是总数")
+    s.add_argument("--store", metavar="STORE", help="只看这个存储（" + store_help + "）；不写就是每个共享存储")
+    s.add_argument("--query", metavar="TEXT", help="只留正文或某条线索里有这段字的记忆（不分大小写，1 到 200 个字符）")
+    s.add_argument("--limit", metavar="N",
+                   help="最多显示几条，1 到 %d（默认 %d）" % (MEMORIES_MAX_LIMIT, MANAGE_DEFAULT_LIMIT))
+    s.add_argument("--offset", metavar="N", help="跳过前几条（默认 0）")
+    s.add_argument("--show-text", action="store_true", help="每行后面加上正文的前 60 个字（默认不显示）")
+    s = memories_parser("show", "一条记忆的地址、日期、字段、线索和整段正文")
+    s.add_argument("store", metavar="STORE", help=store_help)
+    s.add_argument("ref", metavar="REF", help="记忆的地址")
+    s = memories_parser("export", "导出成 JSON Lines（UTF-8，一行一条，含正文）")
+    s.add_argument("--out", required=True, metavar="FILE", help="写到这个文件；已经有就拒绝，除非加 --force")
+    s.add_argument("--store", metavar="STORE",
+                   help="只导出这个存储（" + store_help + "）；不写就是每个能列出记录的共享存储")
+    s.add_argument("--force", action="store_true", help="覆盖已有的文件")
+    s = memories_parser("cues", "换掉或清掉一条记忆的召回线索")
+    s.add_argument("store", metavar="STORE", help=store_help)
+    s.add_argument("ref", metavar="REF", help="记忆的地址")
+    what = s.add_mutually_exclusive_group(required=True)
+    what.add_argument("--set", nargs="+", metavar="CUE", help="新的线索（1 到 6 条，每条 1 到 60 个字）")
+    what.add_argument("--clear", action="store_true", help="清掉所有线索")
+    s = memories_parser("delete", "删除这些记忆（没有 --yes 什么都不删）；forgetting 管着的存储会先存档")
+    s.add_argument("store", metavar="STORE", help=store_help)
+    s.add_argument("refs", nargs="+", metavar="REF", help="记忆的地址")
+    s.add_argument("--yes", action="store_true", help="确认删除")
 
     p = sub.add_parser("restamp", help="给存储里的记忆重新打上配置里声明的受众（输出只有数字）")
     p.add_argument("--config", required=True, metavar="FILE", help="TOML 配置文件")
