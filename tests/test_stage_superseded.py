@@ -17,7 +17,7 @@ from feiyu_memgate.core import stages
 from feiyu_memgate.core.pool import Pool
 from feiyu_memgate.core.recall import DROP, KEEP, RecallContext, recall
 from feiyu_memgate.errors import ConfigError
-from feiyu_memgate.model import Candidate
+from feiyu_memgate.model import Candidate, Hit
 
 MARK = "superseded_by"
 
@@ -99,14 +99,13 @@ class OptionsTest(unittest.TestCase):
             with self.assertRaises(ConfigError, msg=mode):
                 stages.Superseded(mode=mode)
 
-    def test_it_is_registered_cheap_and_the_first_default_stage(self):
+    def test_it_is_registered_cheap_and_stands_after_linked_in_the_default_stages(self):
         stage = registry.create("recall_stage", {"type": "superseded", "mode": "drop"})
         self.assertIsInstance(stage, stages.Superseded)
         self.assertEqual((stage.name, stage.mode, stage.cheap), ("superseded", "drop", True))
-        self.assertEqual(stages.DEFAULT_STAGES[0], "superseded")
-        self.assertEqual(stages.DEFAULT_STAGES[1:], ("min_score", "relative_score", "newer_first", "linked",
-                                                     "record_audience", "fill_text", "drop_oversize", "redact",
-                                                     "dedupe", "budget"))
+        self.assertEqual(stages.DEFAULT_STAGES, ("min_score", "relative_score", "newer_first", "linked", "superseded",
+                                                 "record_audience", "fill_text", "drop_oversize", "redact", "dedupe",
+                                                 "budget"))
 
     def test_a_bad_mode_in_a_configuration_is_refused(self):
         cfg = {"stores": {"private": {"type": "inmemory"}},
@@ -115,10 +114,9 @@ class OptionsTest(unittest.TestCase):
         with self.assertRaises(ConfigError):
             build_gateway(cfg, env={}, log=lambda line: None)
 
-    def test_it_is_in_no_misplaced_pair(self):
+    def test_it_is_in_no_misplaced_pair_after_linked(self):
         names = ("min_score", "relative_score", "newer_first", "linked")
-        for order in (("superseded",) + names, names + ("superseded",)):
-            self.assertEqual(stages.misplaced([registry.create("recall_stage", n) for n in order]), [])
+        self.assertEqual(stages.misplaced([registry.create("recall_stage", n) for n in names + ("superseded",)]), [])
 
 
 # ------------------------------------------------------------------ nothing marked, nothing done
@@ -536,11 +534,13 @@ class EngineTest(Case):
         answer, _ = self.run_recall(store, self.defaults(newer_first={"band": 0.3}), "south of town")
         self.assertEqual([r["id"] for r in answer["results"]], ["new", "old"])
 
-    def test_newer_first_does_turn_the_pair_around_when_the_newer_one_carries_the_earlier_date(self):
-        # A memory written later but dated earlier (a message with an old `time`): `newer_first` puts by date.
+    def test_the_mark_wins_over_newer_first_when_the_newer_one_carries_the_earlier_date(self):
+        # A memory written later but dated earlier (a message with an old `time`): `newer_first` stands before this
+        # stage and puts by date, then this stage puts the replacement directly before the older one: the mark is
+        # what the owner or the writer said, the date only a guess.
         store = self.pair_store("2026-06-01", "2026-01-01")
         answer, _ = self.run_recall(store, self.defaults(newer_first={"band": 0.3}), "south of town")
-        self.assertEqual([r["id"] for r in answer["results"]], ["old", "new"])
+        self.assertEqual([r["id"] for r in answer["results"]], ["new", "old"])
 
     def test_an_explained_recall_says_which_stage_added_the_newer_memory(self):
         store = self.pair_store()
@@ -548,7 +548,7 @@ class EngineTest(Case):
         answer, _ = self.run_recall(store, self.defaults(), "south of town", trace=True)
         rows = {row["id"]: row for row in answer["candidates"]}
         self.assertIn("new", rows)
-        self.assertEqual(answer["stages"][0], "superseded")
+        self.assertEqual(answer["stages"][answer["stages"].index("linked") + 1], "superseded")
 
     def test_a_stage_that_raises_inside_never_fails_the_recall(self):
         store = self.pair_store()
@@ -556,6 +556,78 @@ class EngineTest(Case):
             answer, ctx = self.run_recall(store, self.defaults(), "south of town")
         self.assertEqual([r["id"] for r in answer["results"]][0], "old")
         self.assertIn("superseded-failed", ctx.notes)
+
+
+# ------------------------------------------------------------------ the position: after `linked`
+
+class LinkedBack(InMemoryBackend):
+    """A store whose find() and neighbours() the test scripts: the query matches T strongly and O and N weakly, and O
+    is a close neighbour of T. The marks and the texts are the store's own (record() and the fields of the hits)."""
+
+    def __init__(self):
+        super().__init__()
+        self.put("the third memory the query matches", ref="t", fields={"audience": "owner"})
+        self.put("text of new", ref="new", date="2026-06-01", fields={"audience": "owner"})
+        self.put("text of old", ref="old", date="2026-01-01", fields={"audience": "owner", MARK: "new"})
+
+    def find(self, query, limit, timeout=None, ctl=None):
+        return [Hit(ref="t", score=0.9, text="the third memory the query matches", fields={"audience": "owner"}),
+                Hit(ref="old", score=0.3, text="text of old", date="2026-01-01",
+                    fields={"audience": "owner", MARK: "new"}),
+                Hit(ref="new", score=0.3, text="text of new", date="2026-06-01", fields={"audience": "owner"})]
+
+    def neighbours(self, ref, limit, timeout=None, ctl=None):
+        if ref != "t":
+            return []
+        return [Hit(ref="old", score=0.8, text="text of old", date="2026-01-01",
+                    fields={"audience": "owner", MARK: "new"})]
+
+
+def built(*names):
+    return [registry.create("recall_stage", n) for n in names]
+
+
+class PositionTest(Case):
+    def deliver(self, mode, trace=False):
+        stage_list = [registry.create("recall_stage", {"type": name, **({"mode": mode} if name == "superseded" else {})})
+                      for name in stages.DEFAULT_STAGES]
+        ctx = RecallContext("the query", 8, pool=self.pool, notes=[], deadline=time.monotonic() + 3.0, trace=trace)
+        return recall({"s": LinkedBack()}, stage_list, ctx)
+
+    def ids(self, answer):
+        return [r["id"] for r in answer["results"]]
+
+    def test_a_marked_memory_that_linked_brings_back_comes_with_its_replacement(self):
+        # O and N both fall under the score lines; `linked` brings O back as a neighbour of T. The stage stands after
+        # `linked`, so it pairs them and the newer one is delivered directly before the older one.
+        self.assertEqual(self.ids(self.deliver("after")), ["t", "new", "old"])
+
+    def test_in_drop_mode_the_marked_memory_that_linked_brings_back_is_not_delivered(self):
+        self.assertEqual(self.ids(self.deliver("drop")), ["t"])
+
+    def test_the_default_stage_order(self):
+        names = stages.DEFAULT_STAGES
+        self.assertLess(names.index("linked"), names.index("superseded"))
+        self.assertLess(names.index("superseded"), names.index("record_audience"))
+
+    def test_the_stage_declares_what_it_must_follow(self):
+        self.assertEqual(stages.Superseded.after, ("linked", "date_range"))
+
+    def test_before_linked_or_date_range_it_is_reported_as_misplaced(self):
+        self.assertEqual(stages.misplaced(built("min_score", "linked", "superseded", "record_audience")), [])
+        self.assertEqual(stages.misplaced(built("min_score", "linked", "date_range", "superseded")), [])
+        self.assertEqual(stages.misplaced(built("superseded", "min_score", "relative_score", "newer_first", "linked")),
+                         ["superseded"])
+        self.assertEqual(stages.misplaced(built("superseded", "date_range")), ["superseded"])
+        self.assertEqual(stages.misplaced(built("min_score", "date_range", "superseded", "linked")), ["superseded"])
+
+    def test_a_list_without_linked_and_date_range_may_put_it_anywhere(self):
+        self.assertEqual(stages.misplaced(built("superseded", "min_score", "relative_score")), [])
+        self.assertEqual(stages.misplaced(built("min_score", "relative_score", "superseded")), [])
+
+    def test_the_stages_array_of_an_explained_recall_has_it_after_linked(self):
+        names = self.deliver("after", trace=True)["stages"]
+        self.assertEqual(names[names.index("linked") + 1], "superseded")
 
 
 # ------------------------------------------------------------------ through a gateway
@@ -594,8 +666,9 @@ class GatewayTest(unittest.TestCase):
                        fields={"audience": "owner"})
         self.store.set_fields("old", {MARK: "new"})
 
-    def test_the_first_default_stage_is_built_and_the_answer_puts_the_newer_one_first(self):
-        self.assertEqual([s.name for s in self.client.gateway.stages][0], "superseded")
+    def test_the_default_stage_is_built_after_linked_and_the_answer_puts_the_newer_one_first(self):
+        names = [s.name for s in self.client.gateway.stages]
+        self.assertEqual(names[names.index("linked") + 1], "superseded")
         detail = self.client.recall_detail("south of town")
         self.assertEqual([r["id"] for r in detail["results"]], ["new", "old"])
 

@@ -13,14 +13,14 @@
 
 ## 怎么打开
 
-在 `[recall]` 的 `stages` 里把它写进去。它要放在 `min_score` 和 `relative_score` 后面（它在分数线之后起作用，放反了 `feiyu-memgate check` 会提醒），放在 `record_audience`、`fill_text`、`redact`、`dedupe`、`budget` 前面（这样它补进来的记忆和别的候选一样，先查受众、读全文、脱敏、去重、算字数）。默认的一套再加上它，是这样：
+在 `[recall]` 的 `stages` 里把它写进去。它要放在 `min_score` 和 `relative_score` 后面（它在分数线之后起作用，放反了 `feiyu-memgate check` 会提醒），放在 `superseded`（它要排在所有加候选的步骤后面：`linked`、`date_range`，放反了同样会提醒）、`record_audience`、`fill_text`、`redact`、`dedupe`、`budget` 前面（这样它补进来的记忆和别的候选一样，先查受众、读全文、脱敏、去重、算字数）。默认的一套再加上它，是这样：
 
 ```toml
 [recall]
 stages = [
-    "superseded", "min_score", "relative_score", "newer_first", "linked",
+    "min_score", "relative_score", "newer_first", "linked",
     { type = "date_range", utc_offset_hours = 8 },
-    "record_audience", "fill_text", "drop_oversize", "redact", "dedupe", "budget",
+    "superseded", "record_audience", "fill_text", "drop_oversize", "redact", "dedupe", "budget",
 ]
 ```
 

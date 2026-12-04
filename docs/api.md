@@ -1278,7 +1278,7 @@ class RecallStage:
 | `future` | `true` | `false`：关于将来的说法（“明天”“next week”）当作没有说法 |
 | `utc_offset_hours` | 不写 | -12 到 14 的数：主人那边时钟的偏移，用来算“今天”；不写按 UTC |
 
-“今天”先看请求 `context` 里的 `today`（真实的 `"YYYY-MM-DD"`），再看当前时间加偏移。它在分数线之后起作用（`after = ("min_score", "relative_score")`），要放在 `record_audience`、`fill_text`、`redact`、`dedupe`、`budget` 前面，这样补进来的记忆和别的候选一样先查受众、读全文、脱敏、去重、算字数；补进来的候选在 `meta` 里有 `"by_date": True`，解释召回里显示为它加的（`added_by` 是 `"date_range"`）。没有日期说法时它什么都不做；出错只记访问日志里的 `date-range-failed`，不让召回失败；认出日期说法时记 `date-range`。
+“今天”先看请求 `context` 里的 `today`（真实的 `"YYYY-MM-DD"`），再看当前时间加偏移。它在分数线之后起作用（`after = ("min_score", "relative_score")`），要放在 `superseded`、`record_audience`、`fill_text`、`redact`、`dedupe`、`budget` 前面，这样补进来的记忆和别的候选一样先查受众、读全文、脱敏、去重、算字数；补进来的候选在 `meta` 里有 `"by_date": True`，解释召回里显示为它加的（`added_by` 是 `"date_range"`）。没有日期说法时它什么都不做；出错只记访问日志里的 `date-range-failed`，不让召回失败；认出日期说法时记 `date-range`。
 
 ### `write_guard`：`WriteGuard`
 

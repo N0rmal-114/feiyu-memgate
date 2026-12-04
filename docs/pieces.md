@@ -101,17 +101,17 @@ stages = [
 
 顺序有讲究：
 
-- `superseded`（默认的一套里排第一）放在分数线前面：被取代的旧记忆在这里让位，新记忆带着旧记忆的分数一起过后面所有的步骤。
+- `superseded` 放在 `linked` 后面（用了 `date_range` 时也在它后面，放反了 `misplaced()` 会报告），`record_audience` 前面：`linked`、`date_range` 带回来的被取代的旧记忆也在这里让位，新记忆（不是候选时）带着旧记忆的分数加进来，之后过 `record_audience` 和后面所有的步骤，不过分数线（和 `linked` 加的一样）。`drop` 模式下分数线已经带着被标记的记忆量过了：这是这个位置的代价。
 - `min_score` 紧跟其后，分数线只看相似度；改分数的步骤（`source_weight`、`freshness`、上面的 `Recency`）放它后面。
 - `relative_score` 放在所有改分数的步骤后面（默认的一套里没有改分数的步骤，所以它紧跟 `min_score`）。
 - `newer_first` 放在 `min_score` 和 `relative_score` 后面：分数线只看相似度，它换过的分数不能再被阈值看到。
 - `linked` 放在 `min_score`、`relative_score` 和 `newer_first` 后面（它要在分数线定了交哪些之后才看最前面几条），`fill_text` 前面（接上的记忆没带全文时要补读，之后还要脱敏、去重、算字数）；有 `freshness` 时也放在它后面。
-- `date_range`（不在默认的一套里）放在 `min_score` 和 `relative_score` 后面，`record_audience`、`fill_text`、`redact`、`dedupe`、`budget` 前面：它补进来的记忆要和别的候选一样查受众、读全文、脱敏、去重、算字数。
+- `date_range`（不在默认的一套里）放在 `min_score` 和 `relative_score` 后面，`superseded`、`record_audience`、`fill_text`、`redact`、`dedupe`、`budget` 前面：它补进来的记忆要和别的候选一样查受众、读全文、脱敏、去重、算字数。
 - `fill_text` 要在所有读文字的步骤前面（有的后端搜索结果不带全文，要补读）。`drop_marker` 放在它后面，只出现在全文里的标记才看得到。
 - `redact` 要在 `dedupe` 和 `budget` 前面，这样去重和字数算的是真正返回的文字。
 - `budget` 放最后。
 
-不写 `stages` 时用的默认一套（`DEFAULT_STAGES`）是：`superseded`、`min_score`、`relative_score`、`newer_first`、`linked`、`record_audience`、`fill_text`、`drop_oversize`、`redact`、`dedupe`、`budget`。
+不写 `stages` 时用的默认一套（`DEFAULT_STAGES`）是：`min_score`、`relative_score`、`newer_first`、`linked`、`superseded`、`record_audience`、`fill_text`、`drop_oversize`、`redact`、`dedupe`、`budget`。
 
 内置步骤一览：
 

@@ -61,7 +61,7 @@
 </p>
 
 - **信任边界**。虚线框内是网关进程，只有它持有各存储的密钥。聊天程序拿到的是网关令牌，令牌泄露时能做的事不超过这个客户端的策略。
-- **召回路径**。认证、限流、权限检查之后，并行查询该客户端可读的每个存储，候选依次经过召回步骤（默认是 `superseded` → `min_score` → `relative_score` → `newer_first` → `linked` → `record_audience` → `fill_text` → `drop_oversize` → `redact` → `dedupe` → `budget`），返回带分数、日期和来源的结果。
+- **召回路径**。认证、限流、权限检查之后，并行查询该客户端可读的每个存储，候选依次经过召回步骤（默认是 `min_score` → `relative_score` → `newer_first` → `linked` → `superseded` → `record_audience` → `fill_text` → `drop_oversize` → `redact` → `dedupe` → `budget`），返回带分数、日期和来源的结果。
 - **写入路径**。校验长度和格式，依次经过写入守卫（默认是 `redact` 和 `daily_cap`），落到一个共享存储或当前租户自己的存储。
 - **遗忘路径**（可选）。账本只记地址、时间和使用次数，不存正文。清理器按保持率把到期的记忆先写进归档再删除。
 - **接口面**。只有十个路由：`GET /healthz`、`POST /v1/recall`、`POST /v1/remember`、`POST /v1/used`，只读的 `POST /v1/explain`（说明一次召回里每条候选的去向；默认关闭，只有配置里打开了它的主人级客户端能用），核心记忆的 `POST /v1/standing`、`POST /v1/standing/core`（配置里没有 `[standing]`、客户端没有被授权时一律拒绝），和主人翻看、管理存着的记忆的 `POST /v1/memories/list`、`/v1/memories/get`、`/v1/memories/cues`（客户端没有 `manage` 时一律拒绝，只给主人本人，每页最多 50 条，只能换召回线索）。没有删除、导出的网络接口，这些操作只能在本机用命令行做（`feiyu-memgate memories`）；核心记忆的管理视图只给主人本人，列出的是被选为核心的和主人移出的那几条。
@@ -83,7 +83,7 @@
 | 插槽 | 契约 | 内置实现 |
 |---|---|---|
 | `backend` | 记忆存在哪、怎么检索 | `sqlite`（关键词，不需要任何服务）、`embedding`（向量）、`hybrid`（多路融合）、`openviking`、`inmemory` |
-| `recall_stage` | 候选怎么筛、怎么排、放多少 | `superseded`、`min_score`、`relative_score`、`newer_first`、`linked`、`record_audience`、`source_weight`、`freshness`、`fill_text`、`drop_marker`、`drop_oversize`、`redact`、`dedupe`、`budget` |
+| `recall_stage` | 候选怎么筛、怎么排、放多少 | `min_score`、`relative_score`、`newer_first`、`linked`、`superseded`、`record_audience`、`source_weight`、`freshness`、`fill_text`、`drop_marker`、`drop_oversize`、`redact`、`dedupe`、`budget` |
 | `write_guard` | 写入落库前的检查 | `redact`、`daily_cap` |
 | `redactor` | 文字怎么清洗 | `secrets`、`public`、`none` |
 | `tenants` | 每个租户的独立存储从哪来 | `directory`、`keyfile` |
@@ -1182,7 +1182,7 @@ stages = ["min_score", { type = "recency_stage:Recency", half_life_days = 30 }, 
 python -m unittest discover -s tests -t .
 ```
 
-目前网关有 4037 个测试，两个插件另有 1037 个；每次推送和每个 pull request 都会在 Linux 和 Windows 上自动运行。网关的做法来自来源项目里实际运行的版本，但需要说明：
+目前网关有 4144 个测试，两个插件另有 1037 个；每次推送和每个 pull request 都会在 Linux 和 Windows 上自动运行。网关的做法来自来源项目里实际运行的版本，但需要说明：
 
 - 改成框架之后的这一版还没有经过长时间的线上运行。
 - 遗忘曲线只在模拟里验证过，默认关闭。

@@ -773,14 +773,19 @@ class Superseded(RecallStage):
     Why nothing is hidden: a memory often holds two facts of which only one changed. `admit` keeps everything
     `prepare` saw and drops a marked memory that a LATER stage added (`linked`, `date_range`); it asks the store
     (once per replacement, cached) only for such a memory.
-    `mode = "drop"`: `prepare` removes the marked memories (so the score lines after it are measured on what can be
-    delivered), adds nothing, and `admit` drops a marked one a later stage added.
+    `mode = "drop"`: `prepare` removes the marked memories and adds nothing; `admit` drops a marked one a later
+    stage added. The score lines stand before this stage, so in this mode they have already been measured with the
+    marked memories in the list: that is the cost of the position.
 
-    Put it first, before the score lines (it is the first default stage): the newer memory then goes through every
-    later stage with the older one's score. Not an `after` stage: it needs nothing before it. Options: mode.
+    Put it after `linked` (and after `date_range` when that is configured; misplaced() reports the opposite order)
+    and before `record_audience`: a marked memory that one of them brings back is then paired too. The
+    replacement that is not a candidate is still added with the older one's score; it then passes `record_audience`
+    and everything after it, but not the score lines (like what `linked` adds). `admit` still drops a marked memory
+    that a stage AFTER this one added. Options: mode.
     """
 
     cheap = True
+    after = ("linked", "date_range")
 
     def __init__(self, mode="after"):
         if not isinstance(mode, str) or mode not in SUPERSEDED_MODES:
@@ -1033,7 +1038,8 @@ class RecordAudience(RecallStage):
 
 def misplaced(stages):
     """Names of the stages in `stages` that stand before a stage they must come after. Works on
-    stage objects (the order of a built gateway); newer_first and linked declare such a rule, in `after`."""
+    stage objects (the order of a built gateway); newer_first, linked, date_range and superseded declare such a rule,
+    in `after` (a name in it that is not in the list counts for nothing)."""
     problems = []
     for index, stage in enumerate(stages):
         rule = getattr(stage, "after", None)
@@ -1045,9 +1051,6 @@ def misplaced(stages):
     return problems
 
 
-# superseded comes first: a memory that a newer one replaced is put behind the newer one (the newer one is added with
-# its score when it is not a candidate), so the score lines and everything after it see the pair; with no marked
-# candidate it returns the list it was given and does nothing else.
 # redact comes before dedupe and budget: they then look at the text that is really returned.
 # relative_score comes right after min_score (the best candidate is then one that passed the threshold);
 # a stage that changes scores (source_weight, freshness) goes between the two.
@@ -1060,7 +1063,13 @@ def misplaced(stages):
 # record_audience, fill_text, redact, dedupe and budget, so what it adds is checked, read, redacted and counted like
 # any other candidate. It does nothing for a query without a date phrase and for stores without `dated`.
 # (drop_marker is not a default: add it after fill_text when something writes such markers.)
-# record_audience stands right after linked, so what linked adds is checked too, and before fill_text, so a
-# memory that is not shown is never read.
-DEFAULT_STAGES = ("superseded", "min_score", "relative_score", "newer_first", "linked", "record_audience",
+# superseded stands right after linked (and after date_range when that is configured; misplaced() reports the
+# opposite order): a memory that a newer one replaced is put behind the newer one, also when linked or date_range
+# brought it back. The newer one is added with the older one's score when it is not a candidate; it passes
+# record_audience and everything after it, not the score lines (like what linked adds). With no marked candidate it
+# returns the list it was given and does nothing else. In mode "drop" the score lines have already been measured
+# with the marked memories in the list.
+# record_audience stands right after superseded, so what linked, date_range and superseded add is checked too, and
+# before fill_text, so a memory that is not shown is never read.
+DEFAULT_STAGES = ("min_score", "relative_score", "newer_first", "linked", "superseded", "record_audience",
                   "fill_text", "drop_oversize", "redact", "dedupe", "budget")

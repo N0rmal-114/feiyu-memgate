@@ -609,9 +609,10 @@ class Levels(StageTestCase):
         self.assertEqual(stage.enforces, ("record_audience",))
         self.assertEqual(stage.name, "record_audience")
 
-    def test_it_stands_right_after_linked_in_the_default_stages(self):
+    def test_it_stands_right_after_superseded_in_the_default_stages(self):
         names = list(stages.DEFAULT_STAGES)
-        self.assertEqual(names[names.index("linked") + 1], "record_audience")
+        self.assertEqual(names[names.index("linked") + 1], "superseded")
+        self.assertEqual(names[names.index("superseded") + 1], "record_audience")
         self.assertEqual(names[names.index("record_audience") + 1], "fill_text")
         self.assertEqual(len(names), 11)
 

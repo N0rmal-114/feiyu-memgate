@@ -1196,8 +1196,8 @@ GOLDEN = [
     ("/v1/used", {"used": [{"source": "s", "id": "m1"}]}, '{"status": "ok", "recorded": 0}'),
     ("/v1/explain", {"query": "oolong tea"},
      '{"results": [{"id": "m1", "source": "s", "text": "the user likes oolong tea", "score": 1.0, '
-     '"date": "2026-01-01"}], "more": 0, "failed": 0, "busy": 0, "stages": ["superseded", "min_score", '
-     '"relative_score", "newer_first", "linked", "record_audience", "fill_text", "drop_oversize", "redact", "dedupe", '
+     '"date": "2026-01-01"}], "more": 0, "failed": 0, "busy": 0, "stages": ["min_score", '
+     '"relative_score", "newer_first", "linked", "superseded", "record_audience", "fill_text", "drop_oversize", "redact", "dedupe", '
      '"budget"], "candidates": [{"source": "s", "id": "m1", "found": 1.0, "score": 1.0, "outcome": "delivered", '
      '"stage": null, "added_by": null, "text": "the user likes oolong tea", "date": "2026-01-01", '
      '"fields": {"audience": "owner", "kind": "preference"}}]}'),

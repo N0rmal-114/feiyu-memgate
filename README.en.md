@@ -61,7 +61,7 @@ This project was extracted from the memory module of a long-running private comp
 </p>
 
 - **Trust boundary**. The dashed box is the gateway process, and only it holds the store keys. The chat program gets a gateway token. A leaked token can do no more than that client's policy allows.
-- **Recall path**. After authentication, rate limiting and permission checks, every store the client can read is queried in parallel. Candidates pass through the recall stages in order (by default `superseded` → `min_score` → `relative_score` → `newer_first` → `linked` → `record_audience` → `fill_text` → `drop_oversize` → `redact` → `dedupe` → `budget`) and come back with score, date and source.
+- **Recall path**. After authentication, rate limiting and permission checks, every store the client can read is queried in parallel. Candidates pass through the recall stages in order (by default `min_score` → `relative_score` → `newer_first` → `linked` → `superseded` → `record_audience` → `fill_text` → `drop_oversize` → `redact` → `dedupe` → `budget`) and come back with score, date and source.
 - **Write path**. Length and format are validated, then the write guards run (by default `redact` and `daily_cap`), and the item lands in a shared store or in the current tenant's own store.
 - **Forgetting path** (optional). The ledger records only the address, time and use count, never the text. The sweeper archives memories whose retention has run out, then deletes them.
 - **Interface surface**. Ten routes only: `GET /healthz`, `POST /v1/recall`, `POST /v1/remember`, `POST /v1/used`, the read-only `POST /v1/explain` (what became of each candidate of a recall; off by default, and only for an owner-level client whose configuration turns it on), the two core-memory routes `POST /v1/standing` and `POST /v1/standing/core` (refused unless the configuration has a `[standing]` table and the client is given the right), and the three routes with which the owner looks through and manages what is stored, `POST /v1/memories/list`, `/v1/memories/get` and `/v1/memories/cues` (refused unless the client is given `manage`; only for the owner in person, 50 memories a page at most, and they can only replace recall cues). There is no network endpoint for deleting or exporting. Those operations are available only through the command line on the local machine (`feiyu-memgate memories`); the management view of core memory, for the owner in person, shows the few memories chosen as core and the ones the owner took out.
@@ -83,7 +83,7 @@ Each stage of the system is a slot with a fixed contract. A registry resolves it
 | Slot | Contract | Built-in implementations |
 |---|---|---|
 | `backend` | Where memory is stored and how it is retrieved | `sqlite` (keyword, needs no service), `embedding` (vector), `hybrid` (multi-route fusion), `openviking`, `inmemory` |
-| `recall_stage` | How candidates are filtered, ranked and limited | `superseded`, `min_score`, `relative_score`, `newer_first`, `linked`, `record_audience`, `source_weight`, `freshness`, `fill_text`, `drop_marker`, `drop_oversize`, `redact`, `dedupe`, `budget` |
+| `recall_stage` | How candidates are filtered, ranked and limited | `min_score`, `relative_score`, `newer_first`, `linked`, `superseded`, `record_audience`, `source_weight`, `freshness`, `fill_text`, `drop_marker`, `drop_oversize`, `redact`, `dedupe`, `budget` |
 | `write_guard` | Checks before a write reaches the store | `redact`, `daily_cap` |
 | `redactor` | How text is cleaned | `secrets`, `public`, `none` |
 | `tenants` | Where each tenant's own store comes from | `directory`, `keyfile` |
@@ -1184,7 +1184,7 @@ Version 0.1.0. Running the tests needs no installation:
 python -m unittest discover -s tests -t .
 ```
 
-The gateway currently has 4037 tests and the two plugins another 1037; they run automatically on Linux and Windows for every push and pull request. The gateway's approach comes from the version that actually ran in the project it was extracted from, but note the following:
+The gateway currently has 4144 tests and the two plugins another 1037; they run automatically on Linux and Windows for every push and pull request. The gateway's approach comes from the version that actually ran in the project it was extracted from, but note the following:
 
 - This version, after the rework into a framework, has not yet run in production for a long time.
 - The forgetting curve has been verified only in simulation and is off by default.

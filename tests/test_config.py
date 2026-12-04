@@ -58,11 +58,11 @@ class BuildGatewayTests(ConfigTestCase):
     def test_defaults_are_the_built_in_stages_and_guards(self):
         gw = self.build(base_config())
         self.assertEqual([type(s) for s in gw.stages],
-                         [stages.Superseded, stages.MinScore, stages.RelativeScore, stages.NewerFirst, stages.Linked,
+                         [stages.MinScore, stages.RelativeScore, stages.NewerFirst, stages.Linked, stages.Superseded,
                           stages.RecordAudience, stages.FillText, stages.DropOversize, stages.Redact, stages.Dedupe,
                           stages.Budget])
         self.assertEqual([s.name for s in gw.stages],
-                         ["superseded", "min_score", "relative_score", "newer_first", "linked", "record_audience",
+                         ["min_score", "relative_score", "newer_first", "linked", "superseded", "record_audience",
                           "fill_text", "drop_oversize", "redact", "dedupe", "budget"])
         self.assertEqual([type(g) for g in gw.guards], [write.RedactGuard, write.DailyCapGuard])
 
@@ -340,7 +340,7 @@ class SectionValidationTests(ConfigTestCase):
 
     def test_min_score_uses_each_stores_own_default(self):
         gw = self.build(base_config())
-        self.assertIsNone(gw.stages[1].value)
+        self.assertIsNone(gw.stages[0].value)
 
 
 def make_masking(word="x"):
