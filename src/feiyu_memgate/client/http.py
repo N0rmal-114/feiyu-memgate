@@ -262,7 +262,8 @@ class MemoryClient:
                 conn.close()
         return None, (UNSURE if sent else NOT_SENT)
 
-    def recall_detail(self, query, timeout=8.5, tenant_id=None, *, context=None, speaker=None, history=None):
+    def recall_detail(self, query, timeout=8.5, tenant_id=None, *, limit=None, context=None, speaker=None,
+                      history=None):
         """The gateway's whole recall reply as {"results": [...], "more": int, "failed": int,
         "busy": int}, None on any failure (503 included). Each result is passed on as the gateway sent it, so an
         excerpted memory carries its "excerpt" key (see recall()). A query over 500 characters is
@@ -273,11 +274,15 @@ class MemoryClient:
         client may not name is refused: None); without one it is ignored. `history` is the recent turns of the
         conversation, at most 6 of {"role": "user" or "assistant", "content": 1 to 500 characters, not blank}
         (other keys of an item are dropped), sent only when given; one that breaks the rule is not sent (None),
-        like a query that is too long. It only reaches recall stages someone wrote: the built-in ones do not read it."""
+        like a query that is too long. It only reaches recall stages someone wrote: the built-in ones do not read it.
+        `limit` defaults to the client's recall_limit; an integer is sent as the request's limit, anything else (a
+        bool too) is not sent (None), like the other malformed arguments."""
         if not isinstance(query, str) or not query.strip():
             return None
         if len(query) > MAX_QUERY_CHARS:
             self.log.warning("memory recall not sent: query over %d characters", MAX_QUERY_CHARS)
+            return None
+        if limit is not None and (isinstance(limit, bool) or not isinstance(limit, int)):
             return None
         if not _speaker_ok(speaker):
             self.log.warning("memory recall not sent: bad speaker")
@@ -286,7 +291,7 @@ class MemoryClient:
         if turns is None:
             self.log.warning("memory recall not sent: bad history")
             return None
-        payload = {"query": query, "limit": self.recall_limit}
+        payload = {"query": query, "limit": self.recall_limit if limit is None else limit}
         if context is not None:
             payload["context"] = context
         if speaker is not None:
@@ -340,11 +345,12 @@ class MemoryClient:
             out["candidates_cut"] = True
         return out
 
-    def recall(self, query, timeout=8.5, tenant_id=None, *, context=None, speaker=None, history=None):
+    def recall(self, query, timeout=8.5, tenant_id=None, *, limit=None, context=None, speaker=None, history=None):
         """Return a list of {"id","source","text","score"} dicts (plus "date" when the memory has one, and
         "excerpt": {"start", "end", "of"} when "text" is only a piece of a memory longer than the gateway's whole
         budget), [] on any failure."""
-        detail = self.recall_detail(query, timeout, tenant_id, context=context, speaker=speaker, history=history)
+        detail = self.recall_detail(query, timeout, tenant_id, limit=limit, context=context, speaker=speaker,
+                                    history=history)
         return detail["results"] if detail else []
 
     def remember_messages(self, messages, deadline=None, tenant_id=None, *, context=None):

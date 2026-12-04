@@ -131,6 +131,24 @@ class RecallTests(ClientTestCase):
         MemoryClient(self.gw.url, TOKEN, recall_limit=3).recall("hello")
         self.assertEqual(self.gw.requests[0]["body"]["limit"], 3)
 
+    def test_a_limit_given_to_recall_detail_and_recall_is_sent_instead_of_the_default(self):
+        self.client.recall_detail("hello", limit=3)
+        self.client.recall("hello", limit=10)
+        self.assertEqual(self.gw.requests[0]["body"], {"query": "hello", "limit": 3})
+        self.assertEqual(self.gw.requests[1]["body"], {"query": "hello", "limit": 10})
+
+    def test_without_a_limit_the_recall_body_is_byte_identical_to_before(self):
+        self.client.recall_detail("hello")
+        self.client.recall("hello", limit=None)
+        self.assertEqual(self.gw.sizes[0], self.gw.sizes[1])
+        self.assertEqual(self.gw.requests[1]["body"], {"query": "hello", "limit": 8})
+
+    def test_a_limit_that_is_not_an_integer_is_not_sent(self):
+        for bad in (True, False, "3", 3.0, [3]):
+            self.assertIsNone(self.client.recall_detail("hello", limit=bad))
+            self.assertEqual(self.client.recall("hello", limit=bad), [])
+        self.assertEqual(self.gw.requests, [])
+
     def test_recall_detail_returns_the_whole_reply(self):
         self.gw.results = [{"source": "private", "text": "x", "score": 1, "date": "2026-11-03"}]
         out = self.client.recall_detail("hello")

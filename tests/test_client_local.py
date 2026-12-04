@@ -115,6 +115,17 @@ class Contract:
         self.assertTrue(owner.remember("I also like jasmine tea"))
         self.assertIn("oolong", format_block(owner.recall("oolong tea")))
 
+    def test_a_recall_limit_given_on_the_call_caps_the_results_over_both_transports(self):
+        owner = self.make("owner")
+        owner.remember_status("I like oolong tea in the evening")
+        owner.remember_status("My oolong tea comes from a small farm")
+        self.assertEqual(len(owner.recall("oolong tea", limit=2)), 2)
+        self.assertEqual(len(owner.recall("oolong tea", limit=1)), 1)
+        self.assertEqual(len(owner.recall_detail("oolong tea", limit=1)["results"]), 1)
+        self.assertEqual(len(owner.recall("oolong tea", limit=None)), 2)
+        self.assertEqual(owner.recall("oolong tea", limit=True), [])
+        self.assertIsNone(owner.recall_detail("oolong tea", limit="1"))
+
     def test_quiet_recall_is_empty_not_failed(self):
         owner = self.make("owner")
         owner.remember_status("I like oolong tea in the evening")

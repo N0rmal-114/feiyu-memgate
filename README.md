@@ -1072,6 +1072,8 @@ client = LocalClient.from_config("gateway.toml", client="owner")   # 不起服�
 
 AstrBot 的接入示例在 [integrations/astrbot](integrations/astrbot/)。
 
+支持 MCP 的宿主（桌面聊天程序、写代码的助手）用 `feiyu-memgate mcp`：经标准输入输出提供“搜索记忆”和“记住”两个工具，网关在本进程里（`--config`）或用地址连已经运行的网关（`--url`）。用法和还没核对的部分见 [docs/mcp.md](docs/mcp.md)。
+
 ### DeepSeek Harness（DSH）插件
 
 本仓库的 `plugins/` 下有两个 DSH 插件包，各自发布到 npm：
@@ -1141,6 +1143,7 @@ stages = ["min_score", { type = "recency_stage:Recency", half_life_days = 30 }, 
 | `feiyu-memgate check --config <文件>` | 检查配置，打印各组件的组装结果（不显示令牌） |
 | `feiyu-memgate pieces` | 列出所有已注册的组件 |
 | `feiyu-memgate eval` | 用自己的示例记忆评测召回，帮助选分数线 |
+| `feiyu-memgate mcp` | 用 MCP 经标准输入输出提供记忆：搜索和记住两个工具 |
 | `feiyu-memgate forget status / sweep / archive / restore / pin / unpin / explain` | 遗忘曲线：状态、清理、归档、恢复、钉住、解释某一条（不显示记忆正文） |
 | `feiyu-memgate backup` | 加密备份与导出 |
 | `feiyu-memgate tenants` | 管理租户密钥文件；`tenants token` 生成绑定到单个租户的令牌 |
@@ -1152,6 +1155,7 @@ stages = ["min_score", { type = "recency_stage:Recency", half_life_days = 30 }, 
 | [docs/architecture.md](docs/architecture.md) | 一次召回、一次写入经过什么 |
 | [docs/deployment.md](docs/deployment.md) | 部署方案：进程形态、检索档位、分数线档位，各自的数据和选择建议 |
 | [docs/embedded.md](docs/embedded.md) | 进程内运行：用法、限制、和独立服务的区别 |
+| [docs/mcp.md](docs/mcp.md) | MCP：把记忆给支持 MCP 的宿主用 |
 | [docs/configuration.md](docs/configuration.md) | 每一项配置 |
 | [docs/api.md](docs/api.md) | API 参考：HTTP 接口、Python 客户端、扩展接口、命令行、DSH 插件的接口 |
 | [docs/backends.md](docs/backends.md) | 各后端的原理、默认分数线的来历 |
@@ -1176,7 +1180,7 @@ stages = ["min_score", { type = "recency_stage:Recency", half_life_days = 30 }, 
 python -m unittest discover -s tests -t .
 ```
 
-目前网关有 3159 个测试，两个插件另有 948 个；每次推送和每个 pull request 都会在 Linux 和 Windows 上自动运行。网关的做法来自来源项目里实际运行的版本，但需要说明：
+目前网关有 3306 个测试，两个插件另有 948 个；每次推送和每个 pull request 都会在 Linux 和 Windows 上自动运行。网关的做法来自来源项目里实际运行的版本，但需要说明：
 
 - 改成框架之后的这一版还没有经过长时间的线上运行。
 - 遗忘曲线只在模拟里验证过，默认关闭。

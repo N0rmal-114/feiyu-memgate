@@ -569,6 +569,7 @@ from feiyu_memgate.client import (MemoryClient, LocalClient, BlockFormatter, for
 - **消息的键**：`remember_messages` 的每条消息除了 `role`、`content`、`time`、`speaker`，还可以带 `about`、`channel`、`origin`、`kind`、`event_date`、`audience`（字符串，`None` 等于没写）和 `cues`（1 到 6 条短字符串的列表，见 `POST /v1/remember`；客户端发出去的是去掉首尾空白、去掉重复之后的），原样发给网关，值的规则和网关的一样（客户端直接用网关的检查函数）：不合规的整个调用得 `"failed"`，什么都不发。不写这些键时，请求体和以前完全一样。客户端只检查形状，不检查 `speaker`、`about` 是不是账号：配置了 `[identity]` 的网关才要求账号，由它回 400。
 - **`speaker`**：`recall_detail`、`recall`、`explain` 有只能按名字传的 `speaker=None`，给了就作为请求里的 `"speaker"` 发出（谁在问，一个账号 `<平台>:<编号>`，最多 64 字，见“账号和身份”）；不给，请求体和以前完全一样。不是字符串、是空的或超过 64 字：不发，得 `None`（`recall` 得 `[]`）。配置了 `[identity]` 的网关替这个账号认人，客户端的 `platforms` 或 `only_for` 不允许时回 403，客户端当作失败；没有 `[identity]` 的网关忽略它。
 - **`history`**：`recall_detail`、`recall`、`explain` 有只能按名字传的 `history=None`，给了就作为请求里的 `"history"` 发出（最近几轮对话，最多 6 项，每项 `{"role": "user" 或 "assistant", "content": 1 到 500 字、不能是空白}`，项里别的键去掉，规则见 [`POST /v1/recall`](#post-v1recall)，网关和客户端用同一个检查函数 `model.clean_history`）；不给，请求体和以前完全一样。不合规的不发，和超长的查询词一样：`recall_detail` 和 `explain` 得 `None`，`recall` 得 `[]`，日志里一行警告，不含内容。`history` 只交给自己写的召回步骤（`RecallContext.history`），自带的步骤不读它。`MemoryClient` 和 `LocalClient` 的参数一致。
+- **`limit`**：`recall_detail` 和 `recall` 有只能按名字传的 `limit=None`（`explain` 早就有），给了整数就作为请求里的 `"limit"` 发出，代替构造时的 `recall_limit`（网关限在 1 到 10，别的数网关回 400 `bad_limit`，和 `recall_limit` 一样）；不给或给 `None`，请求体和以前逐字节相同，用 `recall_limit`。不是整数（`True`/`False` 也不是）：不发，`recall_detail` 得 `None`，`recall` 得 `[]`，和别的不合规参数一样。`MemoryClient` 和 `LocalClient` 的参数一致。
 - **请求体按 UTF-8 发**，中文不转义成 `\uXXXX`。每次调用一个新连接；不读代理环境变量，不跟随重定向，不重试。回答超过 256 KiB 按失败处理。
 - **看错误码，不看错误文字**：网关的错误回答只用它的 `code` 分类。
 - **`context`**：召回和写入的方法（`recall_detail`、`recall`、`remember_messages`、`remember_status`、`remember`）都有一个只能按名字传的 `context=None`。给了就原样作为请求里的 `"context"` 发出（约定的键见 [`POST /v1/recall`](#post-v1recall)）；不给，请求体和以前完全一样。客户端不检查内容，不合规的由网关回 400 `bad_context`，和别的失败一样处理。`MemoryClient` 和 `LocalClient` 的参数一致。
@@ -600,8 +601,8 @@ MemoryClient(base_url, token, tenant_token=None, logger=None, recall_limit=8, te
 方法：
 
 ```python
-recall_detail(query, timeout=8.5, tenant_id=None, *, context=None, speaker=None, history=None) -> dict | None
-recall(query, timeout=8.5, tenant_id=None, *, context=None, speaker=None, history=None) -> list
+recall_detail(query, timeout=8.5, tenant_id=None, *, limit=None, context=None, speaker=None, history=None) -> dict | None
+recall(query, timeout=8.5, tenant_id=None, *, limit=None, context=None, speaker=None, history=None) -> list
 remember_messages(messages, deadline=None, tenant_id=None, *, context=None) -> str
 remember_status(text, deadline=None, tenant_id=None, *, context=None, speaker=None, origin=None, kind=None, event_date=None) -> str
 remember(text, tenant_id=None, *, context=None, speaker=None, origin=None, kind=None, event_date=None) -> bool
@@ -611,9 +612,9 @@ mark_core(speaker, entries, tenant_id=None, timeout=7.0) -> int | None
 explain(query, timeout=8.5, tenant_id=None, *, limit=None, context=None, speaker=None, history=None) -> dict | None
 ```
 
-**`recall_detail(query, timeout=8.5, tenant_id=None)`**：返回网关的整个召回回答 `{"results": [...], "more": int, "failed": int, "busy": int}`；任何失败得 `None`（503 也是）。`results` 里每项是网关回的字典（`id`、`source`、`text`、`score`，有日期时还有 `date`，是节选时还有 `excerpt`），原样交给你，没有字符串 `text` 的项被丢掉；`more`、`failed`、`busy` 不是正整数时算 0。`query` 不是字符串、去掉空白后是空的，或者超过 500 字（记一行警告）：不发送，得 `None`；太长的要自己缩短，`build_query` 就是做这个的。`timeout` 是整次调用（连接加读回答）的总秒数，不是每一步的。
+**`recall_detail(query, timeout=8.5, tenant_id=None, *, limit=None)`**：返回网关的整个召回回答 `{"results": [...], "more": int, "failed": int, "busy": int}`；任何失败得 `None`（503 也是）。`results` 里每项是网关回的字典（`id`、`source`、`text`、`score`，有日期时还有 `date`，是节选时还有 `excerpt`），原样交给你，没有字符串 `text` 的项被丢掉；`more`、`failed`、`busy` 不是正整数时算 0。`query` 不是字符串、去掉空白后是空的，或者超过 500 字（记一行警告）：不发送，得 `None`；太长的要自己缩短，`build_query` 就是做这个的。`timeout` 是整次调用（连接加读回答）的总秒数，不是每一步的。
 
-**`recall(query, timeout=8.5, tenant_id=None)`**：`recall_detail` 的 `results` 列表，任何失败得 `[]`。分不清“什么都没找到”和“没能去找”；要分，用 `recall_detail`。
+**`recall(query, timeout=8.5, tenant_id=None, *, limit=None)`**：`recall_detail` 的 `results` 列表，任何失败得 `[]`。分不清“什么都没找到”和“没能去找”；要分，用 `recall_detail`。
 
 **`remember_messages(messages, deadline=None, tenant_id=None)`**：写入一个消息列表，每条是 `{"role": "user" 或 "assistant", "content": str}`，可以带字符串 `time`、`speaker`、`about`、`channel`、`origin`、`kind`、`event_date`、`audience` 和字符串列表 `cues`（`None` 等于没写，规则见上面“消息的键”）。返回下面五个词之一，从不抛异常。列表不合规（条数、长度、形状）：返回 `"failed"`，什么都不发。`deadline` 是绝对的 `time.monotonic()` 时间，不写是现在起 12 秒（网关自己的写入时限是 10 秒）；到点之后不再发。
 
@@ -1176,7 +1177,7 @@ class ForgettingCurve:
 
 ## 命令行
 
-安装后的命令是 `feiyu-memgate`（`pyproject.toml` 里的 `feiyu_memgate.cli:main`），也可以用 `python -m feiyu_memgate`。不带子命令，或者参数不对，打印用法并以 2 退出（`argparse` 的做法）；`-h`、`--help` 以 0 退出。下面说的“退出码 1”都是命令自己处理过的失败，消息写在标准输出（`tenants token` 例外，见该节）。配置文件有问题（`ConfigError`）的任何子命令，都打印 `配置有问题：<说明>` 并以 1 退出。
+安装后的命令是 `feiyu-memgate`（`pyproject.toml` 里的 `feiyu_memgate.cli:main`），也可以用 `python -m feiyu_memgate`。不带子命令，或者参数不对，打印用法并以 2 退出（`argparse` 的做法）；`-h`、`--help` 以 0 退出。下面说的“退出码 1”都是命令自己处理过的失败，消息写在标准输出（`tenants token` 和 `mcp` 例外：它们的标准输出另有用处，消息写在标准错误）。配置文件有问题（`ConfigError`）的任何子命令，都打印 `配置有问题：<说明>` 并以 1 退出。
 
 令牌、密钥和铸造密钥从来不经过命令行参数或输出：它们从环境变量读，变量名写在配置或参数里。`tenants token` 打印它铸造的令牌，不打印铸造密钥。
 
@@ -1191,6 +1192,7 @@ class ForgettingCurve:
 | [`forget`](#forget) | 遗忘曲线的状态、清理、存档、恢复、钉住 |
 | [`restamp`](#restamp) | 给存储里的记忆重新打上受众 |
 | [`core`](#core) | 核心记忆：看今天选了哪些，手动加上、去掉、清掉标记 |
+| [`mcp`](#mcp) | 用 MCP 经标准输入输出提供记忆：搜索和记住两个工具 |
 
 ### `serve`
 
@@ -1337,6 +1339,34 @@ feiyu-memgate core clear  --config FILE STORE REF [REF ...]
 | `clear` | 删掉标记，回到没有标记的样子（`rule = "identity"` 时由规则重新决定；记忆已经被删掉的标记也能清） |
 
 `add`、`remove`、`clear` 打印改了几条标记。没有 `[standing]` 或 `[identity]` 时打印怎么打开它，退出码 1。`feiyu-memgate check` 另有一节说明核心记忆的配置（包括 `挑选规则`）、哪些客户端用它、哪些存储参与和不参与（以及原因）。
+
+### `mcp`
+
+```
+feiyu-memgate mcp --config FILE --client NAME [--tenant ID]
+feiyu-memgate mcp --url URL [--token-env ENVVAR] [--tenant ID | --tenant-bound]
+   共同的选项：[--speaker ACCOUNT] [--context KEY=VALUE ...] [--recall-limit N] [--read-only]
+               [--cues] [--instructions] [--bare-block] [--language zh|en]
+```
+
+经标准输入和标准输出，用 MCP（模型上下文协议）把记忆交给宿主：工具 `memgate_search`（搜索）和 `memgate_remember`（记住）。同时说带握手的旧版本（`2025-11-25`、`2025-06-18`、`2025-03-26`、`2024-11-05`）和无状态的 `2026-07-28`。选项、两个工具、每一段放到模型面前的文字、和 DSH 插件的差别、限制、没有核对的部分，都在 [mcp.md](mcp.md)。
+
+| 参数 | 说明 |
+|---|---|
+| `--config FILE`、`--client NAME` | 在本进程内建网关，用 `LocalClient.from_config(FILE, client=NAME)`；二选一的另一边是 `--url`。`--client` 必须和 `--config` 一起写，不能和 `--url` 一起写 |
+| `--url URL`、`--token-env ENVVAR` | 用 `MemoryClient` 连一个运行中的网关；令牌从环境变量读，默认 `FEIYU_MEMGATE_TOKEN`，不出现在参数或输出里 |
+| `--tenant ID` | 每次调用都带 `tenant_id`（`--config` 时 `--client` 是租户客户端，用 `tenant_client`；`--url` 时令牌是租户令牌） |
+| `--tenant-bound` | `--url` 的令牌是为一个租户铸造的，不写 `--tenant`；不能和 `--config` 或 `--tenant` 一起用 |
+| `--speaker ACCOUNT` | 搜索时作为 `speaker` 发出，写入时写在每条消息上；1 到 64 个字符 |
+| `--context KEY=VALUE` | 可重复；平铺字典，值是字符串，随搜索和写入发出 |
+| `--recall-limit N` | 1 到 10，默认 8：搜索工具没给 `limit` 时要的条数 |
+| `--read-only` | 只有搜索工具 |
+| `--cues` | 记住工具多一个可选的 `cues` 参数 |
+| `--instructions` | 给宿主一段使用说明；默认连 `instructions` 键都不发 |
+| `--bare-block` | 记忆块不带开头那句说明 |
+| `--language zh\|en` | 给模型的句子和记忆块的语言，默认 `zh` |
+
+一直运行到标准输入结束，等在途的调用做完（最多 5 秒），关闭客户端，退出码 0；标准输出被关掉也安静地退出，退出码 0。标准输出里只有 MCP 消息；这条命令自己的话和每次工具调用的一行（工具名、状态词、毫秒，不含查询词和记忆内容）写在标准错误。选项的错误组合、不能用的值、没设置的令牌变量、`ConfigError`、没配好的客户端：标准错误一行，退出码 1，标准输出什么都没有（`argparse` 的用法错误仍是 2）。
 
 ## DSH 插件的接口
 

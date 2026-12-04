@@ -116,6 +116,7 @@ curl -s http://127.0.0.1:8080/healthz                                          #
 | `core/` | 内部实现：`recall.py`（召回引擎和 `RecallStage`）、`stages.py`（内置召回步骤）、`write.py`（写入守卫）、`redact.py`（脱敏）、`pool.py`（带取消的工作线程池）、`limits.py`（限流和每日写入上限）、`tidy.py`（文字规整、近似重复、关键词打分用的字符片段）、`watch.py`（失败和写入结果的计数） |
 | `forgetting/` | 遗忘曲线：`curve.py`（曲线）、`ledger.py`（账本）、`archive.py`（存档）、`engine.py`（把三者接起来）、`stage.py`（召回时的排序步骤） |
 | `gateway/` | `app.py`（网关本体：谁能读写什么、召回和写入的流程）、`server.py`（HTTP 服务） |
+| `mcp/` | `feiyu-memgate mcp` 背后的代码：`protocol.py`（JSON-RPC 和 MCP，不知道记忆是什么）、`tools.py`（两个记忆工具）、`__init__.py`（`serve()`，把两者接起来，加每次调用一行的记录） |
 | `tenants/` | 租户存储：`base.py`（`TenantProvider`）、`keyfile.py`、`directory.py` |
 | `tools/` | 命令行背后的工具：`backup.py`、`crypto.py`（加密，要 `cryptography`）、`evaluate.py`（评测）、`tenants.py`（租户密钥文件、铸造令牌） |
 

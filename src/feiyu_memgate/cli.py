@@ -22,7 +22,9 @@ from typing import Any
 from . import config, registry
 from .core.stages import Linked
 from .errors import ConfigError
+from .client.http import MAX_SPEAKER_CHARS
 from .gateway import policies
+from .gateway.validate import MAX_CONTEXT_KEY_CHARS, MAX_CONTEXT_KEYS, MAX_CONTEXT_VALUE_CHARS
 from .model import TENANT_STORE
 from .forgetting.engine import DAY, REQUIRED as FORGETTING_REQUIRED, date_to_epoch, supports
 
@@ -888,6 +890,130 @@ def cmd_restamp(args):
         gateway.close()
 
 
+# ---------------------------------------------------------------- mcp
+
+DEFAULT_TOKEN_ENV = "FEIYU_MEMGATE_TOKEN"
+
+
+class _McpUsage(Exception):
+    """A command line that cannot be run: its message is the one line the command prints."""
+
+
+def _mcp_log(line):
+    """One line on standard error. Standard output belongs to the protocol."""
+    try:
+        sys.stderr.write(line + "\n")
+        sys.stderr.flush()
+    except (OSError, ValueError):
+        pass
+
+
+def _mcp_settings(args):
+    """The options of `mcp` checked as a whole: (tenant client, token or None, context dict or None, recall limit).
+    Raises _McpUsage with the line to print for a wrong combination or an unusable value."""
+    if (args.config is None) == (args.url is None):
+        raise _McpUsage("--config 和 --url 要写一个，也只能写一个")
+    if args.config is not None:
+        if args.client is None:
+            raise _McpUsage("--config 要和 --client 一起写")
+        if args.tenant_bound:
+            raise _McpUsage("--tenant-bound 只能和 --url 一起用")
+        if args.token_env is not None:
+            raise _McpUsage("--token-env 只能和 --url 一起用")
+    else:
+        if args.client is not None:
+            raise _McpUsage("--client 只能和 --config 一起用")
+        if args.tenant_bound and args.tenant is not None:
+            raise _McpUsage("--tenant-bound 和 --tenant 不能一起写：令牌已经绑定了租户")
+    if args.tenant is not None and not args.tenant.strip():
+        raise _McpUsage("--tenant 不能是空的")
+    if args.speaker is not None and not 0 < len(args.speaker) <= MAX_SPEAKER_CHARS:
+        raise _McpUsage("--speaker 要 1 到 %d 个字符" % MAX_SPEAKER_CHARS)
+    limit = 8
+    if args.recall_limit is not None:
+        text = args.recall_limit
+        if not (text.isascii() and text.isdigit() and 1 <= int(text) <= 10):
+            raise _McpUsage("--recall-limit 要是 1 到 10 的整数")
+        limit = int(text)
+    context = {}
+    for pair in args.context:
+        key, sep, value = pair.partition("=")
+        if not sep or not key or len(key) > MAX_CONTEXT_KEY_CHARS or len(value) > MAX_CONTEXT_VALUE_CHARS:
+            raise _McpUsage("--context 要写成 键=值，键 1 到 %d 个字符，值最多 %d 个字符"
+                            % (MAX_CONTEXT_KEY_CHARS, MAX_CONTEXT_VALUE_CHARS))
+        context[key] = value
+    if len(context) > MAX_CONTEXT_KEYS:
+        raise _McpUsage("--context 最多 %d 项" % MAX_CONTEXT_KEYS)
+    token = None
+    if args.url is not None:
+        name = args.token_env if args.token_env is not None else DEFAULT_TOKEN_ENV
+        token = os.environ.get(name, "").strip()
+        if not token:
+            raise _McpUsage("环境变量 %s 没有设置，或者是空的：令牌从它读" % name)
+    return token, context or None, limit
+
+
+def _mcp_client(args, token, log):
+    """(the client, the tenant id to give with every call or None) for the command line `args`."""
+    from .client import LocalClient, MemoryClient
+    tenant_id = args.tenant.strip() if args.tenant is not None else None
+    if args.url is not None:
+        if args.tenant_bound:
+            return MemoryClient(args.url, None, tenant_token=token, tenant_bound=True), None
+        if tenant_id is not None:
+            return MemoryClient(args.url, None, tenant_token=token), tenant_id
+        return MemoryClient(args.url, token), None
+    if tenant_id is not None:
+        return LocalClient.from_config(args.config, tenant_client=args.client, log=log), tenant_id
+    return LocalClient.from_config(args.config, client=args.client, log=log), None
+
+
+def _silence_stdout(stream):
+    """Point standard output at the null device after a write to it failed, so that closing it at exit says nothing."""
+    try:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), stream.fileno())
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
+def cmd_mcp(args):
+    """Serve the memory as MCP tools over standard input and output until standard input ends. Nothing but
+    protocol messages goes to standard output: every message of this command, errors included, goes to standard
+    error, and a ConfigError is caught here because main() would print it to standard output."""
+    from . import __version__
+    from .mcp import serve
+    try:
+        token, context, limit = _mcp_settings(args)
+        client, tenant_id = _mcp_client(args, token, _mcp_log)
+    except _McpUsage as error:
+        _mcp_log("mcp：%s" % error)
+        return 1
+    except ConfigError as error:
+        _mcp_log("配置有问题：%s" % error)
+        return 1
+    if not (client.tenant_configured if tenant_id is not None else client.configured):
+        _mcp_log("mcp：客户端没有配好：地址要以 http:// 或 https:// 开头，令牌或客户端名不能少")
+        getattr(client, "close", lambda: None)()
+        return 1
+    stdout = sys.stdout
+    reader, writer = sys.stdin.buffer, stdout.buffer
+    server = None
+    sys.stdout = sys.stderr  # a stray print() from anything below must not land among the messages
+    try:
+        server = serve(client, reader, writer, log=_mcp_log, version=__version__, language=args.language,
+                       tenant_id=tenant_id, speaker=args.speaker, context=context, recall_limit=limit,
+                       read_only=args.read_only, cues=args.cues, bare_block=args.bare_block,
+                       with_instructions=args.instructions)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        sys.stdout = stdout
+        getattr(client, "close", lambda: None)()
+    if server is not None and server.broken:
+        _silence_stdout(stdout)
+    return 0
+
+
 # ---------------------------------------------------------------- parser
 
 def build_parser():
@@ -924,6 +1050,27 @@ def build_parser():
     s.add_argument("--dest", required=True, metavar="DIR", help="导出到的目录")
     s.add_argument("--tmp", required=True, metavar="DIR", help="临时目录")
     p.set_defaults(func=cmd_backup)
+
+    p = sub.add_parser("mcp", help="用 MCP（模型上下文协议）经标准输入输出提供记忆：搜索和记住两个工具")
+    p.add_argument("--config", metavar="FILE", help="TOML 配置文件：在本进程内运行网关（要同时写 --client）")
+    p.add_argument("--client", metavar="NAME", help="配置里的客户端名字（和 --config 一起用）")
+    p.add_argument("--url", metavar="URL", help="已经在运行的网关的地址（和 --config 二选一）")
+    p.add_argument("--token-env", metavar="ENVVAR",
+                   help="存放令牌的环境变量名（和 --url 一起用，默认 FEIYU_MEMGATE_TOKEN）")
+    p.add_argument("--tenant", metavar="ID", help="租户编号：每次调用都带上它")
+    p.add_argument("--tenant-bound", action="store_true",
+                   help="令牌是为一个租户铸造的（和 --url 一起用，不写租户编号）")
+    p.add_argument("--speaker", metavar="ACCOUNT", help="说话人的账号，搜索和写入都带上（1 到 64 个字符）")
+    p.add_argument("--context", action="append", default=[], metavar="KEY=VALUE",
+                   help="随请求发出的平铺字典的一项，可重复")
+    p.add_argument("--recall-limit", metavar="N", help="搜索工具默认返回的条数，1 到 10（默认 8）")
+    p.add_argument("--read-only", action="store_true", help="只提供搜索工具")
+    p.add_argument("--cues", action="store_true", help="记住工具多一个可选的 cues 参数")
+    p.add_argument("--instructions", action="store_true", help="向宿主提供一段使用说明")
+    p.add_argument("--bare-block", action="store_true", help="搜索结果的记忆块不带开头那句说明")
+    p.add_argument("--language", choices=("zh", "en"), default="zh",
+                   help="给模型的句子和记忆块的语言（默认 zh）")
+    p.set_defaults(func=cmd_mcp)
 
     p = sub.add_parser("eval", help="用示例记忆评测召回质量，帮助选分数线")
     p.add_argument("--store-type", default="inmemory", help="存储类型（默认 inmemory）")
