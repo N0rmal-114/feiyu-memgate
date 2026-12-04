@@ -6,14 +6,24 @@ OpenAI-compatible `POST <url>/embeddings` endpoint (Ollama, vLLM, a hosted API),
 every stored vector by cosine similarity (a dot product of unit vectors, `math.sumprod`
 when the interpreter has it). No separate vector server, no extra package.
 
-What it is not: an index. Search is a brute-force scan of all stored vectors, which are
+What it is not: an index. Search compares the query with every stored vector; the vectors are
 cached in memory as float32 arrays (4 bytes per dimension: 50 000 memories of 1024 dimensions
-take about 200 MB). Measured on one CPU core (CPython 3.14, random 1024-d vectors, scan
-only, query embedding excluded): 10 000 memories take about 0.14 s and 50 000 about 0.9 s per
+take about 200 MB). Measured on one CPU core (CPython 3.14, made-up 1024-d vectors, bench/speed.py, scan
+only, query embedding excluded): 10 000 memories take about 0.13 s and 50 000 about 0.67 s per
 search, plus about 0.1 s the first time to decode the vectors from the database. That is fine for a personal
 store (thousands to a few tens of thousands of memories) and too slow beyond about 100 000;
 use a real vector database (the openviking backend) there. Every memory text is sent to the
 embeddings endpoint, so pick an endpoint you trust with that text.
+
+The numpy path (`fast_scan`, on by default): numpy is not a dependency and nothing here needs it, but when it
+is installed the scan uses it. One matrix product in single precision gives a rough cosine for every memory
+(and every recall cue); the few memories that can be among the `limit` best, everything within twice the
+rounding error of the rough `limit`-th best, are then scored by the very loop the plain scan runs. So the hits
+are the same to the last bit, ties included; only the time differs: about 0.7 ms for 10 000 memories and 5 ms
+for 50 000 on the same machine (3 ms and 22 ms when every memory has three cues, where the plain scan takes
+0.55 s and 2.8 s). The matrix is a second copy of the vectors in memory (another 200 MB in the example above),
+laid out again after every write (7 ms for 10 000 memories, 36 ms for 50 000, as part of the next search).
+`fast_scan = false` scans the plain way, as does a machine without numpy.
 
 Scores: raw cosine of unrelated texts is far from 0 for most models (0.2 to 0.4 for bge-m3,
 more for others), so the backend maps it to a relevance in 0..1,
@@ -107,6 +117,7 @@ import collections
 import contextlib
 import heapq
 import http.client
+import importlib
 import json
 import logging
 import math
@@ -180,7 +191,119 @@ except AttributeError:  # pragma: no cover - Python 3.11
     def _sumprod(a, b):
         return sum(x * y for x, y in zip(a, b))
 
+
+
+_NUMPY: list[Any] = []  # [the module or None] once the first search of a store with `fast_scan` has looked
+
+
+def _numpy():
+    """The numpy module when it is installed and loads, else None. It is never required: without it every search
+    scans the way it always did. Imported on first use, so a process whose stores all have `fast_scan` off
+    never loads it."""
+    if not _NUMPY:
+        try:
+            found = importlib.import_module("numpy")
+        except Exception:  # noqa: BLE001 - optional: a missing or broken numpy must not stop the store
+            found = None
+        _NUMPY.append(found)
+    return _NUMPY[0]
+
+
+_SINGLE = 2.0 ** -24  # the rounding unit of single precision
 _SCHEMA = _sqlfile.memories_table(",\n    vector BLOB NOT NULL") + _sqlfile.INFO_TABLE
+
+
+class _Scan:
+    """The cached vectors laid out for numpy: one float32 matrix with a row per memory (in the order of `refs`)
+    and one with a row per recall cue. It only picks the memories worth scoring: a dot product in single
+    precision is off from the exact one by at most `margin` (rounding, in any order of summation, is bounded by
+    dimensions x 2^-24 x the two lengths; `margin` is four times that), so every memory whose rough cosine is
+    within 2 x margin of the rough `limit`-th best is scored again the exact way, by the very code the plain scan
+    runs, and the hits come out the same to the last bit. Built once per state of the cache; never changed."""
+
+    __slots__ = ("version", "refs", "vectors", "position", "matrix", "cues", "owners", "slots", "held", "counts",
+                 "extra", "cue_matrix", "margin")
+    matrix: Any
+    owners: Any
+    slots: Any
+    held: Any
+    counts: Any
+    extra: Any
+    cue_matrix: Any
+
+    def __init__(self, version, items, cues):
+        np = _numpy()
+        self.version = version
+        self.refs = [ref for ref, _ in items]
+        self.vectors = [vec for _, vec in items]
+        self.position = {ref: i for i, ref in enumerate(self.refs)}
+        self.cues = cues
+        dims = len(self.vectors[0])
+        self.matrix = self._rows(self.vectors, dims)
+        longest = float(np.sqrt(np.einsum("ij,ij->i", self.matrix, self.matrix).max()))
+        self.owners = self.cue_matrix = self.slots = self.held = self.counts = self.extra = None
+        owners, counts, flat = [], [], []
+        for ref, vectors in cues.items():
+            at = self.position.get(ref)
+            if at is not None and vectors:
+                owners.append(at)
+                counts.append(len(vectors))
+                flat.extend(vectors)
+        if owners:
+            self.cue_matrix = self._rows(flat, dims)
+            longest = max(longest, float(np.sqrt(np.einsum("ij,ij->i", self.cue_matrix, self.cue_matrix).max())))
+            self.owners = np.array(owners, dtype=np.intp)
+            self.counts = np.array(counts, dtype=np.intp)
+            self.extra = np.maximum(self.counts - FREE_CUES, 0).astype(np.float64)
+            starts = np.cumsum(self.counts) - self.counts
+            width = int(self.counts.max())
+            column = np.arange(width, dtype=np.intp)
+            self.held = column[None, :] < self.counts[:, None]  # which slots of a row hold a cue
+            self.slots = np.where(self.held, starts[:, None] + column[None, :], 0)
+        self.margin = 4.0 * dims * _SINGLE * max(1.0, longest) + 1e-6
+
+    @staticmethod
+    def _rows(vectors, dims):
+        """`vectors` (float32 arrays of `dims` values each) as one matrix, which is never written to. ValueError
+        when one has another length."""
+        if any(len(vec) != dims for vec in vectors):
+            raise ValueError("vectors of different lengths")
+        np = _numpy()
+        return np.frombuffer(b"".join(vectors), dtype=np.float32).reshape(len(vectors), dims)
+
+    def rough(self, vec, cue_margin=None, cue_margin_step=0.0):
+        """(rough cosines of every memory with `vec`, the margin they are right within). With `cue_margin` the
+        cosine of a memory that has cues is the higher of its text's and what its cues give, as in find()."""
+        np = _numpy()
+        query = np.frombuffer(vec, dtype=np.float32)
+        length = max(1.0, math.sqrt(math.fsum(v * v for v in vec)))
+        rough = (self.matrix @ query).astype(np.float64)
+        if cue_margin is not None and self.owners is not None:
+            near = np.where(self.held, (self.cue_matrix @ query).astype(np.float64)[self.slots], -np.inf)
+            near.sort(axis=1)
+            best = near[:, -1]
+            if near.shape[1] > 1:
+                best = np.where(self.counts > 1, (best + near[:, -2]) / 2.0, best)
+            by_cue = best - cue_margin - cue_margin_step * self.extra
+            rough[self.owners] = np.maximum(rough[self.owners], by_cue)
+        return rough, self.margin * length
+
+    @staticmethod
+    def worth_scoring(rough, margin, limit, skip=None):
+        """The positions of the memories that can be among the `limit` best: everything within 2 x margin of the
+        rough `limit`-th best, in the order of the store (`skip`: a position left out)."""
+        np = _numpy()
+        if skip is not None:
+            rough = rough.copy()
+            rough[skip] = -np.inf
+        size = rough.shape[0]
+        keep = min(limit, size)
+        if keep >= size:
+            picked = np.arange(size)
+        else:
+            line = np.partition(rough, size - keep)[size - keep]
+            picked = np.nonzero(rough >= line - 2.0 * margin)[0]
+        return [int(at) for at in picked if at != skip]
 
 
 def preset_for(model):
@@ -353,7 +476,7 @@ class EmbeddingBackend(MemoryBackend):
 
     def __init__(self, path, url, model, key=None, writable=True, roles=("user",), timeout=10.0,
                  batch=32, floor=None, ceil=None, query_prefix=None, document_prefix=None,
-                 max_readers=MAX_READERS, cue_margin=None, use_cues=True, cue_margin_step=None):
+                 max_readers=MAX_READERS, cue_margin=None, use_cues=True, cue_margin_step=None, fast_scan=True):
         roles = as_roles(roles)
         if not isinstance(model, str) or not model:
             raise ValueError("model must be a non-empty string")
@@ -378,6 +501,8 @@ class EmbeddingBackend(MemoryBackend):
             raise ValueError("cue_margin must be a number from 0 to 0.5")
         if not isinstance(use_cues, bool):
             raise ValueError("use_cues must be true or false")
+        if not isinstance(fast_scan, bool):
+            raise ValueError("fast_scan must be true or false")
         for prefix in (query_prefix, document_prefix):
             if not isinstance(prefix, str) or len(prefix) > MAX_PREFIX:
                 raise ValueError("a prefix must be a string of at most %d characters" % MAX_PREFIX)
@@ -398,6 +523,7 @@ class EmbeddingBackend(MemoryBackend):
         # three and six cues per memory), None for the other presets: they keep their one broad line.
         self.broad_cued_min_score = preset.get("broad_cued_min_score")
         self.use_cues = use_cues
+        self.fast_scan = fast_scan
         self._timeout = timeout
         self._batch = max(1, int(batch))
         self._model = model
@@ -417,6 +543,13 @@ class EmbeddingBackend(MemoryBackend):
         self._vectors = None
         self._cue_vectors = {}
         self._generation = None
+        # The numpy path (`fast_scan`, only when numpy is installed): `_version` counts every change of the cache,
+        # `_scan` is the _Scan built from the cache at one version (False: that version cannot be laid out as a
+        # matrix), `_scan_version` the version it belongs to. All three are guarded by `_cache_lock`; a _Scan is
+        # built outside the lock, from a copy.
+        self._version = 0
+        self._scan: Any = None
+        self._scan_version = -1
         self._cache_lock = threading.Lock()
         self._load_lock = threading.Lock()
         self._qcache = collections.OrderedDict()
@@ -673,6 +806,7 @@ class EmbeddingBackend(MemoryBackend):
                     self._vectors.pop(ref, None)
                     self._cue_vectors.pop(ref, None)
                 self._generation = before + 1
+                self._changed()
 
     def delete(self, ref):
         """Remove one memory and its cues. True when it existed."""
@@ -821,21 +955,47 @@ class EmbeddingBackend(MemoryBackend):
             raise KeyError(ref)
         return row[0]
 
+    def _changed(self):
+        """The cache is no longer what it was (call with `_cache_lock` held): a _Scan built from it is dropped."""
+        self._version += 1
+        self._scan = None
+
     def _current(self, generation, cues):
-        """([(ref, vector)], {ref: [cue vectors]}) from the cache when it is at `generation` or newer, else None.
-        The cue vectors are only copied out when `cues` is true (else {})."""
+        """([(ref, vector)], {ref: [cue vectors]}, version) from the cache when it is at `generation` or newer,
+        else None. The cue vectors are only copied out when `cues` is true (else {}). `version` names this state
+        of the cache (see `_fast`)."""
         with self._cache_lock:
             if self._vectors is not None and self._generation >= generation:
-                return list(self._vectors.items()), (dict(self._cue_vectors) if cues else {})
+                return list(self._vectors.items()), (dict(self._cue_vectors) if cues else {}), self._version
         return None
+
+    def _fast(self, snapshot, cues, version):
+        """The _Scan for the copy of the cache (`snapshot`, `cues`, taken at `version` with the cue vectors when
+        the store searches by cues), or None when the search has to scan the plain way: numpy is not installed,
+        `fast_scan` is off, the store is empty, or its vectors do not all have one length. Built once per version
+        and kept; a search that finds the cache has moved on builds one for its own copy and does not keep it."""
+        if not self.fast_scan or not snapshot or _numpy() is None:
+            return None
+        with self._cache_lock:
+            if self._scan_version == version and self._scan is not None:
+                return self._scan or None
+        try:
+            scan: Any = _Scan(version, snapshot, cues)
+        except (ValueError, MemoryError):
+            scan = False
+        with self._cache_lock:
+            if self._version == version and not self._closed:
+                self._scan, self._scan_version = scan, version
+        return scan or None
 
     def _snapshot(self, deadline=None):
         """[(ref, vector)] of the whole store (the text vectors only)."""
         return self._loaded(deadline, False)[0]
 
     def _loaded(self, deadline, cues):
-        """([(ref, vector)], {ref: [cue vectors, in order]}) of the whole store; the second is {} unless `cues`
-        (and the store was opened with use_cues). Loads the cache on first use and again when another writer
+        """([(ref, vector)], {ref: [cue vectors, in order]}, version) of the whole store; the second is {} unless
+        `cues` (and the store was opened with use_cues), the third names this state of the cache (see `_fast`).
+        Loads the cache on first use and again when another writer
         has written since (see the module docstring); the load runs on a reader connection, without the
         writer's lock, and one search loads while the others wait for it."""
         with self._read(deadline) as db:
@@ -864,7 +1024,8 @@ class EmbeddingBackend(MemoryBackend):
                     raise BackendError("the store is closed")
                 if self._vectors is None or loaded_at > self._generation:
                     self._vectors, self._cue_vectors, self._generation = loaded, loaded_cues, loaded_at
-                return list(self._vectors.items()), (dict(self._cue_vectors) if cues else {})
+                    self._changed()
+                return list(self._vectors.items()), (dict(self._cue_vectors) if cues else {}), self._version
 
     def _score(self, cosine):
         return clamp01((cosine - self.floor) / (self.ceil - self.floor))
@@ -884,9 +1045,17 @@ class EmbeddingBackend(MemoryBackend):
         if not isinstance(query, str) or not query.strip() or limit < 1:
             return []
         qvec = self._query_vector(query, total, ctl)
-        snapshot, cues = self._loaded(deadline, self.use_cues)
+        snapshot, cues, version = self._loaded(deadline, self.use_cues)
         if snapshot and len(snapshot[0][1]) != len(qvec):
             raise BackendError("embedding size differs from the store")
+        scan = self._fast(snapshot, cues, version)
+        if scan is not None:
+            # numpy picks the few memories that can be among the best; the loop below scores those, the same way
+            if time.monotonic() > deadline:
+                raise BackendError("deadline exceeded")
+            rough, margin = scan.rough(qvec, self.cue_margin, self.cue_margin_step)
+            snapshot = [(scan.refs[at], scan.vectors[at]) for at in scan.worth_scoring(rough, margin, limit)]
+            cues = scan.cues
         scored = []
         via = set()  # the memories whose cosine comes from their cues
         for start in range(0, len(snapshot), SCORE_CHECK_EVERY):
@@ -925,10 +1094,23 @@ class EmbeddingBackend(MemoryBackend):
                 raise BackendError("cancelled")
 
         check()
-        snapshot = self._snapshot(deadline)
-        own = next((vec for key, vec in snapshot if key == ref), None)
-        if own is None:
-            return []
+        fast = self.fast_scan and _numpy() is not None
+        snapshot, cues, version = self._loaded(deadline, fast and self.use_cues)
+        scan = self._fast(snapshot, cues, version)
+        if scan is not None:
+            # numpy picks the few memories that can be among the nearest; the loop below scores those, the same way
+            at = scan.position.get(ref)
+            if at is None:
+                return []
+            own = scan.vectors[at]
+            rough, margin = scan.rough(own)
+            check()
+            picked = scan.worth_scoring(rough, margin, limit, skip=at)
+            snapshot = [(scan.refs[i], scan.vectors[i]) for i in picked]
+        else:
+            own = next((vec for key, vec in snapshot if key == ref), None)
+            if own is None:
+                return []
         scored = []
         for start in range(0, len(snapshot), SCORE_CHECK_EVERY):
             check()
@@ -983,5 +1165,6 @@ class EmbeddingBackend(MemoryBackend):
         with self._cache_lock:
             self._vectors = None
             self._cue_vectors = {}
+            self._changed()
         if self._readers is not None:
             self._readers.close()
