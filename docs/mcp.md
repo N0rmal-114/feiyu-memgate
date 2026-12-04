@@ -112,6 +112,8 @@ feiyu-memgate mcp --url URL [--token-env ENVVAR] [--tenant ID | --tenant-bound]
 
 参数不合规（类型不对、是空的、太长、`limit` 不在 1 到 10、`cues` 被 `model.clean_cues` 拒绝，包括空列表；`replaces` 被 `model.clean_replaces` 拒绝，或者是一个字符串、空列表）：返回对应的句子，`isError` 为真，什么都不发给网关。多余的参数忽略。`--cues` 没开时，`cues` 参数被忽略（工具也没有声明它）；`--replaces` 同理。`--read-only` 时 `memgate_remember` 是不存在的工具。
 
+**`--replaces` 量过的效果。** 在闲聊测试集的留出集上（每种存储跑一次），让 Claude Haiku 只看着工具定义、网关交出的记忆块和主人这句话写参数，96 个情形里它传了 70 次 `replaces`；这些标记经网关写入之后，变更题里“旧的排在新的前面”在 `hybrid` 上从 31.2% 降到 1.0%，在 `embedding` 上从 35.4% 降到 1.0%，“只交了旧的、没交新的”都降到 0.0%，每题多交的记忆不到 0.1 条，没有标记时普通题的结果和关掉这个步骤时完全相同。这个参数推荐用，但默认关：它给模型多加一段说明。没有在真实的聊天里试过，也没有评判回复。表、对比过的写法和限度见 [design/2026-12-04-replaced-memories.md](design/2026-12-04-replaced-memories.md)。
+
 标注：搜索 `readOnlyHint: true`、`openWorldHint: false`；记住 `readOnlyHint: false`、`destructiveHint: false`、`idempotentHint: false`、`openWorldHint: false`。
 
 ## 这条命令放到模型面前的每一段文字

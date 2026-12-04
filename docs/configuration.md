@@ -131,7 +131,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 | `standing` | `false` | 允许这个客户端用 `POST /v1/standing`：取核心记忆。只给主人本人，四个条件缺一不可，见下面“`[standing]`：核心记忆”；不满足启动报错。必须是布尔值 |
 | `standing_edit` | `false` | 允许这个客户端用 `POST /v1/standing/core`：手动加上、去掉核心记忆。需要同时有 `standing = true`，否则启动报错。必须是布尔值 |
 | `manage` | `false` | 允许这个客户端用 `POST /v1/memories/list`、`/v1/memories/get`、`/v1/memories/cues`、`/v1/memories/replaced`：主人翻看、搜索存着的记忆，换掉一条记忆的召回线索，标记一条记忆被另一条取代。只给主人本人，见下面“`manage`：翻看和管理记忆”；不满足启动报错。必须是布尔值 |
-| `replace` | `false` | 写入时处理消息的键 `replaces`：新记忆写进去之后，按旧记忆的原话在同一个存储里找到最像的一条（相似度不低于 0.8），标上 `superseded_by`，回答多一个 `"replaced": N`。不写它的客户端，`replaces` 在守卫之前丢掉，一切和以前一样。需要这个客户端有写入存储，存储要记录字段、有 `set_fields` 和 `find`、可写，否则 `feiyu-memgate check` 在这个客户端下写出原因，写入照常成功、不标记。必须是布尔值。见 [api.md](api.md#post-v1remember) |
+| `replace` | `false` | 写入时处理消息的键 `replaces`：新记忆写进去之后，按旧记忆的原话在同一个存储里找到最像的一条（相似度不低于 0.8），标上 `superseded_by`，回答多一个 `"replaced": N`。不写它的客户端，`replaces` 在守卫之前丢掉，一切和以前一样。需要这个客户端有写入存储，存储要记录字段、有 `set_fields` 和 `find`、可写，否则 `feiyu-memgate check` 在这个客户端下写出原因，写入照常成功、不标记。必须是布尔值。见 [api.md](api.md#post-v1remember)；量过的效果见 [design/2026-12-04-replaced-memories.md](design/2026-12-04-replaced-memories.md) |
 | `only_for` | `[]` | 只替这几个人说话：`[identity.people]` 里的人名。写了以后，这个客户端写入的每条 `user` 消息、每次召回都必须带一个属于这几个人的 `speaker`，否则整个请求 403 `forbidden`。必须有 `[identity]`，名字必须在表里，否则启动报错 |
 
 租户的存储只有在 `recall` 里写了 `"@tenant"` 才会被搜，位置就是它在列表里的位置；没有 `tenants` 的客户端写 `"@tenant"` 启动报错。一个群聊机器人通常这样写：
@@ -386,7 +386,7 @@ stages = [
 ]
 ```
 
-**`date_range`：按“上周”“去年冬天”找记忆。** 不在默认的一套里，要用自己写进 `stages`（放在 `relative_score` 后面、`record_audience` 前面），例如 `{ type = "date_range", utc_offset_hours = 8 }`。选项、“今天”怎么定、认得哪些说法见 [dates.md](dates.md)。
+**`date_range`：按“上周”“去年冬天”找记忆。** 不在默认的一套里，要用自己写进 `stages`（放在 `relative_score` 后面、`record_audience` 前面），例如 `{ type = "date_range", utc_offset_hours = 8 }`。选项、“今天”怎么定、认得哪些说法见 [dates.md](dates.md)；量过的效果和选择的过程见 [design/2026-12-04-date-phrases.md](design/2026-12-04-date-phrases.md)。
 
 用遗忘曲线时，接上的记忆交出去了，就和别的记忆一样算“交付”：`freshness` 的 `credit` 规则照常对它们起作用（`"all"` 记一次“用到”，`"none"` 不记，`"top"` 只记相似度不低于最高者 `credit_ratio` 倍的；接上的记忆的相似度是它排在后面的那个分数，所以 `"top"` 下通常不记），见 [forgetting.md](forgetting.md)。`linked` 要放在 `freshness` 后面。
 

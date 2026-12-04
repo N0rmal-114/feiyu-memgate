@@ -149,14 +149,14 @@
    "zh": "网络面最小且需鉴权",
    "en": "Minimal, authenticated network surface",
    "status": "yes",
-   "label_zh": "七路由需令牌",
-   "label_en": "10 routes, token",
+   "label_zh": "十一条路由，需令牌",
+   "label_en": "11 routes, token",
    "basis": "measured",
    "probe_properties": [
     "delete_list_export_absent_and_surface_minimal"
    ],
-   "evidence_zh": "探针10：路由表恰好十条（GET /healthz，POST /v1/recall、/v1/remember、/v1/used、/v1/explain、/v1/standing、/v1/standing/core、/v1/memories/list、/v1/memories/get、/v1/memories/cues）；235 个其余方法×路径组合（含 /v1/delete、/v1/list、/v1/export、/admin、/metrics）全部 404/405；九个 /v1 路由无令牌或短令牌都是 401；核心记忆的两个路由在没有配置 [standing]、客户端也没有被授权时一律 403，管理记忆的三个路由在客户端没有 manage 时一律 403；默认监听 127.0.0.1；没有删除、导出的路由；能列出存着的记忆的只有 /v1/memories/list，默认关闭、只给主人本人、每页最多 50 条（核心记忆的管理视图也只给主人本人，列出的是被选为核心的和主人移出的那几条）。已知偏差：/healthz?deep=1 不要令牌，回存储名和计数。",
-   "evidence_en": "Probe 10: the route table is exactly 10 (GET /healthz, POST /v1/recall, /v1/remember, /v1/used, /v1/explain, /v1/standing, /v1/standing/core, /v1/memories/list, /v1/memories/get, /v1/memories/cues); 235 other method x path combinations (including /v1/delete, /v1/list, /v1/export, /admin, /metrics) all answered 404/405; the nine /v1 routes answer 401 without a valid token; the two core-memory routes answer 403 unless the configuration has a [standing] table and the client is given the right, and the three memory-management routes answer 403 unless the client is given `manage`; default bind 127.0.0.1; no route deletes or exports; the only one that lists what is stored is /v1/memories/list, off by default, for the owner in person, at most 50 per page (the management view of core memory, for the owner in person, also shows the few memories chosen as core and the ones the owner took out). Known deviation: /healthz?deep=1 needs no token and returns store names and counts."
+   "evidence_zh": "探针10：路由表恰好十一条（GET /healthz，POST /v1/recall、/v1/remember、/v1/used、/v1/explain、/v1/standing、/v1/standing/core、/v1/memories/list、/v1/memories/get、/v1/memories/cues、/v1/memories/replaced）；241 个其余方法×路径组合（含 /v1/delete、/v1/list、/v1/export、/admin、/metrics）全部 404/405；十个 /v1 路由无令牌或短令牌都是 401；核心记忆的两个路由在没有配置 [standing]、客户端也没有被授权时一律 403，管理记忆的四个路由在客户端没有 manage 时一律 403；默认监听 127.0.0.1；没有删除、导出的路由；能列出存着的记忆的只有 /v1/memories/list，默认关闭、只给主人本人、每页最多 50 条（核心记忆的管理视图也只给主人本人，列出的是被选为核心的和主人移出的那几条）。已知偏差：/healthz?deep=1 不要令牌，回存储名和计数。",
+   "evidence_en": "Probe 10: the route table is exactly 11 (GET /healthz, POST /v1/recall, /v1/remember, /v1/used, /v1/explain, /v1/standing, /v1/standing/core, /v1/memories/list, /v1/memories/get, /v1/memories/cues, /v1/memories/replaced); 241 other method x path combinations (including /v1/delete, /v1/list, /v1/export, /admin, /metrics) all answered 404/405; the ten /v1 routes answer 401 without a valid token; the two core-memory routes answer 403 unless the configuration has a [standing] table and the client is given the right, and the four memory-management routes answer 403 unless the client is given `manage`; default bind 127.0.0.1; no route deletes or exports; the only one that lists what is stored is /v1/memories/list, off by default, for the owner in person, at most 50 per page (the management view of core memory, for the owner in person, also shows the few memories chosen as core and the ones the owner took out). Known deviation: /healthz?deep=1 needs no token and returns store names and counts."
   }
  ],
  "counts": {

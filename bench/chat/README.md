@@ -266,6 +266,8 @@ python -B bench/chat/timecases.py regular --split bench/chat/dev --backend hybri
 - `--superseded off|drop|after`（`updates`、`partials`、`regular`）：把网关默认管线里的 `superseded` 步骤拿掉，或指定它的 `mode`；不写就是网关自己的默认。`--limit` 是每次查找要的条数（默认 8），`--out` 把设置、逐条记录和汇总写成 JSON。
 - `--backend sqlite` 是关键词存储，不要向量服务；`embedding` 和 `hybrid` 要一个兼容 OpenAI 的嵌入接口，用 `--url` 和 `--model` 给出（默认 `http://127.0.0.1:11434/v1` 和 `bge-m3`）。
 
+结果写在 [docs/design/2026-12-04-date-phrases.md](../../docs/design/2026-12-04-date-phrases.md)（`dated`、`regular`）和 [docs/design/2026-12-04-replaced-memories.md](../../docs/design/2026-12-04-replaced-memories.md)（`updates`、`partials`、`regular`）。
+
 ## 回复质量
 
 `replies/` 量的是上面那些指标量不到的一件事：同一轮对话里，换一种给记忆的办法之后，回复有没有变好。`in_front` 只说记忆摆到了模型面前，`mentions` 只说回复和记忆有相同的词。这里让写回复的模型和评判的模型各读一份任务单，一份输入文件，写一个 JSON，脚本只负责切文件、合并和打分，不调用任何模型。流程六步：
