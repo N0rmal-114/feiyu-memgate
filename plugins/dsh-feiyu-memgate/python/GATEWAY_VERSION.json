@@ -2,7 +2,7 @@
   "package": "feiyu-memgate",
   "repository": "https://github.com/N0rmal-114/feiyu-memgate",
   "version": "0.1.0",
-  "commit": "6f5feb299b385cacbfc5ad3fe7e51454466439bc",
+  "commit": "18aaf10bed788c6494174dacf3e905e3dc0174a5",
   "dirty": false,
   "files": {
     "LICENSE": "5ced0abe92eb65e7bdceda54797958785c6523fb7e927bb5fb4851d4e9c9865a",
@@ -30,7 +30,7 @@
     "feiyu_memgate/core/pool.py": "eb926dc3ef8cd76bf5c75db59e26a7b6ffa5a8955f858c8544c475b7909814da",
     "feiyu_memgate/core/recall.py": "af24ff25601f9282cf33cd3605c3d81a334d57e055fa5d82e53ae9a801c4f2de",
     "feiyu_memgate/core/redact.py": "224ea5a6de48758a525ae9bdd3b77c918844c9cd9bc8c7c8b1e1d0e61e9f8d34",
-    "feiyu_memgate/core/stages.py": "e8cb3e9ae9371a29450df96c8689a186853cb395fe3ebe1a6a402008bee5942c",
+    "feiyu_memgate/core/stages.py": "87d1c91288df302478219dcfc651cb047ea2c23e5c05487c5647bd6628e42590",
     "feiyu_memgate/core/tidy.py": "f88ff6ff83698e1329d11eab1f9ead47af15259aa82c338e6712955d160c19ac",
     "feiyu_memgate/core/watch.py": "db37a899c699b47d13a236b0d8fba203da275c8ed4a45c1b9108dd57e6d874b7",
     "feiyu_memgate/core/write.py": "20a13acb5772b79e8b1beea03dc06c63fda9520b5b7a2cd15cc8c406837eb5d9",

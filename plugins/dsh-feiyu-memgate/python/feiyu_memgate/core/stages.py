@@ -436,6 +436,14 @@ LINKED_TOP = 2
 LINKED_MAX_ADDED = 2
 LINKED_MINIMUM = 0.60
 LINKED_WAIT = 1.0  # seconds all the lookups of one request may take together at most
+MIN_LOOKUP = 0.05  # seconds a lookup of `linked`, `date_range` or `superseded` is given at least
+
+
+def _time_gone(ctx, until):
+    """True when the time the lookups of one stage share (it ends at `until`) is used up: less than MIN_LOOKUP is
+    left. Not `clock() >= until`: a timed wait may return a few milliseconds early (on Windows by up to one timer
+    tick), and the stage would start one more lookup only to give it up at once."""
+    return until - ctx.clock() < MIN_LOOKUP
 
 
 def _whole(value, low, high):
@@ -517,13 +525,13 @@ class Linked(RecallStage):
         until = ctx.clock() + min(LINKED_WAIT, max(ctx.time_left(), 0.0) / 2)
         found: dict[Any, list[Any]] = {}  # (id of store, ref) -> [similarity, order met, parent, hit]
         for parent in first:
-            if ctx.clock() >= until:
+            if _time_gone(ctx, until):
                 break
             if not callable(getattr(parent.store, "neighbours", None)):
                 continue
             store = parent.store
             ok, result = ctx.run(
-                lambda ctl, s=store, p=parent: s.neighbours(p.ref, ask, max(until - ctx.clock(), 0.05), ctl),
+                lambda ctl, s=store, p=parent: s.neighbours(p.ref, ask, max(until - ctx.clock(), MIN_LOOKUP), ctl),
                 store=store, until=until)
             hits = _hits(result) if ok else None
             if hits is None:
@@ -704,12 +712,12 @@ class DateRange(RecallStage):
         until = ctx.clock() + min(DATE_RANGE_WAIT, max(ctx.time_left(), 0.0) / 2)
         found = []  # (day, source, store, hit), in the order of the stores and then of each store's listing
         for source, store in getattr(ctx, "stores", {}).items():
-            if ctx.clock() >= until:
+            if _time_gone(ctx, until):
                 break
             if not callable(getattr(store, "dated", None)):
                 continue
             ok, result = ctx.run(
-                lambda ctl, s=store: s.dated(first, last, ask, max(until - ctx.clock(), 0.05), ctl),
+                lambda ctl, s=store: s.dated(first, last, ask, max(until - ctx.clock(), MIN_LOOKUP), ctl),
                 store=store, until=until)
             hits = _hits(result) if ok else None
             if hits is None:
@@ -894,7 +902,7 @@ class Superseded(RecallStage):
             following: dict[int, list[str]] = {}
             for sid, refs in want.items():
                 refs = [r for r in dict.fromkeys(refs) if (sid, r) not in asked]
-                if not refs or ctx.clock() >= until:
+                if not refs or _time_gone(ctx, until):
                     continue
                 asked.update((sid, r) for r in refs)
                 found = self._read(stores[sid], refs, ctx, until)
