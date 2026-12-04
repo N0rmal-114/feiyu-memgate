@@ -91,7 +91,7 @@ Each stage of the system is a slot with a fixed contract. A registry resolves it
 | `tenants` | Where each tenant's own store comes from | `directory`, `keyfile` |
 | `forgetting_curve` | How retention changes with time and use | `ebbinghaus` |
 
-The gateway, the client and all built-in implementations use only the Python standard library. Only encrypted backup needs `cryptography`. (When numpy happens to be installed, the vector store's scan uses it to run faster, with the same results; nothing changes without it.)
+The gateway, the client and all built-in implementations use only the Python standard library. Only encrypted backup needs `cryptography`. (The vector store has an option that is off by default, `fast_scan`: with it on and numpy installed, the scan uses numpy to run faster, with the same results.)
 
 ## Benchmark
 
@@ -1186,7 +1186,7 @@ Version 0.1.0. Running the tests needs no installation:
 python -m unittest discover -s tests -t .
 ```
 
-The gateway currently has 4206 tests and the two plugins another 1075; they run automatically on Linux and Windows for every push and pull request. The gateway's approach comes from the version that actually ran in the project it was extracted from, but note the following:
+The gateway currently has 4207 tests and the two plugins another 1075; they run automatically on Linux and Windows for every push and pull request. The gateway's approach comes from the version that actually ran in the project it was extracted from, but note the following:
 
 - This version, after the rework into a framework, has not yet run in production for a long time.
 - The forgetting curve has been verified only in simulation and is off by default.

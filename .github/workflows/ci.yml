@@ -31,7 +31,7 @@ jobs:
             python: '3.12'
             extra: true
             numpy: true
-          # numpy is never needed: the vector store only scans faster when it happens to be installed. Two runs
+          # numpy is never needed: a vector store that asks for it (`fast_scan`) scans faster with it. Two runs
           # install it, one on each system, so the tests that compare that path with the plain scan run there;
           # every other run installs nothing at all and skips them.
           - os: windows-latest
