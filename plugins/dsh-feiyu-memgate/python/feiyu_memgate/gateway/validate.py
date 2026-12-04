@@ -10,6 +10,9 @@ import math
 
 from ..model import REQUEST_FIELDS, valid_account, valid_channel  # noqa: F401 - re-exported for gateway.fields
 from ..model import clean_cues
+from ..model import (clean_manage_query as _valid_manage_query,  # noqa: F401 - the rules of the management routes
+                     valid_manage_id as _valid_manage_id, valid_manage_limit as _valid_manage_limit,
+                     valid_manage_offset as _valid_manage_offset, valid_manage_source as _valid_manage_source)
 from ..model import clean_history as _valid_history  # noqa: F401 - the one rule of "history", also used by the clients
 from ..model import valid_request_field as _valid_field
 

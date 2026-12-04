@@ -146,6 +146,25 @@ def check_standing(clients, identity, standing):
                               % where)
 
 
+def check_manage(clients, identity):
+    """The `manage` setting of every client: a client that may open the management routes is an owner-level one, the
+    gateway has an identity table and the client lists platforms, otherwise it could never name the owner as the
+    speaker. (That the speaker is the owner is checked per request.)"""
+    for name, policy in clients.items():
+        if not policy.manage:
+            continue
+        where = "clients.%s" % name
+        if policy.reach != "owner":
+            raise ConfigError("%s.manage is for owner-level clients: the stored memories are the owner's own "
+                              "(the client's audience is \"%s\")" % (where, policy.reach))
+        if identity is None:
+            raise ConfigError("%s.manage needs an [identity] section: without one nobody could be named as the "
+                              "owner" % where)
+        if not policy.platforms:
+            raise ConfigError("%s.manage needs platforms: without one the client could never name a speaker"
+                              % where)
+
+
 STANDING_REASONS = ("not_owner", "no_fields", "no_records")
 
 
@@ -159,6 +178,28 @@ def standing_reason(store, level):
         return "no_fields"
     if not callable(getattr(store, "records", None)) or not callable(getattr(store, "record", None)):
         return "no_records"
+    return None
+
+
+MANAGE_REASONS = ("no_records",)
+CUES_REASONS = ("read_only", "no_cues")
+
+
+def manage_reason(store):
+    """Why the owner cannot look through a shared store, or None when they can: "no_records" (it has no records()
+    or record())."""
+    if not callable(getattr(store, "records", None)) or not callable(getattr(store, "record", None)):
+        return "no_records"
+    return None
+
+
+def cues_reason(store):
+    """Why the owner cannot change the recall cues of the memories in a shared store, or None when they can:
+    "read_only" (it may not be written to), "no_cues" (it keeps no recall cues, or has no set_cues())."""
+    if getattr(store, "writable", False) is not True:
+        return "read_only"
+    if getattr(store, "stores_cues", False) is not True or not callable(getattr(store, "set_cues", None)):
+        return "no_cues"
     return None
 
 

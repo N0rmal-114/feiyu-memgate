@@ -377,6 +377,22 @@ class SQLiteBackend(MemoryBackend):
                 self._replace_cue_terms(ref, self._cue_rows(ref, cues))
         return ref
 
+    def set_cues(self, ref, cues):
+        """Replace the recall cues of the stored memory `ref` with `cues` (an empty list or None removes them);
+        the text, date and fields stay as they are. True when the memory exists, False (nothing changed) when it
+        does not. The cue rows and cue terms end as a `put` of the same memory would leave them."""
+        require_writable(self)
+        if not self.stores_cues:
+            raise PermissionError("this store keeps no recall cues")
+        cues = cue_list(cues)
+        with self._lock:
+            with self._db:
+                if self._db.execute("SELECT 1 FROM memories WHERE ref = ?", (ref,)).fetchone() is None:
+                    return False
+                _sqlfile.replace_cues(self._db, ref, cues)
+                self._replace_cue_terms(ref, self._cue_rows(ref, cues))
+        return True
+
     def _insert(self, ref, text, created_at, date, fields):
         """Write one memory row, with its fields (inside the caller's transaction and lock)."""
         self._db.execute(

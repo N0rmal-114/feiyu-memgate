@@ -138,6 +138,44 @@ def clean_history(value):
     return clean
 
 
+MANAGE_QUERY_CHARS = 200     # characters in the search text of POST /v1/memories/list, after trimming
+MANAGE_MAX_OFFSET = 1000000  # the largest "offset" of that route
+MANAGE_DEFAULT_LIMIT = 20    # its default page size
+MANAGE_MAX_LIMIT = 50        # and the largest
+MANAGE_SOURCE_CHARS = 128    # characters in a store name ("source") of the management routes
+MANAGE_ID_CHARS = 512        # characters in a memory's "id" there
+
+
+def clean_manage_query(value):
+    """The search text of the memory list: `value` trimmed, or None when it is not a string of 1 to
+    MANAGE_QUERY_CHARS characters after trimming. (A caller that has no query does not call this.) One definition,
+    used by the gateway and by the clients, so that they cannot disagree."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    return text if 0 < len(text) <= MANAGE_QUERY_CHARS else None
+
+
+def valid_manage_offset(value):
+    """True for an integer (a bool is not one) from 0 to MANAGE_MAX_OFFSET."""
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MANAGE_MAX_OFFSET
+
+
+def valid_manage_limit(value):
+    """True for an integer (a bool is not one) from 1 to MANAGE_MAX_LIMIT."""
+    return isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= MANAGE_MAX_LIMIT
+
+
+def valid_manage_source(value):
+    """True for a non-empty string of at most MANAGE_SOURCE_CHARS characters (the limit of "used")."""
+    return isinstance(value, str) and 0 < len(value) <= MANAGE_SOURCE_CHARS
+
+
+def valid_manage_id(value):
+    """True for a non-empty string of at most MANAGE_ID_CHARS characters (the limit of "used")."""
+    return isinstance(value, str) and 0 < len(value) <= MANAGE_ID_CHARS
+
+
 def clean_fields(fields):
     """The fields of one memory as a new dict, or ValueError.
 
@@ -258,6 +296,9 @@ class ClientPolicy:
                 that lists platforms; a request whose speaker is not the owner gets no core memories.
     standing_edit  True when this client may also add and remove core memories by hand
                 (POST /v1/standing/core). Off by default; needs standing.
+    manage      True when this client may let the owner in person look through, search and export the stored
+                memories and change the recall cues of one (POST /v1/memories/list, /get, /cues). Off by default.
+                Only for an owner-level client of a gateway that has an identity table, and that lists platforms.
     """
     name: str
     recall: tuple | None = None
@@ -277,6 +318,7 @@ class ClientPolicy:
     fields: tuple = ()
     standing: bool = False
     standing_edit: bool = False
+    manage: bool = False
     platforms: tuple = ()
     only_for: tuple = ()
 

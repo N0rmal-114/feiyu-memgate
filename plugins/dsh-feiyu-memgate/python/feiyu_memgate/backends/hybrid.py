@@ -65,7 +65,7 @@ from typing import Any
 from .. import registry
 from ..errors import BackendError, ConfigError
 from ..registry import register
-from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, clamp01, item_cues, kept_messages, make_hit,
+from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, clamp01, cue_list, item_cues, kept_messages, make_hit,
                    message_cues, message_fields, new_receipt, parse_record, receipt_ref, require_writable)
 from .base import today as _today
 
@@ -338,6 +338,40 @@ class HybridBackend(MemoryBackend):
             if cued:
                 extra["cues"] = cues
             child.put(text, ref=ref, date=date, **extra)
+
+    def set_cues(self, ref, cues, timeout=None, ctl=None):
+        """Replace the recall cues of the memory `ref` in every child (an empty list or None removes them). True
+        when a child has the memory. When a child fails, the children already changed get their old cues back
+        (best effort) and BackendError is raised. PermissionError when the store is read-only or a child keeps
+        no cues (`stores_cues` is False)."""
+        require_writable(self)
+        if not self.stores_cues:
+            raise PermissionError("this store keeps no recall cues")
+        cues = cue_list(cues)
+        try:
+            old = list(self._keeper("record")(ref).get("cues") or ())
+        except KeyError:
+            old = None  # the keeper does not have it: the other children are still asked
+        changed, found = [], False
+        for child in self.children:
+            fn = getattr(child, "set_cues", None)
+            if fn is None:
+                continue
+            try:
+                if fn(ref, cues, **_extras(fn, timeout, ctl)):
+                    found = True
+                    changed.append(child)
+            except PermissionError:
+                raise
+            except Exception:  # noqa: BLE001 - one BackendError, the children are put back below
+                if old is not None:
+                    for done in changed:
+                        try:
+                            done.set_cues(ref, old)
+                        except Exception:  # noqa: BLE001 - best effort, the original failure is what counts
+                            pass
+                raise BackendError("a child failed to change the cues") from None
+        return found
 
     def delete(self, ref):
         """Remove a memory from every child. True when any child had it; a failing child

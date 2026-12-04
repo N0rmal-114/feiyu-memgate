@@ -97,6 +97,23 @@ class InMemoryBackend(MemoryBackend):
             for cue in cues:
                 self._cue_frequency.update(terms(cue))
 
+    def set_cues(self, ref, cues):
+        """Replace the recall cues of the stored memory `ref` with `cues` (an empty list or None removes them);
+        everything else about the memory stays. True when the memory exists, False (nothing changed) when not."""
+        require_writable(self)
+        if not self.stores_cues:
+            raise PermissionError("this store keeps no recall cues")
+        cues = cue_list(cues)
+        with self._lock:
+            if ref not in self._items:
+                return False
+            self._forget_cues(ref)
+            if cues:
+                self._cues[ref] = list(cues)
+                for cue in cues:
+                    self._cue_frequency.update(terms(cue))
+            return True
+
     def _forget_cues(self, ref):
         """Take the cues of the memory `ref` (if any) away and out of the counts. Under the lock."""
         for cue in self._cues.pop(ref, ()):
