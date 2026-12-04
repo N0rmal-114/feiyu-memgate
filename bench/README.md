@@ -146,6 +146,14 @@ python bench/score.py          # 校验每个结果文件，写 results/summary.
 准备脚本 `experiments/light_models/setup.sh`；只有留出集上的四个轻模型行用到它）；`python:3.12-slim` 和各适配器自己的镜像。
 所有第三方代码只在容器里跑（无网络，或只接 `fmg-bench`），仓库只读挂载，只有 `results/raw` 可写。
 
+## 计时：`speed.py`
+
+`python -B bench/speed.py` 量 `embedding` 和 `sqlite` 两个存储一次搜索的耗时，只用标准库，数据是合成的，不需要任何服务
+（向量由脚本自己在 127.0.0.1 上起的一个临时接口编出来）。`--sizes 1000,10000`（记忆条数）、`--cues 0,3`（每条记忆的线索数）、
+`--store embedding|sqlite|all`、`--fast on|off|both`（`embedding` 的 numpy 路径，机器上没有 numpy 时只有 off）、`--queries 30`。
+每个数字是若干个不同查询的中位数，单位毫秒。它量的是速度，不是找得准不准；真实的 embeddings 接口还要加上取查询向量的那一次请求。
+docs/backends.md 里两个存储的耗时表出自它。5 万条的 `embedding` 一格要先写入 5 万到 20 万个合成向量，一格要十来分钟。
+
 ## 运行记录
 
 这一节只写做过什么，数字在 `results/summary.md`。

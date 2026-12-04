@@ -92,7 +92,7 @@
 | `forgetting_curve` | 保持率怎么随时间和使用变化 | `ebbinghaus` |
 | `identity` | 账号是谁，没登记的账号怎么做替身 | `table` |
 
-网关、客户端和全部内置实现只用 Python 标准库；只有加密备份需要 `cryptography`。
+网关、客户端和全部内置实现只用 Python 标准库；只有加密备份需要 `cryptography`。（机器上碰巧装了 numpy 时，向量存储的扫描会用它加速，结果不变；没有它一切照常。）
 
 ## 基准测试
 
@@ -1184,7 +1184,7 @@ stages = ["min_score", { type = "recency_stage:Recency", half_life_days = 30 }, 
 python -m unittest discover -s tests -t .
 ```
 
-目前网关有 4147 个测试，两个插件另有 1075 个；每次推送和每个 pull request 都会在 Linux 和 Windows 上自动运行。网关的做法来自来源项目里实际运行的版本，但需要说明：
+目前网关有 4206 个测试，两个插件另有 1075 个；每次推送和每个 pull request 都会在 Linux 和 Windows 上自动运行。网关的做法来自来源项目里实际运行的版本，但需要说明：
 
 - 改成框架之后的这一版还没有经过长时间的线上运行。
 - 遗忘曲线只在模拟里验证过，默认关闭。
