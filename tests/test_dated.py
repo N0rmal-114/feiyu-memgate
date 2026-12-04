@@ -6,6 +6,7 @@ store delegates to its vector child (HybridDatedTest); openviking does not offer
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from feiyu_memgate.backends.base import MemoryBackend
 from feiyu_memgate.backends.inmemory import InMemoryBackend
@@ -261,6 +262,18 @@ class SQLiteDatedTest(DatedChecks, unittest.TestCase):
         be = self.filled()
         with self.assertRaises(BackendError):
             be.dated("2026-03-01", "2026-03-10", 5, timeout=0.0)
+
+    def test_no_time_at_all_is_out_of_time_even_when_the_clock_has_not_moved(self):
+        # Before Python 3.13 the monotonic clock on Windows moves in steps of about 16 ms, so "now" can still
+        # equal the deadline when the call starts. A budget of zero is out of time whatever the clock says.
+        be = self.filled()
+        with mock.patch("feiyu_memgate.backends._sqlfile.time.monotonic", return_value=1000.0):
+            with self.assertRaises(BackendError):
+                be.dated("2026-03-01", "2026-03-10", 5, timeout=0.0)
+            with self.assertRaises(BackendError):
+                be.dated("2026-03-01", "2026-03-10", 5, timeout=-1)
+            self.assertEqual(len(be.dated("2026-03-01", "2026-03-10", 5, timeout=5.0)),
+                             len(be.dated("2026-03-01", "2026-03-10", 5)))
 
 
 class EmbeddingDatedTest(EmbeddingTestBase, DatedChecks):

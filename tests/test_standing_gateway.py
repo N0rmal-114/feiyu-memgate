@@ -27,6 +27,8 @@ from feiyu_memgate.model import ClientPolicy
 from feiyu_memgate.standing import Standing, State
 from feiyu_memgate.tenants.base import TenantProvider
 
+from tests.waiting import wait_until
+
 NOW = float(calendar.timegm((2026, 11, 28, 12, 0, 0)))
 DAY, NEXT_DAY = "2026-11-28", "2026-11-29"
 KEY = "identity-key-for-tests-".ljust(40, "k")
@@ -1071,6 +1073,11 @@ class HttpTests(Case, Http):
         status, text = self.send("POST", path, body, token)
         return status, json.loads(text)
 
+    def logged(self, pattern):
+        """True once an access line matches `pattern`. The server writes the line after the answer has gone
+        out, so the line of the call that just returned may not be there yet."""
+        return wait_until(lambda: any(re.search(pattern, line) for line in list(self.lines)))
+
     def test_the_owner_gets_the_core(self):
         status, body = self.post("/v1/standing", {"speaker": OWNER})
         self.assertEqual((status, body), (200, {"day": DAY, "core": [ITEM_I1]}))
@@ -1113,8 +1120,8 @@ class HttpTests(Case, Http):
 
     def test_the_access_log_of_detail_has_counts_and_no_memory_text(self):
         self.post("/v1/standing", {"speaker": OWNER, "detail": True})
-        self.assertTrue(any(re.search(r"POST /v1/standing 200 client=owner \d+ms core=1 left_out=0 removed=0$", line)
-                            for line in self.lines), self.lines)
+        self.assertTrue(self.logged(r"POST /v1/standing 200 client=owner \d+ms core=1 left_out=0 removed=0$"),
+                        self.lines)
         self.assertNoText(self.lines)
 
     def test_a_non_owner_gets_an_empty_core(self):
@@ -1172,10 +1179,8 @@ class HttpTests(Case, Http):
     def test_the_access_log_holds_counts_and_no_memory_text(self):
         self.post("/v1/standing", {"speaker": OWNER})
         self.post("/v1/standing/core", {"speaker": OWNER, "set": [{"source": "private", "id": "e1", "mark": "add"}]})
-        self.assertTrue(any(re.search(r"POST /v1/standing 200 client=owner \d+ms core=1$", line)
-                            for line in self.lines), self.lines)
-        self.assertTrue(any(re.search(r"POST /v1/standing/core 200 client=owner \d+ms changed=1$", line)
-                            for line in self.lines), self.lines)
+        self.assertTrue(self.logged(r"POST /v1/standing 200 client=owner \d+ms core=1$"), self.lines)
+        self.assertTrue(self.logged(r"POST /v1/standing/core 200 client=owner \d+ms changed=1$"), self.lines)
         self.assertNoText(self.lines)
         for line in self.lines:
             self.assertNotIn(OWNER, line)
