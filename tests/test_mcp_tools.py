@@ -37,6 +37,10 @@ SEARCH_DESCRIPTION = (
 QUERY_DESCRIPTION = "What to look for, in a few words or a sentence (at most 500 characters)."
 LIMIT_DESCRIPTION = "Most memories to return, 1 to 10. Defaults to the server setting."
 
+REPLACES_TEXT = ("Optional. Use it only when this memory makes a stored memory untrue (the person moved, changed a "
+                 "habit, replaced a thing). Copy that stored memory here word for word, exactly as it was shown to "
+                 "you. Leave it out when the old memory is still true, or when you were not shown it.")
+
 SENTENCES = {
     "zh": {
         "saved": "已记住：记忆库收下了这条内容。",
@@ -78,6 +82,11 @@ class FakeClient:
         self.detail = {"results": [{"id": "1", "source": "main", "text": "喜欢乌龙茶", "score": 0.9}], "more": 0,
                        "failed": 0, "busy": 0}
         self.status = "saved"
+        self.replaced = None
+
+    def remember_result(self, messages, deadline=None, tenant_id=None, *, context=None):
+        self.remembers.append({"messages": messages, "tenant_id": tenant_id, "context": context, "result": True})
+        return self.status, self.replaced
 
     def recall_detail(self, query, timeout=8.5, tenant_id=None, *, limit=None, context=None, speaker=None,
                       history=None):
@@ -128,6 +137,15 @@ class ListTests(unittest.TestCase):
         self.assertEqual(remember["required"], ["text"])
         self.assertNotIn("cues", make().list()[1]["inputSchema"]["properties"])
         self.assertNotIn("cues", make(cues=False).list()[1]["inputSchema"]["properties"])
+
+    def test_the_replaces_argument_is_declared_only_with_the_switch(self):
+        remember = make(replaces=True).list()[1]["inputSchema"]
+        self.assertEqual(remember["properties"]["replaces"],
+                         {"type": "array", "items": {"type": "string"}, "maxItems": 3, "description": REPLACES_TEXT})
+        self.assertEqual(remember["required"], ["text"])
+        self.assertNotIn("replaces", make().list()[1]["inputSchema"]["properties"])
+        self.assertEqual(list(make(replaces=True, cues=True).list()[1]["inputSchema"]["properties"]),
+                         ["text", "cues", "replaces"])
 
     def test_read_only_offers_only_the_search_tool(self):
         self.assertEqual([t["name"] for t in make(read_only=True).list()], ["memgate_search"])
@@ -291,6 +309,64 @@ class SearchTests(unittest.TestCase):
         client = FakeClient()
         make(client).call("memgate_search", {"query": "tea", "limit": None})
         self.assertEqual(client.recalls[0]["limit"], 8)
+
+    def test_replaces_are_ignored_when_the_switch_is_off(self):
+        client = FakeClient()
+        result = make(client).run("memgate_remember", {"text": "likes tea", "replaces": ["likes coffee"]})
+        self.assertEqual(result.status, "saved")
+        self.assertNotIn("replaces", client.remembers[0]["messages"][0])
+        self.assertNotIn("result", client.remembers[0])
+
+    def test_replaces_are_cleaned_and_sent_when_the_switch_is_on(self):
+        client = FakeClient()
+        tools = make(client, replaces=True)
+        tools.call("memgate_remember", {"text": "likes tea", "replaces": [" likes coffee ", "likes coffee", "x"]})
+        self.assertEqual(client.remembers[0]["messages"][0]["replaces"], ["likes coffee", "x"])
+        self.assertTrue(client.remembers[0]["result"])
+
+    def test_no_replaces_means_the_plain_call_and_no_key(self):
+        client = FakeClient()
+        tools = make(client, replaces=True)
+        tools.call("memgate_remember", {"text": "likes tea"})
+        tools.call("memgate_remember", {"text": "likes tea", "replaces": None})
+        self.assertTrue(all("replaces" not in r["messages"][0] and "result" not in r for r in client.remembers))
+
+    def test_replaces_that_clean_replaces_refuses_are_invalid_and_send_nothing(self):
+        client = FakeClient()
+        tools = make(client, replaces=True)
+        for value in ([], 5, ["a"] * 4, [1], ["ok", ""], ["  "], ["x" * 501], {"a": 1}):
+            result = tools.run("memgate_remember", {"text": "likes tea", "replaces": value})
+            self.assertEqual((result.is_error, result.status), (True, "invalid"), value)
+            self.assertIn("replaces", result.text)
+        self.assertEqual(client.remembers, [])
+        self.assertIn("replaces", make(client, replaces=True, language="en").call(
+            "memgate_remember", {"text": "x", "replaces": []})[0])
+
+    def test_the_status_sentence_says_how_many_were_marked(self):
+        for language, saved, one, two in (
+                ("zh", "已记住：记忆库收下了这条内容。", "已把 1 条旧记忆标记为被取代。", "已把 2 条旧记忆标记为被取代。"),
+                ("en", "Saved: the memory store accepted it.", "1 stored memory was marked as replaced.",
+                 "2 stored memories were marked as replaced.")):
+            for replaced, extra in ((None, ""), (0, ""), (1, one), (2, two)):
+                client = FakeClient()
+                client.replaced = replaced
+                text, is_error = make(client, replaces=True, language=language).call(
+                    "memgate_remember", {"text": "likes tea", "replaces": ["old"]})
+                self.assertEqual(text, saved + (" " + extra if extra else ""), (language, replaced))
+                self.assertFalse(is_error)
+
+    def test_a_failed_write_does_not_talk_about_marks(self):
+        client = FakeClient()
+        client.status, client.replaced = "failed", 1
+        text, is_error = make(client, replaces=True).call("memgate_remember", {"text": "t", "replaces": ["o"]})
+        self.assertEqual(text, SENTENCES["zh"]["failed"])
+        self.assertTrue(is_error)
+
+    def test_a_client_that_gives_no_result_pair_is_taken_as_unsure(self):
+        client = FakeClient()
+        client.status = "weird"
+        result = make(client, replaces=True).run("memgate_remember", {"text": "t", "replaces": ["o"]})
+        self.assertEqual(result.status, "unsure")
 
     def test_unknown_extra_arguments_are_ignored(self):
         client = FakeClient()

@@ -39,7 +39,9 @@ Record fields (model.FIELDS): `stores_fields` is True when any child's is. A wri
 the children that store them (the others are called exactly as before, so a child written for the old
 `put(text, ref=None, date=None)` keeps working). Fused hits and merged neighbours carry the fields of the
 first child, in child order, that returned any for that memory; `records()` and `record(ref)` come from the
-first child that stores fields (else from the first child that has the method).
+first child that stores fields (else from the first child that has the method). `set_fields(ref, changes)` goes
+to every child that stores fields and has it, as `set_cues` does for the cues: a child that fails fails the call
+and the children already changed get the old values back (best effort).
 
 Recall cues: `stores_cues` is True when every child's is. A write hands the cues to every child that stores them
 (a child without `stores_cues` is called exactly as before); each child keeps and uses them as it does alone
@@ -65,8 +67,9 @@ from typing import Any
 from .. import registry
 from ..errors import BackendError, ConfigError
 from ..registry import register
-from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, clamp01, cue_list, item_cues, kept_messages, make_hit,
-                   message_cues, message_fields, new_receipt, parse_record, receipt_ref, require_writable)
+from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, clamp01, cue_list, field_changes, item_cues,
+                   kept_messages, make_hit, message_cues, message_fields, new_receipt, parse_record, receipt_ref,
+                   require_writable)
 from .base import today as _today
 
 OVERFETCH = 3  # each child is asked for limit * 3 hits so that fusion has material to rank
@@ -371,6 +374,42 @@ class HybridBackend(MemoryBackend):
                         except Exception:  # noqa: BLE001 - best effort, the original failure is what counts
                             pass
                 raise BackendError("a child failed to change the cues") from None
+        return found
+
+    def set_fields(self, ref, changes, timeout=None, ctl=None):
+        """Change the named record fields of the memory `ref` in every child that keeps fields and has set_fields
+        (a child that keeps none is left alone). True when a child has the memory. When a child fails, the children
+        already changed get the old values of the named fields back (best effort) and BackendError is raised.
+        PermissionError when the store is read-only or no child keeps fields; ValueError, before any child is
+        touched, for changes that break the rules (base.field_changes)."""
+        require_writable(self)
+        if not self.stores_fields:
+            raise PermissionError("this store keeps no record fields")
+        changes = field_changes(changes)
+        try:
+            kept = self._keeper("record")(ref).get("fields") or {}
+            old = {name: kept.get(name) for name in changes}
+        except KeyError:
+            old = None  # the keeper does not have it: the other children are still asked
+        changed, found = [], False
+        for child in self.children:
+            fn = getattr(child, "set_fields", None)
+            if fn is None or getattr(child, "stores_fields", False) is not True:
+                continue
+            try:
+                if fn(ref, changes, **_extras(fn, timeout, ctl)):
+                    found = True
+                    changed.append(child)
+            except PermissionError:
+                raise
+            except Exception:  # noqa: BLE001 - one BackendError, the children are put back below
+                if old is not None:
+                    for done in changed:
+                        try:
+                            done.set_fields(ref, old)
+                        except Exception:  # noqa: BLE001 - best effort, the original failure is what counts
+                            pass
+                raise BackendError("a child failed to change the fields") from None
         return found
 
     def delete(self, ref):

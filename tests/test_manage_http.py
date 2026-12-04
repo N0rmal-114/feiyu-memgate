@@ -1,4 +1,4 @@
-"""The three management routes over HTTP: the route table, the token, the permission and what the access log holds."""
+"""The first three management routes over HTTP: the route table, the token, the permission and what the access log holds."""
 import http.client
 import json
 import threading
@@ -55,7 +55,7 @@ class RouteTests(unittest.TestCase):
         for path in PATHS:
             self.assertEqual(gateway_server.ROUTES[("POST", path)], "manage")
             self.assertIn(path, gateway_server.ROUTE_PATHS)
-        self.assertEqual(len(gateway_server.ROUTE_PATHS), 10)
+        self.assertEqual(len(gateway_server.ROUTE_PATHS), 11)  # the owner's routes are four since /replaced
 
     def test_the_owner_lists_gets_and_sets_cues(self):
         status, body = self.send("POST", "/v1/memories/list", {"speaker": OWNER})

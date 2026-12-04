@@ -114,7 +114,7 @@ class StageProfileTest(unittest.TestCase):
                          "precise")
 
     def test_default_stages_do_not_change(self):
-        self.assertEqual(stages.DEFAULT_STAGES[:3], ("min_score", "relative_score", "newer_first"))
+        self.assertEqual(stages.DEFAULT_STAGES[:4], ("superseded", "min_score", "relative_score", "newer_first"))
 
 
 class DeclaredNumbersTest(unittest.TestCase):

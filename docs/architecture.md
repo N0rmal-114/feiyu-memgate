@@ -27,7 +27,7 @@ feiyu-memgate 是放在“聊天程序”和“记忆存储”中间的一层网
 | 插槽 | 管什么 | 内置的 | 接口 |
 |---|---|---|---|
 | `backend` | 记忆存在哪、怎么搜 | `openviking`（向量检索 + 大模型抽取）、`sqlite`（关键词，不用模型）、`embedding`、`hybrid`、`inmemory`（测试和演示） | `MemoryBackend` |
-| `recall_stage` | 搜到的候选怎么筛、怎么排、放多少 | `min_score`、`relative_score`、`newer_first`、`linked`、`date_range`、`source_weight`、`drop_marker`、`fill_text`、`drop_oversize`、`redact`、`dedupe`、`budget` 等 | `RecallStage` |
+| `recall_stage` | 搜到的候选怎么筛、怎么排、放多少 | `superseded`、`min_score`、`relative_score`、`newer_first`、`linked`、`date_range`、`source_weight`、`drop_marker`、`fill_text`、`drop_oversize`、`redact`、`dedupe`、`budget` 等 | `RecallStage` |
 | `write_guard` | 一次写入在落库前要过哪些关 | `redact`、`daily_cap` | `WriteGuard` |
 | `redactor` | 文字怎么清洗 | `secrets`、`public`、`none` | 一个 `str -> str` 的函数 |
 | `tenants` | 怎么给每个租户（群、频道、用户）一份独立的存储 | `keyfile`（每个租户一把密钥）、`directory`（每个租户一个 SQLite 文件） | `TenantProvider` |

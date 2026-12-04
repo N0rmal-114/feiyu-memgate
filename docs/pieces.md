@@ -101,7 +101,8 @@ stages = [
 
 顺序有讲究：
 
-- `min_score` 放最前，分数线只看相似度；改分数的步骤（`source_weight`、`freshness`、上面的 `Recency`）放它后面。
+- `superseded`（默认的一套里排第一）放在分数线前面：被取代的旧记忆在这里让位，新记忆带着旧记忆的分数一起过后面所有的步骤。
+- `min_score` 紧跟其后，分数线只看相似度；改分数的步骤（`source_weight`、`freshness`、上面的 `Recency`）放它后面。
 - `relative_score` 放在所有改分数的步骤后面（默认的一套里没有改分数的步骤，所以它紧跟 `min_score`）。
 - `newer_first` 放在 `min_score` 和 `relative_score` 后面：分数线只看相似度，它换过的分数不能再被阈值看到。
 - `linked` 放在 `min_score`、`relative_score` 和 `newer_first` 后面（它要在分数线定了交哪些之后才看最前面几条），`fill_text` 前面（接上的记忆没带全文时要补读，之后还要脱敏、去重、算字数）；有 `freshness` 时也放在它后面。
@@ -110,12 +111,13 @@ stages = [
 - `redact` 要在 `dedupe` 和 `budget` 前面，这样去重和字数算的是真正返回的文字。
 - `budget` 放最后。
 
-不写 `stages` 时用的默认一套（`DEFAULT_STAGES`）是：`min_score`、`relative_score`、`newer_first`、`linked`、`record_audience`、`fill_text`、`drop_oversize`、`redact`、`dedupe`、`budget`。
+不写 `stages` 时用的默认一套（`DEFAULT_STAGES`）是：`superseded`、`min_score`、`relative_score`、`newer_first`、`linked`、`record_audience`、`fill_text`、`drop_oversize`、`redact`、`dedupe`、`budget`。
 
 内置步骤一览：
 
 | 名字 | 做什么 | 选项 |
 |---|---|---|
+| `superseded` | 一条记忆被同一个存储里更新的记忆取代（字段 `superseded_by` 里有新记忆的地址，见 [api.md](api.md)）、而且新记忆还在、对这个客户端看得见时，让新记忆排在旧记忆前面，两条取两者里较高的分数；新记忆没在候选里就补进来（分数是旧记忆的）。不丢任何候选，因为一条记忆常常有两个事实、只变了一个。`mode = "drop"` 时改为把旧记忆拿掉（分数线之后量的是真正能交付的）。标记指向的新记忆被忘掉、删掉、看不见，或读不到时，标记不起作用，旧记忆照常。没有任何被标记的候选时原样放行、不读存储 | `mode`（`"after"` 默认，或 `"drop"`） |
 | `min_score` | 丢掉相似度低于分数线的 | `value`（不写时按 `profile` 用存储声明的分数线，存储也没有就是 0.5）、`per_store`（按存储分别设）、`profile`（`"broad"` 默认：用存储的 `broad_min_score`，候选是一条有召回线索的记忆、存储又声明了 `broad_cued_min_score` 时用那一条；或 `"precise"`：用存储的 `default_min_score`；存储没声明 `broad_min_score` 时两档都用 `default_min_score`；`value` / `per_store` 优先） |
 | `relative_score` | 丢掉分数远低于本次请求里最高分的：低于 `ratio` × 最高分（可选再低于最高分 − `gap`）的不要。最高分是走到这一步的候选里最高的，放在 `min_score` 后面时就是过了分数线的最高分 | `ratio`（0..1，不写时按 `profile` 用存储声明的比例，存储也没有就是 0.6）、`gap`（默认不用）、`profile`（同 `min_score`，`"broad"` 默认用存储的 `broad_relative_ratio`，`"precise"` 用 `default_relative_ratio`；`ratio` 优先） |
 | `newer_first` | 同一次请求里，分数不低于最高分 × `band` 的候选中，带日期的按“新的在前”交换分数；分数的多重集合不变，不丢任何候选。没有日期的记忆不受影响 | `band`（默认 0.85）、`related`（0..1，默认 0 = 不用：大于 0 时，两条记忆的文字字符二元组重叠不低于它才交换）、`min_days`（默认 1，日期相差不到这么多天算同一时间） |
@@ -185,6 +187,8 @@ stages = [
 出错、超时、没有这个方法都是“什么也没加”，不会让召回失败；出错和超时记一次 `linked-failed`。它从不增加“能不能开口”：没有候选就没有邻居可找。它同样接受 `feiyu-memgate check` 的顺序提醒（`Linked.after`，由 `stages.misplaced()` 检查）。
 
 和 `freshness` 的关系：接上的记忆在 `freshness` 之后才产生，所以没有乘新鲜度，也没有 `meta["retention"]`；交付以后它按 `credit` 规则同样算“交付”（`meta["similarity"]` 是它排在后面的那个分数，`"top"` 下通常达不到最高者的 `credit_ratio` 倍，`"all"` 会记）。账本里记的 ref 和来源就是它自己的，和别的记忆没有区别。
+
+**`superseded`：新记忆取代旧记忆。** 写入时带了 `replaces`（或主人用 `POST /v1/memories/replaced`）会给旧记忆标上 `superseded_by`，指向新记忆的地址。召回时这一步看候选里有没有被标记的：有，就向它自己的存储读新记忆（后端的 `record(ref)`，通过 `ctx.run`，和 `fill_text` 读全文是同一个机制，一个存储的所有新记忆一次读完），新记忆在、受众对这个客户端看得见，标记才算数。`mode = "after"`（默认）什么都不隐藏：新记忆直接站在旧记忆前面，两条取较高的分数，所以新记忆带着这个分数过后面每一步；旧记忆还在后面，因为一条记忆里常有两个事实、只变了一个。`mode = "drop"` 把旧记忆拿掉，后面的分数线量的就是真正交出去的。一条被取代的记忆本身又被取代，最多顺着走 4 步，新的在前；成环不丢东西。后面的步骤（`linked`、`date_range`）又加进来一条被标记的记忆时，`after` 保留它，`drop` 丢掉它，各向存储问一次（有缓存）。读不到（出错、超时、没有 `record`）时标记不算数，不会让召回失败：一次 `superseded-failed`；有被标记的候选时记一个词 `superseded`（只写词，不写地址和文字）；没有被标记的候选时原样放行、什么也不记。核心记忆的规则选择也不会选一条被取代的记忆；主人手动加上的照旧。
 
 ## 做一块 backend（存储）
 

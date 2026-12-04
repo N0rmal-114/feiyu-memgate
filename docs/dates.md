@@ -18,7 +18,7 @@
 ```toml
 [recall]
 stages = [
-    "min_score", "relative_score", "newer_first", "linked",
+    "superseded", "min_score", "relative_score", "newer_first", "linked",
     { type = "date_range", utc_offset_hours = 8 },
     "record_audience", "fill_text", "drop_oversize", "redact", "dedupe", "budget",
 ]

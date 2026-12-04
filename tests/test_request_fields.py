@@ -613,7 +613,7 @@ class Levels(StageTestCase):
         names = list(stages.DEFAULT_STAGES)
         self.assertEqual(names[names.index("linked") + 1], "record_audience")
         self.assertEqual(names[names.index("record_audience") + 1], "fill_text")
-        self.assertEqual(len(names), 10)
+        self.assertEqual(len(names), 11)
 
     def test_an_explained_recall_names_the_stage_that_dropped_a_record(self):
         store = self.checking()

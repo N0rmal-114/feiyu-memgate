@@ -29,7 +29,7 @@ from .test_backend_embedding import DIMS, FakeEmbeddingServer, fake_vector
 from .test_forgetting_engine import DAY, T0, EngineCase, FakeStore
 
 ALL = {"speaker": "mia", "about": "tom", "channel": "kitchen", "audience": "group", "origin": "said",
-       "event_date": "2026-03-01", "kind": "event"}
+       "event_date": "2026-03-01", "kind": "event", "superseded_by": "mem-7"}
 SOME = {"speaker": "mia", "channel": "kitchen"}
 TEA = "I like green tea a lot"
 TEA2 = "I like green tea very much"

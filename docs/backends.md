@@ -168,6 +168,8 @@
 
 `records()` 和 `record(ref)` 给有线索的记忆多一个键 `"cues"`（线索的文字，按写入顺序）。
 
+**改一个字段。** 记录字段的四个存储都有 `set_fields(ref, changes)`，只改 `changes` 里写的字段，正文、日期、线索、向量都不动（`embedding` 不发请求）；它为字段 `superseded_by`（见 [api.md](api.md#记忆的字段)）而加：写入时的 `replaces` 和 `POST /v1/memories/replaced` 用它标记一条记忆被取代。旧的数据库文件第一次可写打开时给 `memories` 表加上 `superseded_by` 这一列；只读打开旧文件时照常能读，只是不能标记（`set_fields` 抛 `PermissionError`，网关据此回 409）。`hybrid` 对每个记录字段的子后端逐个改，一个出错就把已改的换回去再抛 `BackendError`。
+
 线索也可以事后换：这四个存储（`inmemory`、`sqlite`、`embedding`、`hybrid`）都有 `set_cues(ref, cues)`，主人通过 `POST /v1/memories/cues` 或命令行 `feiyu-memgate memories cues` 用它换掉或清掉一条记忆的线索。换完以后，索引和用同样的内容重新写一次的结果一样；`embedding` 只给新线索算向量，正文不重新算（见 [api.md](api.md#记忆的字段)）。
 
 **`embedding` 怎么搜。** 有线索的记忆，它的余弦是 `max(文字的余弦, 线索 - cue_margin)`，其中“线索”是它最好的两条线索余弦的平均（只有一条线索就是那一条）。线索多于三条时，每多一条让分再加 `cue_margin_step`（6 条线索、bge-m3：0.03 + 3 × 0.01 = 0.06）：线索越多，偶然有两条和一句话撞上的机会越多，门槛要跟着抬高。之后的一切（换算成分数、分数线、各个步骤）不变。余弦由线索得到的命中，`Hit.meta["via"]` 是 `"cue"`，`Hit.meta["cosine"]` 是用上的那个余弦；解释召回里这条候选带 `"via": "cue"`，普通召回的回答不变。内存里缓存的向量也包括线索的向量，和文字的向量跟着同一个写入计数器走（别的连接写入或删除后，下一次搜索会重新读）。没有任何线索的存储，每个请求的回答和以前一样（分数、顺序都一样）。

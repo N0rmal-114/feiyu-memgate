@@ -11,6 +11,7 @@ of adjacent characters in it (`tidy.term_factor`).
 
 The record fields of a memory (model.FIELDS) are kept in a second mapping beside `_items`, which keeps its
 (text, date) shape; `find` returns them in `Hit.fields` and `records()` / `record(ref)` with the memory.
+`set_fields(ref, changes)` changes named fields of one memory and nothing else (base.py).
 
 Recall cues (`stores_cues`): the cues of a memory (put(..., cues=...), a message key "cues") are kept in a third
 mapping and come back as "cues" in `records()` / `record(ref)`. Replacing a ref replaces its cues (none given:
@@ -35,8 +36,8 @@ from ..core.tidy import PreparedQuery, gram_weights, terms
 from ..errors import BackendError
 from ..registry import register
 from ..model import AUDIENCES, Hit, clean_fields
-from .base import (MemoryBackend, cue_list, cue_search_options, dated_args, make_hit, memory_day, message_cues,
-                   message_date, message_fields, new_receipt, new_ref, receipt_ref, require_writable)
+from .base import (MemoryBackend, cue_list, cue_search_options, dated_args, field_changes, make_hit, memory_day,
+                   message_cues, message_date, message_fields, new_receipt, new_ref, receipt_ref, require_writable)
 
 
 @register("backend", "inmemory")
@@ -112,6 +113,26 @@ class InMemoryBackend(MemoryBackend):
                 self._cues[ref] = list(cues)
                 for cue in cues:
                     self._cue_frequency.update(terms(cue))
+            return True
+
+    def set_fields(self, ref, changes, timeout=None, ctl=None):
+        """Change the named record fields of the stored memory `ref`: a string sets one, None removes it (see
+        base.py); the text, date and cues stay. True when the memory exists, False (nothing changed) when not."""
+        require_writable(self)
+        changes = field_changes(changes)
+        with self._lock:
+            if ref not in self._items:
+                return False
+            fields = dict(self._fields.get(ref, {}))
+            for name, value in changes.items():
+                if value is None:
+                    fields.pop(name, None)
+                else:
+                    fields[name] = value
+            if fields:
+                self._fields[ref] = fields
+            else:
+                self._fields.pop(ref, None)
             return True
 
     def _forget_cues(self, ref):

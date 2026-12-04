@@ -9,7 +9,7 @@ Standard library only.
 import math
 
 from ..model import REQUEST_FIELDS, valid_account, valid_channel  # noqa: F401 - re-exported for gateway.fields
-from ..model import clean_cues
+from ..model import clean_cues, clean_replaces
 from ..model import (clean_manage_query as _valid_manage_query,  # noqa: F401 - the rules of the management routes
                      valid_manage_id as _valid_manage_id, valid_manage_limit as _valid_manage_limit,
                      valid_manage_offset as _valid_manage_offset, valid_manage_source as _valid_manage_source)
@@ -99,6 +99,10 @@ class BadCues(Exception):
     """A message's "cues" break the rules (model.clean_cues): the gateway answers 400 bad_cues."""
 
 
+class BadReplaces(Exception):
+    """A message's "replaces" break the rules (model.clean_replaces): the gateway answers 400 bad_replaces."""
+
+
 def _valid_messages(messages, accounts=False):
     """The messages as [{"role", "content", optional "time", "speaker", "about", "cues", and the REQUEST_FIELDS
     given}], or None when the shape is wrong. Over-long content is rejected, not truncated; other keys are
@@ -106,7 +110,9 @@ def _valid_messages(messages, accounts=False):
     the memory's record fields (gateway.fields). `accounts` is True when the gateway has an identity table: then
     a speaker and an about must each be an account (model.valid_account), not just a short string. "cues" are
     cleaned (model.clean_cues: stripped, repeats dropped) and do not count toward the length limits; cues that
-    break the rules raise BadCues, so that the request is refused with its own code."""
+    break the rules raise BadCues, so that the request is refused with its own code. "replaces" (1 to 3 quotes of
+    memories the message makes out of date; one string counts as a list of one) are cleaned the same way
+    (model.clean_replaces), do not count toward the length limits, and raise BadReplaces."""
     if not isinstance(messages, list) or not 0 < len(messages) <= MAX_MESSAGES:
         return None
     clean = []
@@ -145,6 +151,12 @@ def _valid_messages(messages, accounts=False):
             if cues is None:
                 raise BadCues()
             item["cues"] = cues
+        replaces = m.get("replaces")
+        if replaces is not None:
+            replaces = clean_replaces(replaces)
+            if replaces is None:
+                raise BadReplaces()
+            item["replaces"] = replaces
         clean.append(item)
     return clean
 

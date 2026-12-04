@@ -130,7 +130,8 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 | `platforms` | `[]` | 这个客户端可以报的账号平台（账号 `aiocqhttp:10001` 的平台是 `aiocqhttp`），每个符合 `[a-z0-9][a-z0-9_.-]{0,31}`。写入消息的 `speaker` 和 `about`、召回的 `speaker` 的平台必须在这里，否则 403 `forbidden`；不写就一个账号都报不了。必须有 `[identity]`，否则启动报错（没有谁来执行它），见下面“`[identity]`：身份表” |
 | `standing` | `false` | 允许这个客户端用 `POST /v1/standing`：取核心记忆。只给主人本人，四个条件缺一不可，见下面“`[standing]`：核心记忆”；不满足启动报错。必须是布尔值 |
 | `standing_edit` | `false` | 允许这个客户端用 `POST /v1/standing/core`：手动加上、去掉核心记忆。需要同时有 `standing = true`，否则启动报错。必须是布尔值 |
-| `manage` | `false` | 允许这个客户端用 `POST /v1/memories/list`、`/v1/memories/get`、`/v1/memories/cues`：主人翻看、搜索存着的记忆，换掉一条记忆的召回线索。只给主人本人，见下面“`manage`：翻看和管理记忆”；不满足启动报错。必须是布尔值 |
+| `manage` | `false` | 允许这个客户端用 `POST /v1/memories/list`、`/v1/memories/get`、`/v1/memories/cues`、`/v1/memories/replaced`：主人翻看、搜索存着的记忆，换掉一条记忆的召回线索，标记一条记忆被另一条取代。只给主人本人，见下面“`manage`：翻看和管理记忆”；不满足启动报错。必须是布尔值 |
+| `replace` | `false` | 写入时处理消息的键 `replaces`：新记忆写进去之后，按旧记忆的原话在同一个存储里找到最像的一条（相似度不低于 0.8），标上 `superseded_by`，回答多一个 `"replaced": N`。不写它的客户端，`replaces` 在守卫之前丢掉，一切和以前一样。需要这个客户端有写入存储，存储要记录字段、有 `set_fields` 和 `find`、可写，否则 `feiyu-memgate check` 在这个客户端下写出原因，写入照常成功、不标记。必须是布尔值。见 [api.md](api.md#post-v1remember) |
 | `only_for` | `[]` | 只替这几个人说话：`[identity.people]` 里的人名。写了以后，这个客户端写入的每条 `user` 消息、每次召回都必须带一个属于这几个人的 `speaker`，否则整个请求 403 `forbidden`。必须有 `[identity]`，名字必须在表里，否则启动报错 |
 
 租户的存储只有在 `recall` 里写了 `"@tenant"` 才会被搜，位置就是它在列表里的位置；没有 `tenants` 的客户端写 `"@tenant"` 启动报错。一个群聊机器人通常这样写：
@@ -331,14 +332,14 @@ stages = [
 ]
 ```
 
-不写 `stages` 时用默认的一套：`min_score`、`relative_score`、`newer_first`、`linked`、`record_audience`、`fill_text`、`drop_oversize`、`redact`、`dedupe`、`budget`。`record_audience` 逐条检查记忆自己的受众（见“每条记录的受众”）：记忆的受众比这个客户端的窄就拿掉，不用选项；写了自己的 `stages`、又有受众不是 `owner` 且能召回的客户端时，必须把它列进去，否则启动报错：`clients.NAME shows what it recalls to other people, but no recall stage checks each record's audience: add "record_audience" to [recall] stages`。`drop_marker`（丢掉写入自检留下的标记）不在默认里，要用就加在 `fill_text` 后面。要用遗忘曲线的 `freshness`（选项 `floor` 默认 0.7、`credit` 默认 `"top"`、`credit_ratio` 默认 0.9，见 [forgetting.md](forgetting.md)），放在 `min_score` 后面、`relative_score` 前面（它们都改分数或按分数比较，顺序见 [pieces.md](pieces.md)）。每个步骤的选项见 [pieces.md](pieces.md)。
+不写 `stages` 时用默认的一套：`superseded`、`min_score`、`relative_score`、`newer_first`、`linked`、`record_audience`、`fill_text`、`drop_oversize`、`redact`、`dedupe`、`budget`。`record_audience` 逐条检查记忆自己的受众（见“每条记录的受众”）：记忆的受众比这个客户端的窄就拿掉，不用选项；写了自己的 `stages`、又有受众不是 `owner` 且能召回的客户端时，必须把它列进去，否则启动报错：`clients.NAME shows what it recalls to other people, but no recall stage checks each record's audience: add "record_audience" to [recall] stages`。`drop_marker`（丢掉写入自检留下的标记）不在默认里，要用就加在 `fill_text` 后面。要用遗忘曲线的 `freshness`（选项 `floor` 默认 0.7、`credit` 默认 `"top"`、`credit_ratio` 默认 0.9，见 [forgetting.md](forgetting.md)），放在 `min_score` 后面、`relative_score` 前面（它们都改分数或按分数比较，顺序见 [pieces.md](pieces.md)）。每个步骤的选项见 [pieces.md](pieces.md)。
 
 **`budget`：记忆普遍很长时，把字数预算调大。** `budget` 给一次召回交出去的总字数封顶，默认 1500 个字符；放得下的记忆整条交，放不下剩下房间的整条不放；一条比**整个预算**还长的记忆（调预算以前它永远交不出去）现在交一段带 `excerpt` 标记的节选：最多 `excerpt_chars`（默认 600，至少 100）个字符，按句子边界切、选和查询词重合最多的一段，房间剩下不到 `excerpt_room`（默认 200，至少 50）时仍不交；这条记忆的分数还要达到节选自己的分数线（`sqlite`、`inmemory` 是 0.50，别的存储用它“精确档”的线；可以用 `excerpt_min_score` 统一指定），不到的照旧整条不放，见 [pieces.md](pieces.md)。不想要节选，写 `{ type = "budget", excerpt = false }`，行为回到以前的整条取舍。记忆是几十到几百个字符的短句时，这个默认值够用。记忆是整段的长文本（几千个字符的回话、文档片段）时，排在前面的几条常常放不下，交出去的就比 `limit` 少得多。这时自己写 `stages`，把默认的一套照抄，只改最后一项：
 
 ```toml
 [recall]
 stages = [
-    "min_score", "relative_score", "newer_first", "linked", "record_audience",
+    "superseded", "min_score", "relative_score", "newer_first", "linked", "record_audience",
     "fill_text", "drop_oversize", "redact", "dedupe",
     { type = "budget", max_chars = 6000 },
 ]
@@ -481,7 +482,7 @@ standing_edit = true       # 可以改（可选）
 
 ## `manage`：翻看和管理记忆
 
-客户端的一个设置，不是一节。以前，一条记忆能写入、能召回、能被钉成核心记忆、能被遗忘曲线忘掉，却没有地方让主人翻看存了些什么、搜一搜、换掉某一条的召回线索，除非直接打开 sqlite 文件。`manage = true` 打开三个只给主人本人的接口：`POST /v1/memories/list`（分页翻看、搜索）、`POST /v1/memories/get`（一条的整段正文）、`POST /v1/memories/cues`（换掉或清掉一条的召回线索）。接口见 [api.md](api.md#post-v1memorieslist)。
+客户端的一个设置，不是一节。以前，一条记忆能写入、能召回、能被钉成核心记忆、能被遗忘曲线忘掉，却没有地方让主人翻看存了些什么、搜一搜、换掉某一条的召回线索，除非直接打开 sqlite 文件。`manage = true` 打开四个只给主人本人的接口：`POST /v1/memories/list`（分页翻看、搜索）、`POST /v1/memories/get`（一条的整段正文）、`POST /v1/memories/cues`（换掉或清掉一条的召回线索）、`POST /v1/memories/replaced`（标记一条记忆被另一条取代，或去掉标记）。接口见 [api.md](api.md#post-v1memorieslist)。
 
 ```toml
 [clients.owner]
@@ -499,9 +500,9 @@ manage = true             # 可以管理记忆
 
 每一次请求再核对第四条：`speaker` 认出来是身份表里标了 `owner = true` 的那个人，否则 403 `forbidden`。
 
-能管理的存储是这个客户端 `recall` 里和 `write` 指向的共享存储（按配置里的顺序，不重复），租户自己的存储从不参与；有 `records()` 和 `record()` 的才能翻看，能换线索还要存储记录线索、有 `set_cues` 并且可写。每条记忆自己的受众照样检查，返回的文字和线索经过这个客户端的脱敏。`feiyu-memgate check` 会在这个客户端的那一行写上 `可以管理记忆`，并另有一节说哪个存储能管、能不能换线索，不能的原因是什么。更多见 [security.md](security.md#翻看和管理记忆只给主人本人)。
+能管理的存储是这个客户端 `recall` 里和 `write` 指向的共享存储（按配置里的顺序，不重复），租户自己的存储从不参与；有 `records()` 和 `record()` 的才能翻看，能换线索还要存储记录线索、有 `set_cues` 并且可写；能标记被取代还要存储记录字段、有 `set_fields` 并且可写。每条记忆自己的受众照样检查，返回的文字和线索经过这个客户端的脱敏。`feiyu-memgate check` 会在这个客户端的那一行写上 `可以管理记忆`，并另有一节说哪个存储能管、能不能换线索，不能的原因是什么。更多见 [security.md](security.md#翻看和管理记忆只给主人本人)。
 
-这三个接口不能删除记忆，也不能改记忆的正文：删除只在主人自己的终端上用 `feiyu-memgate memories delete`（见 [api.md](api.md#memories)）。
+这几个接口不能删除记忆，也不能改记忆的正文：删除只在主人自己的终端上用 `feiyu-memgate memories delete`（见 [api.md](api.md#memories)）。
 
 ## 写死的上限
 

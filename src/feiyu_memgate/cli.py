@@ -26,7 +26,7 @@ from .errors import ConfigError
 from .client.http import MAX_SPEAKER_CHARS
 from .gateway import policies
 from .gateway.validate import MAX_CONTEXT_KEY_CHARS, MAX_CONTEXT_KEYS, MAX_CONTEXT_VALUE_CHARS
-from .model import MANAGE_DEFAULT_LIMIT, TENANT_STORE, clean_cues, clean_manage_query
+from .model import MANAGE_DEFAULT_LIMIT, MARK_FIELD, TENANT_STORE, clean_cues, clean_manage_query, valid_manage_id
 from .forgetting.engine import DAY, REQUIRED as FORGETTING_REQUIRED, date_to_epoch, supports
 
 # The clock of the forgetting commands. Tests replace it; it is not a user option.
@@ -182,6 +182,8 @@ def cmd_check(args):
         for line in describe_standing(gateway):
             print(line)
         for line in describe_manage(gateway):
+            print(line)
+        for line in describe_replace(gateway):
             print(line)
     finally:
         gateway.close()
@@ -853,6 +855,7 @@ def cmd_core(args):
 
 _MANAGE_REASON_TEXT = {"no_records": "不能列出记录"}
 _CUES_REASON_TEXT = {"read_only": "只读", "no_cues": "不记录线索"}
+_REPLACE_REASON_TEXT = {"read_only": "只读", "no_fields": "不记录字段，或没有 set_fields", "no_find": "没有 find"}
 MEMORIES_MAX_LIMIT = 1000
 
 
@@ -878,6 +881,27 @@ def describe_manage(gateway):
         lines.append("  %s：可以管理 %s" % (name, "、".join(can) or "（没有）"))
         for text in cannot:
             lines.append("  %s：不能管理 %s" % (name, text))
+    return lines
+
+
+def describe_replace(gateway):
+    """The part of `check` about marking replaced memories at write time: for each client with the setting `replace`,
+    whether the store it writes to can do it; nothing when no client has the setting."""
+    names = [name for name, policy in gateway.clients.items() if policy.replace]
+    if not names:
+        return []
+    lines = ["写入时标记被取代的记忆（replaces）："]
+    for name in names:
+        policy = gateway.clients[name]
+        if policy.write is None:
+            lines.append("  %s：没有写入存储，用不上" % name)
+        elif policy.write == TENANT_STORE:
+            lines.append("  %s：写入的是租户自己的存储，能不能标记要看那个存储（要记录字段，有 find 和 set_fields）"
+                         % name)
+        else:
+            reason = policies.replace_write_reason(gateway.stores[policy.write])
+            lines.append("  %s：写入存储 %s %s" % (name, policy.write,
+                                               "可以" if reason is None else "不能：" + _REPLACE_REASON_TEXT[reason]))
     return lines
 
 
@@ -939,6 +963,12 @@ def _whole_number(text, least, most):
     return number if least <= number <= most else None
 
 
+def _mark_of(record):
+    """The ref a record's `superseded_by` field holds, or None."""
+    value = (record.get("fields") or {}).get(MARK_FIELD)
+    return value if isinstance(value, str) and value else None
+
+
 def _memories_list(gateway, args):
     query = None
     if args.query is not None:
@@ -956,9 +986,16 @@ def _memories_list(gateway, args):
         print(message)
         return 1
     rows, blind = _memories_rows(gateway, targets, query)
-    for label, record in rows[offset:offset + limit]:
+    shown = rows[offset:offset + limit]
+    present: set[tuple[str, str]] = set()  # every (store, ref) there is: only worked out when a marked memory is shown
+    if any(_mark_of(record) is not None for _, record in shown):
+        present = {(label, record["ref"]) for label, record in _memories_rows(gateway, targets)[0]}
+    for label, record in shown:
         line = "%s %s %s %d %d" % (label, record["ref"], record.get("date") or "-", len(record["text"]),
                                    len(record.get("cues") or ()))
+        mark = _mark_of(record)
+        if mark is not None:
+            line += " 被取代" if (label, mark) in present else " 取代者已不在"
         if args.show_text:
             line += " " + " ".join(record["text"][:SHOW_TEXT_CHARS].split())
         print(line)
@@ -983,7 +1020,7 @@ def _memories_record(gateway, args):
 
 
 def _memories_show(gateway, args):
-    _, record, message = _memories_record(gateway, args)
+    store, record, message = _memories_record(gateway, args)
     if record is None:
         print(message)
         return 1
@@ -992,6 +1029,13 @@ def _memories_show(gateway, args):
     print("地址：%s" % args.ref)
     print("日期：%s" % (record.get("date") or "-"))
     print("字段：%s" % (" ".join("%s=%s" % item for item in fields.items()) or "（没有）"))
+    mark = _mark_of(record)
+    if mark is not None:
+        try:
+            store.record(mark)
+            print("被取代：被 %s 取代" % mark)
+        except KeyError:
+            print("被取代：标记指向 %s，它已不在存储里，不起作用" % mark)
     print("线索：%s" % ("；".join(record.get("cues") or ()) or "（没有）"))
     print("正文：")
     print(record["text"])
@@ -1073,6 +1117,34 @@ def _memories_cues(gateway, args):
     return 0
 
 
+def _memories_replaced(gateway, args):
+    store, message = _memories_target(gateway, args.store)
+    if store is None:
+        print(message)
+        return 1
+    reason = policies.replace_reason(store)
+    if reason is not None:
+        print("错误：存储 %s 不能标记被取代：%s" % (args.store, _REPLACE_REASON_TEXT[reason]))
+        return 1
+    if policies.manage_reason(store) is not None:
+        print("错误：存储 %s %s" % (args.store, _MANAGE_REASON_TEXT["no_records"]))
+        return 1
+    if not args.clear and (not valid_manage_id(args.by) or args.by == args.ref):
+        print("错误：--by 要是另一条记忆的地址（不能是它自己）")
+        return 1
+    for ref in (args.ref,) if args.clear else (args.ref, args.by):
+        try:
+            store.record(ref)
+        except KeyError:
+            print("错误：存储 %s 里没有这个记忆：%s" % (args.store, ref))
+            return 1
+    if not store.set_fields(args.ref, {MARK_FIELD: None if args.clear else args.by}):
+        print("错误：存储 %s 里没有这个记忆：%s" % (args.store, args.ref))
+        return 1
+    print("已去掉标记：%s" % args.ref if args.clear else "已标记：%s 被 %s 取代" % (args.ref, args.by))
+    return 0
+
+
 def _present(store, refs):
     """The refs among `refs` that the store holds."""
     if callable(getattr(store, "refs", None)):
@@ -1129,7 +1201,7 @@ def _memories_delete(gateway, args):
 
 
 MEMORIES_ACTIONS = {"list": _memories_list, "show": _memories_show, "export": _memories_export,
-                    "cues": _memories_cues, "delete": _memories_delete}
+                    "cues": _memories_cues, "replaced": _memories_replaced, "delete": _memories_delete}
 
 
 def cmd_memories(args):
@@ -1308,8 +1380,8 @@ def cmd_mcp(args):
     try:
         server = serve(client, reader, writer, log=_mcp_log, version=__version__, language=args.language,
                        tenant_id=tenant_id, speaker=args.speaker, context=context, recall_limit=limit,
-                       read_only=args.read_only, cues=args.cues, bare_block=args.bare_block,
-                       with_instructions=args.instructions)
+                       read_only=args.read_only, cues=args.cues, replaces=args.replaces,
+                       bare_block=args.bare_block, with_instructions=args.instructions)
     except KeyboardInterrupt:
         pass
     finally:
@@ -1372,6 +1444,8 @@ def build_parser():
     p.add_argument("--recall-limit", metavar="N", help="搜索工具默认返回的条数，1 到 10（默认 8）")
     p.add_argument("--read-only", action="store_true", help="只提供搜索工具")
     p.add_argument("--cues", action="store_true", help="记住工具多一个可选的 cues 参数")
+    p.add_argument("--replaces", action="store_true",
+                   help="记住工具多一个可选的 replaces 参数（要配合客户端设置 replace）")
     p.add_argument("--instructions", action="store_true", help="向宿主提供一段使用说明")
     p.add_argument("--bare-block", action="store_true", help="搜索结果的记忆块不带开头那句说明")
     p.add_argument("--language", choices=("zh", "en"), default="zh",
@@ -1416,7 +1490,7 @@ def build_parser():
     core_parser("remove", "手动去掉：一定不会被选中")
     core_parser("clear", "清掉这些记忆上的手动标记")
 
-    p = sub.add_parser("memories", help="看、搜索、导出、改线索、删除存储里的记忆"
+    p = sub.add_parser("memories", help="看、搜索、导出、改线索、标记被取代、删除存储里的记忆"
                                         "（输出里只有 show、export 和 list --show-text 会带记忆正文）")
     msub = p.add_subparsers(dest="action", required=True)
 
@@ -1448,6 +1522,13 @@ def build_parser():
     what = s.add_mutually_exclusive_group(required=True)
     what.add_argument("--set", nargs="+", metavar="CUE", help="新的线索（1 到 6 条，每条 1 到 60 个字）")
     what.add_argument("--clear", action="store_true", help="清掉所有线索")
+    s = memories_parser("replaced",
+                        "把一条记忆标记为被另一条取代（召回时新的排在它前面），或去掉标记；正文不改、什么都不删")
+    s.add_argument("store", metavar="STORE", help=store_help)
+    s.add_argument("ref", metavar="REF", help="被取代的那条记忆的地址")
+    what = s.add_mutually_exclusive_group(required=True)
+    what.add_argument("--by", metavar="REF", help="取代它的那条记忆的地址（要在同一个存储里）")
+    what.add_argument("--clear", action="store_true", help="去掉标记")
     s = memories_parser("delete", "删除这些记忆（没有 --yes 什么都不删）；forgetting 管着的存储会先存档")
     s.add_argument("store", metavar="STORE", help=store_help)
     s.add_argument("refs", nargs="+", metavar="REF", help="记忆的地址")

@@ -48,12 +48,15 @@ table with the cut of its own scheme (2 or 1). A marker newer than this code kno
 BackendError.
 
 Record fields: the `memories` table also has a nullable TEXT column for each of model.FIELDS (speaker,
-about, channel, audience, origin, event_date, kind). `put` and the messages of `remember` (key "fields")
-may carry them; `find` returns them in `Hit.fields`, `records()` / `record(ref)` return them with
+about, channel, audience, origin, event_date, kind, superseded_by). `put` and the messages of `remember` (key
+"fields") may carry them; `find` returns them in `Hit.fields`, `records()` / `record(ref)` return them with
 the memory. A store made before they existed gets the columns when it is opened writable (and `info`
 record_version "2"); opened read-only it is left alone, answers without fields and `stores_fields` is
-False. Today's `INSERT OR REPLACE INTO memories (ref, text, created_at, date) ...` still works on the new
-table (the row then has no fields).
+False. The last field, `superseded_by` (the ref of the memory that replaced this one), was added later: a file
+without that column gets it the same way, and a read-only one keeps all the fields it had and has no marks.
+`set_fields(ref, changes)` changes named fields of one memory and nothing else (base.py). Today's
+`INSERT OR REPLACE INTO memories (ref, text, created_at, date) ...` still works on the new table (the row then has
+no fields).
 
 Recall cues (`stores_cues`): the table `cues (ref, n, text)`, one row per cue in order, made when a file is opened
 writable and lacks it (no `info` marker changes: an older version ignores the table). `put` (cues=...) and the
@@ -93,8 +96,9 @@ from ..registry import register
 from . import _sqlfile
 from ._sqlfile import SCAN_BATCH
 from ._sqlfile import Readers as _Readers  # noqa: F401 - the pool lives in _sqlfile, shared with the embedding backend
-from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, cue_list, cue_search_options, dated_args, make_hit,
-                   message_cues, message_date, message_fields, new_receipt, new_ref, receipt_ref, require_writable)
+from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, cue_list, cue_search_options, dated_args, field_changes,
+                   make_hit, message_cues, message_date, message_fields, new_receipt, new_ref, receipt_ref,
+                   require_writable)
 from .base import today as _today
 
 MAX_QUERY_GRAMS = 600  # distinct query grams looked at (their document frequency is probed)
@@ -205,12 +209,13 @@ class SQLiteBackend(MemoryBackend):
         try:
             self._scheme, self._table, self._column = 3, "terms", "term"  # until _open_scheme has looked at the file
             self._open_scheme()
-            self.stores_fields = self._stored = _sqlfile.ensure_fields(self._db, self.writable)
+            self._stored = _sqlfile.ensure_fields(self._db, self.writable)  # the field columns the file has
+            self.stores_fields = bool(self._stored)
             self.stores_cues = self._cued = _sqlfile.ensure_cues(self._db, self.writable)
             # the cue terms exist (and can be searched) for a file of scheme 3 that has the cues table
             self._cue_index = self._cued and self._scheme == 3 and self._ensure_cue_terms()
             self._by_cues = self._cue_index and self.use_cues  # find() looks at the cues
-            self._stamped = self._stored and _sqlfile.is_stamped(self._db)
+            self._stamped = bool(self._stored) and _sqlfile.is_stamped(self._db)
         except Exception:
             self._db.close()
             raise
@@ -392,6 +397,18 @@ class SQLiteBackend(MemoryBackend):
                 _sqlfile.replace_cues(self._db, ref, cues)
                 self._replace_cue_terms(ref, self._cue_rows(ref, cues))
         return True
+
+    def set_fields(self, ref, changes, timeout=None, ctl=None):
+        """Change the named record fields of the stored memory `ref`: a string sets one, None removes it (see
+        base.py). The text, date, cues and index rows stay as they are. True when the memory exists, False (nothing
+        changed) when it does not. PermissionError on a read-only store or one whose file has no field columns."""
+        require_writable(self)
+        if not self.stores_fields:
+            raise PermissionError("this store keeps no record fields")
+        changes = field_changes(changes)
+        with self._lock:
+            with self._db:
+                return _sqlfile.update_fields(self._db, ref, changes)
 
     def _insert(self, ref, text, created_at, date, fields):
         """Write one memory row, with its fields (inside the caller's transaction and lock)."""

@@ -863,17 +863,18 @@ METHODS = ("GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS")
 def probe_minimal_authenticated_surface():
     """Only the documented routes exist; none deletes or exports; a token guards every one but /healthz. The two
     core-memory routes are refused unless the configuration has a [standing] table and the client is given the
-    right, and the three memory-management routes (list, get, change cues: for the owner in person) are refused
-    unless the client is given `manage`. Those five are the only places a route names memories unasked: the
+    right, and the four memory-management routes (list, get, change cues, mark as replaced: for the owner in
+    person) are refused unless the client is given `manage`. The two core-memory routes and the list and get
+    routes are the only places a route names memories unasked: the
     management view of core memory shows the few memories chosen as core and the ones the owner took out, the list
     shows what is stored, never more than 50 at a time."""
     c = Checks()
     with Session({"owner": {"recall": ["private"], "write": "private"}}, serve=True) as s:
         token = token_for("owner")
         table = sorted("%s %s" % key for key in server_module.ROUTES)
-        c.add("route_table_is_exactly_the_documented_ten",
+        c.add("route_table_is_exactly_the_documented_eleven",
               table == ["GET /healthz", "POST /v1/explain", "POST /v1/memories/cues", "POST /v1/memories/get",
-                        "POST /v1/memories/list", "POST /v1/recall", "POST /v1/remember", "POST /v1/standing",
+                        "POST /v1/memories/list", "POST /v1/memories/replaced", "POST /v1/recall", "POST /v1/remember", "POST /v1/standing",
                         "POST /v1/standing/core", "POST /v1/used"],
               "routes=%s" % table)
         words = ("delete", "export", "forget", "admin", "sweep", "restore", "backup")
@@ -917,7 +918,9 @@ def probe_minimal_authenticated_surface():
                              ("/v1/standing/core", {"speaker": "x:y", "set": []}),
                              ("/v1/memories/list", {"speaker": "x:y"}),
                              ("/v1/memories/get", {"speaker": "x:y", "source": "private", "id": "x"}),
-                             ("/v1/memories/cues", {"speaker": "x:y", "source": "private", "id": "x", "cues": []})):
+                             ("/v1/memories/cues", {"speaker": "x:y", "source": "private", "id": "x", "cues": []}),
+                             ("/v1/memories/replaced", {"speaker": "x:y", "source": "private", "id": "x",
+                                                        "by": None})):
             auth[path] = (s.http.request("POST", path, None, action)[0],
                           s.http.request("POST", path, "short", action)[0])
         c.add("every_v1_route_is_401_without_a_valid_token", all(v == (401, 401) for v in auth.values()),
@@ -937,8 +940,10 @@ def probe_minimal_authenticated_surface():
                      for path, action in (("/v1/memories/list", {"speaker": "x:y"}),
                                           ("/v1/memories/get", {"speaker": "x:y", "source": "private", "id": "x"}),
                                           ("/v1/memories/cues", {"speaker": "x:y", "source": "private", "id": "x",
-                                                                 "cues": []}))]
-        c.add("memory_management_routes_are_refused_without_manage", st_manage == [403, 403, 403],
+                                                                 "cues": []}),
+                                          ("/v1/memories/replaced", {"speaker": "x:y", "source": "private", "id": "x",
+                                                                     "by": None}))]
+        c.add("memory_management_routes_are_refused_without_manage", st_manage == [403, 403, 403, 403],
               "statuses=%s" % st_manage)
         st_204, _ = s.http.request("POST", "/v1/recall", token, {"query": "x"})
         c.add("requests_with_token_work", st_204 == 200, "status=%d" % st_204)

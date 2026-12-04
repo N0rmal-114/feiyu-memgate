@@ -7,10 +7,11 @@ plain list are all fine, as long as find() returns scores in 0..1.
 Standard library only.
 """
 import abc
+import collections.abc
 import datetime
 import uuid
 
-from ..model import Hit, clean_cues, clean_fields, memory_day, valid_event_date  # noqa: F401 - memory_day for the stores
+from ..model import FIELDS, MAX_FIELD, Hit, clean_cues, clean_fields, memory_day, valid_event_date  # noqa: F401 - memory_day for the stores
 
 DEFAULT_BUDGET = 10.0  # seconds for one find() when the caller gives none (the backends that use it)
 
@@ -106,6 +107,22 @@ def kept_messages(messages, roles, today):
     """[(index, content, date)] of the messages whose role is in `roles`; a message without a date of
     its own is dated `today`."""
     return [(i, m["content"], message_date(m, today)) for i, m in enumerate(messages) if m["role"] in roles]
+
+
+def field_changes(changes):
+    """`changes` of a set_fields() call as a new dict, checked: a mapping from names of model.FIELDS to a non-empty
+    string of at most MAX_FIELD characters (set) or None (remove). ValueError, never carrying a value, when it is
+    not a mapping, names a field that is not in FIELDS or gives a bad value; nothing has changed then."""
+    if not isinstance(changes, collections.abc.Mapping):
+        raise ValueError("changes must be a mapping of field names to a string or None")
+    clean = {}
+    for name, value in changes.items():
+        if not isinstance(name, str) or name not in FIELDS:
+            raise ValueError("unknown field name")
+        if value is not None and (not isinstance(value, str) or not value or len(value) > MAX_FIELD):
+            raise ValueError("field %s must be a non-empty string of at most %d characters or None" % (name, MAX_FIELD))
+        clean[name] = value
+    return clean
 
 
 def message_fields(message):
@@ -213,6 +230,16 @@ class MemoryBackend(abc.ABC):
                                            and have items() offer it). A backend that keeps cues adds
                                            "cues": [the texts, in order] to the record of a memory that has some.
         record(ref)                     -> that dict for one memory; KeyError when it does not exist.
+        set_fields(ref, changes, timeout=None, ctl=None)
+                                        -> True when the memory exists, False (nothing changed) when it does not.
+                                           `changes` maps names of model.FIELDS to a string (set the field) or None
+                                           (remove it); only the named fields change, the text, date, cues, vectors
+                                           and index stay as they are. PermissionError on a read-only store (or one
+                                           that keeps no fields), ValueError, before anything changes, for a name
+                                           that is not in model.FIELDS or a value that is not a non-empty string of
+                                           at most MAX_FIELD characters (`field_changes` checks both). Offered by the
+                                           stores that keep fields; the gateway uses it for `superseded_by` only
+                                           (a client's `replaces`, the owner's /v1/memories/replaced).
         stamp_audience(level)           -> how many memories got `level`. Only for backends that keep
                                            fields. The first call gives every memory without an audience
                                            `level` and remembers that the store was stamped; later calls do

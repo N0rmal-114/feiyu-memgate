@@ -363,8 +363,8 @@ class OptionsTest(unittest.TestCase):
 
     def test_the_default_stages_have_it_between_newer_first_and_fill_text(self):
         names = list(stages.DEFAULT_STAGES)
-        self.assertEqual(names, ["min_score", "relative_score", "newer_first", "linked", "record_audience", "fill_text",
-                                 "drop_oversize", "redact", "dedupe", "budget"])
+        self.assertEqual(names, ["superseded", "min_score", "relative_score", "newer_first", "linked",
+                                 "record_audience", "fill_text", "drop_oversize", "redact", "dedupe", "budget"])
         gateway = self.build(None)
         self.assertEqual([s.name for s in gateway.stages], names)
         self.assertEqual(stages.misplaced(gateway.stages), [])
@@ -568,7 +568,7 @@ class EndToEndTest(unittest.TestCase):
     def test_the_default_minimum_is_the_measured_one(self):
         # the default stages: cosine 0.47 is under the default line 0.60, so nothing is added
         gateway = self.gateway()
-        self.assertEqual(stages.DEFAULT_STAGES.index("linked"), 3)
+        self.assertEqual(stages.DEFAULT_STAGES.index("linked"), 4)
         self.assertIn("linked", [s.name for s in gateway.stages])
         self.assertNotIn("linked", [r["id"] for r in self.ask(gateway)])
         # and max_added = 0 or a list without the stage is the old behaviour at any minimum

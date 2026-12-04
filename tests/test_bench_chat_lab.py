@@ -74,10 +74,12 @@ def cos(x, y):
 
 class PipelineCopyTest(unittest.TestCase):
     def test_stage_list_is_the_gateways_default_without_linked(self):
-        # the lab's baseline is the pipeline before linked recall: the gateway's default stages minus `linked`
+        # the lab's baseline is the pipeline before linked recall: the gateway's default stages minus `linked`; it
+        # was written before the stage `superseded` and has no stage for it (the lab's worlds hold no mark, where
+        # `superseded` returns the list it was given)
         names = [type(s) for s in lab.default_stages()]
         wanted = [type(registry.create("recall_stage", name)) for name in stages_module.DEFAULT_STAGES
-                  if name != "linked"]
+                  if name not in ("linked", "superseded")]
         self.assertEqual(names, wanted)
         self.assertIn("linked", stages_module.DEFAULT_STAGES)
         self.assertNotIn(stages_module.Linked, names)

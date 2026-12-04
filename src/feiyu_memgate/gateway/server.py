@@ -1,6 +1,6 @@
 """The HTTP face of the gateway: POST /v1/recall, POST /v1/remember, POST /v1/used,
 POST /v1/explain, POST /v1/standing, POST /v1/standing/core, POST /v1/memories/list, POST /v1/memories/get,
-POST /v1/memories/cues and GET /healthz.
+POST /v1/memories/cues, POST /v1/memories/replaced and GET /healthz.
 
 Standard library only. The server is built to stay answerable: a connection cap, a
 wall-clock deadline for reading a request, bounded bodies, and an access log that
@@ -25,7 +25,7 @@ ROUTES = {("GET", "/healthz"): None, ("POST", "/v1/recall"): "recall", ("POST", 
           ("POST", "/v1/used"): "used", ("POST", "/v1/explain"): "explain",
           ("POST", "/v1/standing"): "standing", ("POST", "/v1/standing/core"): "core",
           ("POST", "/v1/memories/list"): "manage", ("POST", "/v1/memories/get"): "manage",
-          ("POST", "/v1/memories/cues"): "manage"}
+          ("POST", "/v1/memories/cues"): "manage", ("POST", "/v1/memories/replaced"): "manage"}
 ROUTE_PATHS = {path for _, path in ROUTES}
 BUSY_BODY = json.dumps({"error": "busy", "code": "busy"}).encode("utf-8")
 
@@ -191,9 +191,10 @@ class Handler(BaseHTTPRequestHandler):
             return name
         handlers = {"recall": gw.recall, "remember": gw.remember, "used": gw.used, "explain": gw.explain,
                     "standing": gw.read_core, "core": gw.mark_core}
-        if action == "manage":  # one permission, three routes
+        if action == "manage":  # one permission, four routes
             handlers[action] = {"/v1/memories/list": gw.list_memories, "/v1/memories/get": gw.get_memory,
-                                "/v1/memories/cues": gw.set_memory_cues}[path]
+                                "/v1/memories/cues": gw.set_memory_cues,
+                                "/v1/memories/replaced": gw.set_memory_replaced}[path]
         reply = handlers[action](name, body, bound_tenant)
         self._note = reply.note
         self._reply(reply.status, reply.body)

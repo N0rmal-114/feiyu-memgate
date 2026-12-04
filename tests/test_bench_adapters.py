@@ -161,7 +161,7 @@ class FullAdapterTest(unittest.TestCase):
     def test_stage_list_is_the_default_one_plus_freshness_after_min_score(self):
         from feiyu_memgate.core import stages
         names = full_adapter.stage_names()
-        self.assertEqual(names[:3], ["min_score", "freshness", "relative_score"])
+        self.assertEqual(names[:4], ["superseded", "min_score", "freshness", "relative_score"])
         self.assertEqual([n for n in names if n != "freshness"], list(stages.DEFAULT_STAGES))
 
     def test_the_clock_stands_on_the_day_after_the_newest_memory(self):

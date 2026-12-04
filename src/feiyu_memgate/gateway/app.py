@@ -23,12 +23,15 @@ import time
 from typing import Any
 
 from .. import registry
+from ..backends.base import receipt_ref
 from ..core import limits, stages as stages_module, write as write_module
 from ..core.pool import POOL_SIZE, Pool
-from ..core.recall import BUSY, OK, RECALL_DEADLINE, MAX_WAIT, RecallContext, StageError, call, piece_name, recall
+from ..core.recall import (BUSY, OK, RECALL_DEADLINE, MAX_WAIT, RecallContext, StageError, _hits, call, piece_name,
+                           recall)
+from ..core.tidy import bigram_overlap
 from ..core.watch import ExtractionWatch, RecallFailures
 from ..errors import WriteRejected
-from ..model import MANAGE_DEFAULT_LIMIT, TENANT_STORE, clean_cues, platform_of, valid_account
+from ..model import (MANAGE_DEFAULT_LIMIT, MARK_FIELD, TENANT_STORE, clean_cues, platform_of, valid_account)
 from . import policies
 from .fields import Refused, request_fields
 # The names below were defined in this module before it was split. They are imported here for
@@ -44,7 +47,7 @@ from .tokens import (  # noqa: F401
 from .validate import (  # noqa: F401
     MAX_CONTEXT_KEYS, MAX_CONTEXT_KEY_CHARS, MAX_CONTEXT_VALUE_CHARS, MAX_MESSAGE_CHARS, MAX_MESSAGES,
     MAX_QUERY_CHARS, MAX_SPEAKER_CHARS, MAX_TIME_CHARS, MAX_TOTAL_CHARS, MAX_USED, MAX_USED_ID_CHARS,
-    MAX_USED_SOURCE_CHARS, BadCues, _BadMessages, _check_shape, _valid_context, _valid_core_marks,
+    MAX_USED_SOURCE_CHARS, BadCues, BadReplaces, _BadMessages, _check_shape, _valid_context, _valid_core_marks,
     _valid_history, _valid_manage_id, _valid_manage_limit, _valid_manage_offset, _valid_manage_query,
     _valid_manage_source, _valid_messages, _valid_used)
 
@@ -53,11 +56,13 @@ MAX_LIMIT = 10
 USED_DEADLINE = 3.0
 STANDING_DEADLINE = 5.0  # for a whole /v1/standing or /v1/standing/core request
 MANAGE_DEADLINE = 5.0  # for a whole /v1/memories/list or /v1/memories/get request
-MANAGE_WRITE_DEADLINE = 10.0  # for a whole /v1/memories/cues request
+MANAGE_WRITE_DEADLINE = 10.0  # for a whole /v1/memories/cues or /v1/memories/replaced request
 MANAGE_TEXT_CHARS = 300  # how much of a memory's text the list shows
 COLD_RECALL_DEADLINE = 8.0
 COLD_AFTER = 600.0  # a local embedding model is often unloaded after 10 idle minutes
 REMEMBER_DEADLINE = 10.0
+REPLACE_OVERLAP = 0.8  # how close (character-pair overlap) a stored text has to be to a quote of `replaces`
+REPLACE_FIND = 5  # the memories a quote is looked up with
 TENANT_PER_TENANT = 2
 
 Reply = collections.namedtuple("Reply", "status body note", defaults=("",))
@@ -821,6 +826,12 @@ class Gateway:
         removes them), as for list_memories. Replies {"status": "ok", "cues": [the cues now stored]}."""
         return self._guarded(self._set_memory_cues, name, body, bound_tenant)
 
+    def set_memory_replaced(self, name, body, bound_tenant=None):
+        """Mark one memory as replaced by another memory of the same store, or take the mark off: {"speaker":
+        account, "source", "id", "by": ref | null}, as for list_memories. Replies {"status": "ok", "superseded_by":
+        ref | null}. The text of a memory is never changed and nothing is deleted."""
+        return self._guarded(self._set_memory_replaced, name, body, bound_tenant)
+
     def _manage_start(self, policy, body, bound_tenant):
         """(tenant id) for a management request whose client, tenant, context and asker are in order, or the Reply
         that refuses it. Only the owner in person gets on: the asker is judged before any other field is looked at,
@@ -1091,9 +1102,59 @@ class Gateway:
             return error_reply(404, "unknown_memory", "unknown memory")
         return Reply(200, {"status": "ok", "cues": list(cleaned)}, "cues=%d" % len(cleaned))
 
+    def _set_memory_replaced(self, name, body, bound_tenant):
+        policy = self.clients[name]
+        tenant_id = self._manage_start(policy, body, bound_tenant)
+        if isinstance(tenant_id, Reply):
+            return tenant_id
+        target, refusal = self._memory_target(policy, body)
+        if refusal is not None:
+            return refusal
+        source, ref = target
+        by = body.get("by", ...)
+        if by is not None and (not _valid_manage_id(by) or by == ref):
+            return error_reply(400, "bad_id", "bad id")
+        if source not in self.managed_stores(policy):
+            return error_reply(403, "forbidden", "forbidden")
+        store = self.stores[source]
+        if policies.replace_reason(store) is not None:
+            return error_reply(409, "unsupported", "unsupported")
+        key = self._admit_tenant(policy, tenant_id)
+        if key is False:
+            return error_reply(503, "busy", "busy", "tenant-budget")
+        try:
+            deadline = self.clock() + MANAGE_WRITE_DEADLINE
+            for wanted in (ref,) if by is None else (ref, by):  # both memories have to be there, and visible
+                record, refusal = self._manage_record(policy, source, wanted, deadline)
+                if refusal is not None:
+                    return refusal
+                if record is None:
+                    return error_reply(404, "unknown_memory", "unknown memory")
+            outcome, result = call(self.pool, lambda t: self._call_method(store.set_fields, (ref, {MARK_FIELD: by}),
+                                                                         deadline, t),
+                                   self.clock, deadline, wait=MAX_WAIT, keep=self._keep(policy),
+                                   slots=self.store_slots, store=store)
+        finally:
+            if key:
+                self.tenant_budget.release(key)
+        if outcome == BUSY:  # never started: nothing reached the store
+            return error_reply(503, "busy", "busy")
+        if outcome != OK:
+            if isinstance(result, PermissionError):
+                return error_reply(409, "unsupported", "unsupported")
+            if result is not None:  # the exception the store raised (None: it ran out of time)
+                self._piece_error(policy.name, "store=%s where=set_fields error=%s" % (source, type(result).__name__))
+            return error_reply(502, "backend_unavailable", "memory backend unavailable")
+        if not result:  # gone while it was being marked
+            return error_reply(404, "unknown_memory", "unknown memory")
+        return Reply(200, {"status": "ok", "superseded_by": by}, "replaced=%d" % (by is not None))
+
     def _call_set_cues(self, store, ref, cues, deadline, ctl):
         """store.set_cues(ref, cues), with the time left and the control object for a store whose method takes them."""
-        method = store.set_cues
+        return self._call_method(store.set_cues, (ref, cues), deadline, ctl)
+
+    def _call_method(self, method, args, deadline, ctl):
+        """method(*args), with the time left and the control object for a method that takes them."""
         try:
             names = set(inspect.signature(method).parameters)
         except (TypeError, ValueError):
@@ -1103,7 +1164,7 @@ class Gateway:
             extra["timeout"] = max(deadline - self.clock(), 0.05)
         if "ctl" in names:
             extra["ctl"] = ctl
-        return method(ref, cues, **extra)
+        return method(*args, **extra)
 
     # ---------------------------------------------------------------- remember
 
@@ -1130,6 +1191,8 @@ class Gateway:
             messages = _valid_messages(body.get("messages"), accounts=self.identity is not None)
         except BadCues:
             return error_reply(400, "bad_cues", "bad cues")
+        except BadReplaces:
+            return error_reply(400, "bad_replaces", "bad replaces")
         if messages is None:
             return error_reply(400, "bad_messages", "bad messages")
         context = _valid_context(body.get("context"))
@@ -1143,17 +1206,27 @@ class Gateway:
                                       identity=self.identity, scope=self._scope(policy, tenant_id, policy.write))
         except Refused as refused:
             return error_reply(refused.status, refused.code, refused.text)
+        asked = policy.replace and any("replaces" in m for m in messages)  # the answer says how many were marked
+        capable = policy.replace and self._can_replace(store)
+        if not capable and any("replaces" in m for m in messages):
+            messages = [{k: v for k, v in m.items() if k != "replaces"} for m in messages]  # dropped: as before
         key = self._admit_tenant(policy, tenant_id)
         if key is False:
             return error_reply(503, "busy", "busy", "tenant-budget")
         try:
             ctx = write_module.WriteContext(policy, tenant_id, self._redactor(policy), context)
-            return self._write(policy, store, messages, ctx)
+            return self._write(policy, store, messages, ctx, asked)
         finally:
             if key:
                 self.tenant_budget.release(key)
 
-    def _write(self, policy, store, messages, ctx):
+    @staticmethod
+    def _can_replace(store):
+        """True when the write store can take the marks of `replaces`: it keeps record fields and offers find and
+        set_fields (and so can say which memory a write made, see receipt_refs)."""
+        return policies.replace_write_reason(store) is None
+
+    def _write(self, policy, store, messages, ctx, asked=False):
         done = []  # the guards whose before() completed, for rollback
         guard = None
         try:
@@ -1175,6 +1248,9 @@ class Gateway:
             self._rollback(done, ctx)
             return Reply(200, {"status": "skipped"}, "skipped")
         deadline = self.clock() + self.remember_deadline
+        quotes = {i: m["replaces"] for i, m in enumerate(messages) if "replaces" in m}
+        if quotes:  # the store gets the messages as it always did: the quotes are for the gateway
+            messages = [{k: v for k, v in m.items() if k != "replaces"} for m in messages]
         outcome, result = call(self.pool, lambda t: store.remember(messages, self.remember_deadline, t),
                                self.clock, deadline, wait=min(MAX_WAIT, self.remember_deadline / 4),
                                keep=self._keep(policy), slots=self.store_slots, store=store)
@@ -1200,7 +1276,74 @@ class Gateway:
         on_saved = self._pin_write(policy, store, ctx.tenant_id, receipt)
         if getattr(store, "tracks_writes", False):
             self.writes.track(receipt, store, on_saved)
-        return Reply(200, {"status": "ok", "receipt": receipt})
+        answer = {"status": "ok", "receipt": receipt}
+        if not asked:
+            return Reply(200, answer)
+        replaced = self._replace(policy, store, quotes, receipt, deadline)
+        answer["replaced"] = replaced
+        return Reply(200, answer, "replaced=%d" % replaced)
+
+    def _store_call(self, policy, store, deadline, fn):
+        """(ok, result) of fn(ctl) on the worker pool within `deadline`. Never raises; a store that is busy, fails or
+        runs out of time is (False, the exception or None)."""
+        if self.clock() >= deadline:
+            return False, None
+        outcome, result = call(self.pool, fn, self.clock, deadline, wait=MAX_WAIT, keep=self._keep(policy),
+                               slots=self.store_slots, store=store)
+        return outcome == OK, result
+
+    def _replace(self, policy, store, quotes, receipt, deadline):
+        """The memories the quotes of `replaces` named, marked as replaced by the memory their message made. Returns
+        how many were marked. `quotes` is {index of a message in the write: its quotes}. A message whose new memory
+        the store does not report (receipt_refs: not yet, not at all, or under another name) marks nothing. For each
+        quote the best match among the five memories the store finds for it is marked: one that is not the new memory,
+        is not marked already, is visible to this client, and whose text overlaps the quote by at least
+        REPLACE_OVERLAP. A failure or a timeout skips that quote; nothing here ever fails the write, and no log line
+        holds a text, a quote or a ref."""
+        source = self._write_source(policy)
+        ok, refs = self._store_call(policy, store, deadline, lambda t: store.receipt_refs(receipt)
+                                    if callable(getattr(store, "receipt_refs", None)) else None)
+        if not ok or not isinstance(refs, (list, tuple)):
+            return 0
+        reported = set(refs)
+        marked: set[str] = set()
+        for index, asked in quotes.items():
+            new = receipt_ref(receipt, index)
+            if new not in reported:
+                continue
+            for quote in asked:
+                found = self._best_match(policy, store, quote, new, marked, deadline, source)
+                if found is None:
+                    continue
+                ok, result = self._store_call(policy, store, deadline, lambda t, r=found: self._call_method(
+                    store.set_fields, (r, {MARK_FIELD: new}), deadline, t))
+                if ok and result is True:
+                    marked.add(found)
+                elif not ok and isinstance(result, BaseException):
+                    self._piece_error(policy.name, "store=%s where=set_fields error=%s" % (
+                        source, type(result).__name__))
+        return len(marked)
+
+    def _best_match(self, policy, store, quote, new, marked, deadline, source):
+        """The ref of the stored memory `quote` names, or None: see _replace."""
+        ok, result = self._store_call(policy, store, deadline, lambda t: store.find(
+            quote, REPLACE_FIND, max(deadline - self.clock(), 0.05), t))
+        hits = _hits(result) if ok else None
+        if hits is None:
+            if isinstance(result, BaseException) or ok:
+                self._piece_error(policy.name, "store=%s where=find error=%s" % (
+                    source, type(result).__name__ if isinstance(result, BaseException) else "bad-result"))
+            return None
+        best, best_overlap = None, 0.0
+        for hit in sorted(hits, key=lambda h: -h.score):  # stable: a tie keeps the better-ranked hit
+            if hit.ref == new or hit.ref in marked or hit.fields.get(MARK_FIELD) or not hit.text:
+                continue
+            if not stages_module.record_visible(hit.fields, policy.reach):
+                continue
+            overlap = bigram_overlap(quote, hit.text)
+            if overlap >= REPLACE_OVERLAP and overlap > best_overlap:
+                best, best_overlap = hit.ref, overlap
+        return best
 
     def _guard_failed(self, policy, guard, detail):
         note = "guard-error:%s" % piece_name(guard)

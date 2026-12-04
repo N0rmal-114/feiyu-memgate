@@ -203,6 +203,29 @@ def cues_reason(store):
     return None
 
 
+REPLACE_REASONS = ("read_only", "no_fields", "no_find")
+
+
+def replace_reason(store):
+    """Why the owner (or a client with `replace`) cannot mark the memories of a shared store as replaced, or None when
+    they can: "read_only" (it may not be written to), "no_fields" (it keeps no record fields, or has no
+    set_fields())."""
+    if getattr(store, "writable", False) is not True:
+        return "read_only"
+    if getattr(store, "stores_fields", False) is not True or not callable(getattr(store, "set_fields", None)):
+        return "no_fields"
+    return None
+
+
+def replace_write_reason(store):
+    """Why a client with `replace` cannot mark memories through the store it writes to, or None when it can: the
+    reasons of replace_reason, and "no_find" (it has no find(): a quote cannot be looked up)."""
+    reason = replace_reason(store)
+    if reason is None and not callable(getattr(store, "find", None)):
+        return "no_find"
+    return reason
+
+
 def check_binding(where, policy):
     if policy.tenant_binding not in TENANT_BINDINGS:
         raise ConfigError("%s.tenant_binding must be \"request\" or \"token\"" % where)

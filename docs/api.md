@@ -25,7 +25,7 @@
 
 | 接口 | 范围 |
 |---|---|
-| HTTP 接口 | `/v1` 下的 `POST /v1/recall`、`POST /v1/remember`、`POST /v1/used`、`POST /v1/explain`、`POST /v1/standing`、`POST /v1/standing/core`、`POST /v1/memories/list`、`POST /v1/memories/get`、`POST /v1/memories/cues`，和 `GET /healthz`。见 [HTTP 接口](#http-接口) |
+| HTTP 接口 | `/v1` 下的 `POST /v1/recall`、`POST /v1/remember`、`POST /v1/used`、`POST /v1/explain`、`POST /v1/standing`、`POST /v1/standing/core`、`POST /v1/memories/list`、`POST /v1/memories/get`、`POST /v1/memories/cues`、`POST /v1/memories/replaced`，和 `GET /healthz`。见 [HTTP 接口](#http-接口) |
 | Python 客户端 | `feiyu_memgate.client` 的 `__all__` 里的名字：`MemoryClient`、`LocalClient`、`BlockFormatter`、`format_block`、`QueryShaper`、`build_query`、`previous_user_text`、`meaningful`。见 [Python 客户端](#python-客户端) |
 | 扩展接口 | `feiyu_memgate.pieces` 的 `__all__` 里的名字，[pieces.md](pieces.md) 称它们是对拼图的承诺。见 [扩展接口](#扩展接口) |
 | 命令行 | `feiyu-memgate` 和它的子命令（也可以用 `python -m feiyu_memgate`）。见 [命令行](#命令行) |
@@ -38,7 +38,7 @@
 
 所有接口回 JSON（UTF-8，中文不转义）。出错时是 `{"error": "...", "code": "..."}`：`error` 是给人看的，措辞可能改；`code` 是稳定的，程序请按 `code` 判断（见文末的表）。
 
-网关说的是明文 HTTP，每个回答之后关闭连接（回答的状态行是 `HTTP/1.0`）。路径一共十条，其余的路径回 404 `not_found`，路径对但方法不对（包括 `HEAD`、`OPTIONS`）回 405 `method_not_allowed`：
+网关说的是明文 HTTP，每个回答之后关闭连接（回答的状态行是 `HTTP/1.0`）。路径一共十一条，其余的路径回 404 `not_found`，路径对但方法不对（包括 `HEAD`、`OPTIONS`）回 405 `method_not_allowed`：
 
 | 方法和路径 | 用途 | 要令牌 |
 |---|---|---|
@@ -51,6 +51,7 @@
 | `POST /v1/memories/list` | 主人翻看存着的记忆：分页、搜索（要 `manage = true`，只给主人本人） | 要 |
 | `POST /v1/memories/get` | 主人看一条记忆的整段正文（要 `manage = true`，只给主人本人） | 要 |
 | `POST /v1/memories/cues` | 主人换掉或清掉一条记忆的召回线索（要 `manage = true`，只给主人本人） | 要 |
+| `POST /v1/memories/replaced` | 主人标记一条记忆被另一条取代，或去掉这个标记（要 `manage = true`，只给主人本人） | 要 |
 | `GET /healthz` | 健康检查 | 不要 |
 
 请求的路径里 `?` 以后的部分，除了 `/healthz?deep=1`，都被忽略。请求体是 JSON 对象，字段里不认识的键都忽略。`Content-Type` 不检查。
@@ -82,10 +83,10 @@ Authorization: Bearer <令牌>
 
 1. 路径不对 404，方法不对 405；`GET /healthz` 到这里就回答了。
 2. 令牌：401 `unauthorized`。
-3. 限流：429 `rate_limited`；然后权限：403 `forbidden`（这个客户端不能召回或不能写；`/v1/standing` 要 `standing`，`/v1/standing/core` 要 `standing_edit`，`/v1/memories/` 下的三条要 `manage`，光有召回的权利不够）。这两步不看请求体。`tenant_binding = "token"` 的客户端在这里就按令牌里的租户限流。
+3. 限流：429 `rate_limited`；然后权限：403 `forbidden`（这个客户端不能召回或不能写；`/v1/standing` 要 `standing`，`/v1/standing/core` 要 `standing_edit`，`/v1/memories/` 下的四条要 `manage`，光有召回的权利不够）。这两步不看请求体。`tenant_binding = "token"` 的客户端在这里就按令牌里的租户限流。
 4. 请求体：没有 `Content-Length` 411，`Content-Length` 不是非负整数 400 `bad_request`，超过 64 KiB 413；这些都通过了，才回 `100 Continue`（见 [`Expect: 100-continue`](#expect-100-continue)）；读完后不是 JSON 对象 400 `bad_request`。
 5. 租户（`tenant_id` 的规则见上）；默认模式的多租户客户端在这里按租户限流，所以编造不存在的租户也会用掉额度。
-6. 各接口自己的字段：`bad_query`、`bad_limit`、`bad_context`、`bad_speaker`、`bad_history`、`bad_messages`、`bad_cues`、`bad_used`、`bad_set`、`bad_source`、`bad_id`、`bad_query`、`bad_offset`、`bad_limit`。`/v1/memories/` 下的三条先判断说话的人是不是主人（不是就 403，别的字段一概不看），再看这些字段。
+6. 各接口自己的字段：`bad_query`、`bad_limit`、`bad_context`、`bad_speaker`、`bad_history`、`bad_messages`、`bad_cues`、`bad_replaces`、`bad_used`、`bad_set`、`bad_source`、`bad_id`、`bad_query`、`bad_offset`、`bad_limit`。`/v1/memories/` 下的四条先判断说话的人是不是主人（不是就 403，别的字段一概不看），再看这些字段。
 7. 工作线程和租户名额：503 `busy`。
 8. 真正做事，各接口的结果见下。
 
@@ -111,10 +112,10 @@ Authorization: Bearer <令牌>
 | `/v1/used` 向存储核对 id 的总时限 | 3 秒 |
 | `/v1/standing/core` 的 `set` | 1 到 20 项；`source`、`id` 的上限同 `/v1/used` |
 | `/v1/standing` 和 `/v1/standing/core` 读存储的总时限 | 5 秒（整个请求） |
-| `/v1/memories/list` 和 `/v1/memories/get` 读存储的总时限 | 5 秒（整个请求）；`/v1/memories/cues` 写的总时限 10 秒 |
+| `/v1/memories/list` 和 `/v1/memories/get` 读存储的总时限 | 5 秒（整个请求）；`/v1/memories/cues`、`/v1/memories/replaced` 写的总时限 10 秒 |
 | `/v1/memories/list` 的 `limit` / `offset` / `query` | 默认 20、最多 50 / 最多 1000000 / 去掉前后空白后 1 到 200 字 |
 | `/v1/memories/list` 里一条记忆的文字 | 最多 300 字（整条的字数在 `length`）；`/v1/memories/get` 给整段 |
-| `/v1/memories/get`、`/v1/memories/cues` 的 `source`、`id` | 最多 128 字、512 字（同 `/v1/used`） |
+| `/v1/memories/get`、`/v1/memories/cues`、`/v1/memories/replaced` 的 `source`、`id`、`by` | 最多 128 字、512 字（同 `/v1/used`） |
 | 租户令牌里的租户编号 | UTF-8 最多 256 字节 |
 
 “字”按字符数算，不是字节数。
@@ -285,14 +286,16 @@ Authorization: Bearer <令牌>
 | `messages[].kind` | 字符串或 `null` | 否 | 这是哪一类事实：`"identity"`、`"preference"`、`"event"`、`"plan"`、`"entity"` 之一 |
 | `messages[].audience` | 字符串或 `null` | 否 | 这条记忆最多给谁看：`"owner"`、`"group"`、`"public"` 之一，只能比存储的受众窄或一样，不能更宽 |
 | `messages[].cues` | 字符串数组或 `null` | 否 | 召回线索：1 到 6 条短语，说这条记忆在什么时候该想起来（比如记忆是“主人爱吃冰淇淋”，线索是“天气很热”）。每条去掉首尾空白后 1 到 60 个字符，不能含换行；同一条消息里完全相同的线索只留第一条。别的写法（不是数组、空数组、超过 6 条、不是字符串、空的或太长的线索）整个请求 400 `bad_cues`。不算在上面的字数限制里 |
+| `messages[].replaces` | 字符串数组或 `null` | 否 | 这条记忆取代的旧记忆：1 到 3 条，每条是旧记忆的原话（去掉首尾空白后 1 到 500 个字符；同一条消息里完全相同的只留第一条）。不是数组、空数组、超过 3 条、不是字符串、空的或太长的整个请求 400 `bad_replaces`。只在客户端有 `replace` 设置时起作用，不算在上面的字数限制里 |
 | `tenant_id` | 字符串 | 看客户端 | 见上面的“租户字段” |
 | `context` | 对象 | 否 | 同 `/v1/recall` |
 
-任何一条消息不合规，整个请求回 400 `bad_messages`（`cues` 不合规回 400 `bad_cues`），一条都不写。
+任何一条消息不合规，整个请求回 400 `bad_messages`（`cues` 不合规回 400 `bad_cues`，`replaces` 不合规回 400 `bad_replaces`），一条都不写。
 
 - `time`、`speaker` 可以不写，写 `null` 等于没写。`time` 是这句话什么时候说的，`speaker` 是谁说的。它们交给写入守卫和存储；公开客户端的这两项也会被脱敏。消息里的其他键丢掉。
 - 五个记忆的字段 `channel`、`origin`、`event_date`、`kind`、`audience` 同样可以不写，`null` 等于没写，值不合规整个请求 400 `bad_messages`。目标存储记录字段（`stores_fields`，见[扩展接口](#记忆的字段)）时，网关在写入守卫之前给每条消息加上一个键 `"fields"`，由它们合成：`audience` 是目标存储的受众（共享存储自己的，`"@tenant"` 是租户来源的），消息要求更窄的就用更窄的，要求更宽的整个请求 400 `bad_messages`，所以写进这样的存储的每条记忆都有受众；`channel` 用消息的，没有就用请求 `context` 里的字符串 `channel`（要符合上面的格式，否则不用），都没有就不记；`origin`、`event_date`、`kind` 照写的记。五个键本身从消息里拿掉，所以交给守卫和存储的消息只有 `role`、`content`、可选的 `time`、`speaker` 和 `fields`。目标存储不记录字段时，这五个键检查之后丢掉，守卫和存储收到的消息和以前一样。
 - `cues` 不是记忆的字段，而是消息自己的一个键。线索由写这条记忆的人写（比如宿主的聊天模型，通过记忆工具），网关从不调用模型：它只存线索、算线索的向量、在搜索时用。目标存储声明了 `stores_cues = True`（`sqlite`、`inmemory`、`embedding`，以及子后端都声明了的 `hybrid`，见[扩展接口](#记忆的字段)）时，写入守卫之前的消息带着清洗过的 `cues`（去掉首尾空白、去掉重复）；别的存储（比如 `openviking`）不记录线索，线索检查之后丢掉，写入照常成功，守卫和存储收到的消息和以前一样。写入守卫 `redact` 像清洗 `content` 一样清洗每一条线索，清洗后是空的线索丢掉，一条消息的线索全丢了就没有 `cues`；自己写的守卫如果新建消息字典，要和 `fields` 一样把 `cues` 带过去。`sqlite` 和 `inmemory` 把线索的词项单独建索引，一条记忆的分数取它的文字和最好的一条线索（减去 `cue_margin`）里更高的那个；`embedding` 给每条线索算一个向量，一条记忆的相似度取它的文字和线索里更好的那个（见 [backends.md](backends.md)）。
+- `replaces` 也是消息自己的一个键，不是记忆的字段。写这条记忆的人（比如宿主的聊天模型）发现新记忆让一条已存的旧记忆不再成立时，把旧记忆的原话放进来；网关从不自己判断哪条记忆被取代了。客户端有 `replace` 设置、目标存储能做到（可写、记录字段、有 `set_fields` 和 `find`）时，写入成功之后，对每一条原话：用它在目标存储里搜 5 条（`find(原话, 5)`），拿掉这条新记忆自己、已经被标记过的、这个客户端看不见的（受众规则同 `record_audience`），剩下的里面正文和原话的相似度（去掉空白和标点后，两个相邻字组成的字对的集合的交并比）不低于 0.8 的，取最像的一条，给它的字段 `superseded_by` 写上这条新记忆的地址。不够像就什么都不标：宁可不标，不标错。标记不改旧记忆的正文，也不删除；召回时由默认的第一个步骤 `superseded` 处理（见 [pieces.md](pieces.md)）。客户端没有 `replace`，或存储做不到时，`replaces` 在守卫之前就丢掉，写入照常成功，守卫和存储收到的消息和以前一样；写入守卫 `redact` 不改它，自己写的守卫如果新建消息字典，要把它带过去，存储收不到这个键。标记要 `find` 和 `set_fields` 两次读写，所以写得再晚也只在新记忆已经写进去之后才做；标记出错只记日志（存储名和异常类型，没有文字），写入的回答不变。
 - 配置了 `[identity]` 时，`speaker` 和 `about` 是账号，在写入守卫之前、脱敏之前换成人名（见“账号和身份”）：消息的 `speaker` 变成换算后的值，目标存储记录字段时，`fields` 里多一项 `speaker`，写了 `about` 的还有 `about`；`about` 这个键本身从消息里拿掉，没写就没有（网关不猜）。原来的账号从这里起不再出现，守卫、存储和日志都看不到。没有 `[identity]` 时，`speaker` 照旧：检查、交给守卫、不存；`about` 丢掉。
 - `origin` 是宿主自己说的来历，网关只是记下，不凭它给任何权限。客户端能写哪些来历由它的配置 `origins` 决定（默认 `["said", "tool"]`）；消息写了别的来历，整个请求回 403 `forbidden`，一条都不写。
 - `time` 的开头是一个真实存在的 `YYYY-MM-DD` 日期（后面可以接 `T` 或空格再接时间，如 `2026-11-14T20:15:00+08:00`）时，`sqlite`、`embedding`、`hybrid`、`inmemory` 后端用这个日期作为这条记忆的日期，召回结果的 `date` 就是它；没有 `time` 或开头不是合格的日期时，仍用写入当天的 UTC 日期（`inmemory` 不记日期）。取的是 `time` 里写着的日期，不换算时区，所以客户端带上本地时间，记忆的日期就是用户所在地的日期。`openviking` 后端不涉及（日期由 OpenViking 决定）。已经发送 `time` 的客户端，升级后会在记忆上看到这个日期，而不再是 UTC 的当天。
@@ -301,6 +304,8 @@ Authorization: Bearer <令牌>
 ```json
 {"status": "ok", "receipt": "w-3afa6d990f82418e8f5ff3e3aa4cd105"}
 ```
+
+请求带了 `replaces`、客户端有 `replace` 设置时，回答多一个键 `"replaced": N`，N 是这次标记了几条旧记忆（可以是 0）；没带 `replaces` 或客户端没有 `replace` 时没有这个键，回答和以前一样。访问日志里的原因词是 `replaced=N`，没有文字。
 
 200 `ok` 的意思是**存储收下了**。`receipt` 是字符串，是这次写入的回执编号。对会在后台整理的存储（OpenViking），这还不等于“已经变成一条记忆”，整理的结果在深度健康检查里统计。
 
@@ -316,7 +321,7 @@ Authorization: Bearer <令牌>
 |---|---|---|
 | 200 | | `{"status": "ok", ...}` 或 `{"status": "skipped"}` |
 | 400 | `bad_request` | 请求体不是 JSON 对象，或者 `Content-Length` 不对 |
-| 400 | `bad_messages`、`bad_cues`、`bad_context`、`bad_tenant` | 见上 |
+| 400 | `bad_messages`、`bad_cues`、`bad_replaces`、`bad_context`、`bad_tenant` | 见上 |
 | 401 | `unauthorized` | 令牌不对或没带 |
 | 403 | `forbidden` | 这个客户端没有 `write`，或者消息写了这个客户端不能写的 `origin`；配置了 `[identity]` 时，还有 `speaker`、`about` 的平台不在客户端的 `platforms` 里、`about` 是别人而客户端的受众不是 `owner`、没过 `only_for` |
 | 403 | `unknown_tenant`、`tenant_mismatch` | 见“租户字段” |
@@ -527,7 +532,7 @@ curl -s http://127.0.0.1:8080/v1/memories/list \
 ```
 
 - 顺序：日期从新到旧，没有日期的排最后；日期一样的按存储在配置里的顺序，再按 `id` 从小到大。
-- `text` 是过了脱敏的正文的前 300 个字；`length` 是存着的正文的字数；正文超过 300 个字时有 `cut: true`，否则没有这个键。`date`、`fields`（不是空的才有）、`cues` 有才有。线索也过脱敏，脱敏出错或脱完是空的线索不显示。
+- `text` 是过了脱敏的正文的前 300 个字；`length` 是存着的正文的字数；正文超过 300 个字时有 `cut: true`，否则没有这个键。`date`、`fields`（不是空的才有；被取代的记忆的 `fields` 里有 `superseded_by`，值是取代它的那条记忆的地址）、`cues` 有才有。线索也过脱敏，脱敏出错或脱完是空的线索不显示。
 - `total` 是符合的记忆的总数（看得见的、过了 `query` 的，所有列出的存储加起来），不是这一页的条数。
 - `stores`：这个客户端的每一个共享存储一项。`count` 是看得见的记录数，存储不能列出记录或这次没读成就是 `null`；`listable` 是这个存储能不能列出记录（要有 `records()` 和 `record()`）；`cues` 是它记不记录线索、能不能换（有 `set_cues`）。`count` 不受 `source` 和 `query` 影响。
 - 一条记忆只有在它自己的受众不比这个客户端窄的时候才显示（和召回同一个判断）；脱敏出错或脱完是空的正文，那一条不显示。没有 `query` 时 `total` 数的是看得见的记录，一页里被脱敏拿掉的条数不会补上。
@@ -626,6 +631,48 @@ Authorization: Bearer <令牌>
 
 通过 HTTP 删除记忆、改记忆的正文，这几条路径都不提供：删除只在主人自己的终端上用 `feiyu-memgate memories delete`。
 
+### `POST /v1/memories/replaced`
+
+主人标记一条记忆被同一个存储里的另一条取代，或去掉这个标记（见 [`remember` 的 `replaces`](#post-v1remember)）。只改字段 `superseded_by`：正文、日期、线索都不动，不删除。条件同 `/v1/memories/list`。
+
+```
+Authorization: Bearer <令牌>
+{"speaker": "aiocqhttp:10001", "source": "main", "id": "m-0007", "by": "m-0042"}
+```
+
+| 字段 | 类型 | 必须 | 说明 |
+|---|---|---|---|
+| `speaker` | 字符串 | 是（实际上） | 同 `/v1/memories/list` |
+| `source`、`id` | 字符串 | 是 | 同 `/v1/memories/get`：`id` 是被取代的那条 |
+| `by` | 字符串或 `null` | 是 | 取代它的那条记忆的地址（非空，最多 512 字，不能是 `id` 自己，否则 400 `bad_id`）；`null`：去掉标记。两条记忆必须都在这个存储里、都看得见，否则 404 `unknown_memory` |
+| `context`、`tenant_id` | | 否 | 同别的接口 |
+
+```json
+{"status": "ok", "superseded_by": "m-0042"}
+```
+
+去掉标记时 `superseded_by` 是 `null`。
+
+- 存储必须记录字段、有 `set_fields` 并且可写，否则 409 `unsupported`。
+- 标记只有在取代它的那条记忆还在同一个存储里、并且对这个客户端看得见时才起作用；那条被忘掉或删掉后，标记自己不再起作用，不用清理。
+- 不算这个客户端当天的写入次数，不碰遗忘的账本。
+- 存储出错 502 `backend_unavailable`，什么都没改；写的总时限 10 秒，访问日志里的原因词是 `replaced=1`（标记）或 `replaced=0`（去掉），没有文字。
+
+| 状态 | `code` | 什么时候 |
+|---|---|---|
+| 200 | | 见上 |
+| 400 | `bad_request`、`bad_context`、`bad_speaker`、`bad_source`、`bad_id`、`bad_tenant` | 见上 |
+| 401 | `unauthorized` | 令牌不对或没带 |
+| 403 | `forbidden` | 没有 `manage`；`speaker` 不是主人；`source` 不是这个客户端的共享存储；账号的平台不在 `platforms` 里，或没过 `only_for` |
+| 403 | `unknown_tenant`、`tenant_mismatch` | 见“租户字段” |
+| 404 | `unknown_memory` | 两条记忆里有一条不存在，或看不见 |
+| 409 | `unsupported` | 这个存储不记录字段、没有 `set_fields`，或只读 |
+| 411、413 | `length_required`、`too_large` | 没有 `Content-Length`；请求体超过 64 KiB |
+| 429 | `rate_limited` | 请求太快 |
+| 500 | `internal` | 网关内部出错 |
+| 502 | `backend_unavailable` | 存储出错或超时，标记没有改 |
+| 503 | `busy` | 工作线程或租户名额满了，或连接数满了 |
+
 ### `GET /healthz`
 
 不需要令牌。`/healthz` 只回 `{"status": "ok"}`。`/healthz?deep=1` 多回这些（只有名字和数字，没有内容；`deep` 的值必须正好是 `1`）：
@@ -667,15 +714,16 @@ Authorization: Bearer <令牌>
 | `bad_used` | 400 | `/v1/used` 的 `used` 不合规：不是列表、超过 20 项、某项缺 `source` 或 `id`、类型不对或太长 |
 | `bad_detail` | 400 | `/v1/standing` 的 `detail` 不是布尔 |
 | `bad_set` | 400 | `/v1/standing/core` 的 `set` 不合规：不是列表、不是 1 到 20 项、某项缺 `source`、`id` 或 `mark`、类型不对或太长、`mark` 不是 `add`、`remove`、`none` |
-| `bad_source` | 400 | `/v1/memories/list` 的 `source` 不是这个客户端的共享存储；`/v1/memories/get`、`/v1/memories/cues` 的 `source` 不是 1 到 128 字的字符串 |
-| `bad_id` | 400 | `/v1/memories/get`、`/v1/memories/cues` 的 `id` 不是 1 到 512 字的字符串 |
+| `bad_replaces` | 400 | 写入的某条消息的 `replaces` 不合规：不是数组、空数组、超过 3 条、某条不是字符串、去掉首尾空白后是空的或超过 500 个字符 |
+| `bad_source` | 400 | `/v1/memories/list` 的 `source` 不是这个客户端的共享存储；`/v1/memories/get`、`/v1/memories/cues`、`/v1/memories/replaced` 的 `source` 不是 1 到 128 字的字符串 |
+| `bad_id` | 400 | `/v1/memories/get`、`/v1/memories/cues`、`/v1/memories/replaced` 的 `id` 不是 1 到 512 字的字符串；`/v1/memories/replaced` 的 `by` 不是 `null` 也不是 1 到 512 字的字符串，或和 `id` 相同 |
 | `bad_offset` | 400 | `/v1/memories/list` 的 `offset` 不是 0 到 1000000 的整数（布尔不算） |
 | `unauthorized` | 401 | 令牌不对或没带（铸造密钥本身当令牌用也是这个） |
-| `forbidden` | 403 | 这个客户端不许做这件事（`/v1/used` 里：来源不是它能召回的；`/v1/standing` 里：没有 `standing`，`detail: true` 时还有没有 `standing_edit` 或 `speaker` 不是主人；`/v1/standing/core` 里：没有 `standing_edit`、`speaker` 不是主人、来源不是参与核心记忆的存储；`/v1/memories/list`、`/v1/memories/get`、`/v1/memories/cues` 里：没有 `manage`、`speaker` 不是主人，`get` 和 `cues` 里 `source` 不是这个客户端的共享存储；`/v1/explain` 里：没有 `explain = true`；配置了 `[identity]` 时：账号的平台不在它的 `platforms` 里，或者没过 `only_for`，或者 `about` 是别人而它的受众不是 `owner`） |
+| `forbidden` | 403 | 这个客户端不许做这件事（`/v1/used` 里：来源不是它能召回的；`/v1/standing` 里：没有 `standing`，`detail: true` 时还有没有 `standing_edit` 或 `speaker` 不是主人；`/v1/standing/core` 里：没有 `standing_edit`、`speaker` 不是主人、来源不是参与核心记忆的存储；`/v1/memories/list`、`/v1/memories/get`、`/v1/memories/cues`、`/v1/memories/replaced` 里：没有 `manage`、`speaker` 不是主人，`get`、`cues`、`replaced` 里 `source` 不是这个客户端的共享存储；`/v1/explain` 里：没有 `explain = true`；配置了 `[identity]` 时：账号的平台不在它的 `platforms` 里，或者没过 `only_for`，或者 `about` 是别人而它的受众不是 `owner`） |
 | `unknown_tenant` | 403 | 这个租户没登记 |
 | `tenant_mismatch` | 403 | 令牌绑定了一个租户，请求体里的 `tenant_id` 是别的（或者不是字符串）；什么都没做 |
-| `unknown_memory` | 404 | `/v1/standing/core` 里某一项的 `id` 在那个存储里不存在，什么都没改；`/v1/memories/get`、`/v1/memories/cues` 里没有这条记忆，或它的受众比这个客户端窄、脱敏后是空的 |
-| `unsupported` | 409 | `/v1/memories/cues` 里：这个存储不记录线索、不能换线索，或只读 |
+| `unknown_memory` | 404 | `/v1/standing/core` 里某一项的 `id` 在那个存储里不存在，什么都没改；`/v1/memories/get`、`/v1/memories/cues` 里没有这条记忆，或它的受众比这个客户端窄、脱敏后是空的；`/v1/memories/replaced` 里两条记忆有一条不存在或看不见 |
+| `unsupported` | 409 | `/v1/memories/cues` 里：这个存储不记录线索、不能换线索，或只读；`/v1/memories/replaced` 里：这个存储不记录字段、没有 `set_fields`，或只读 |
 | `not_found` | 404 | 没有这个路径 |
 | `method_not_allowed` | 405 | 这个路径不收这个方法 |
 | `length_required` | 411 | 没有 `Content-Length` |
@@ -684,7 +732,7 @@ Authorization: Bearer <令牌>
 | `daily_limit` | 429 | 今天的写入次数用完了 |
 | `internal` | 500 | 网关内部出错（日志里有错误类型）。写入时**不确定**写没写进去；`/v1/memories/cues` 里脱敏出错时什么都没改 |
 | `guard_error` | 500 | 一块写入守卫出错：没写，已经做过的守卫都撤回了 |
-| `backend_unavailable` | 502 | `/v1/memories/cues` 里：存储出错或超时，线索没有改。写入时存储出错或超时。**可能已经写进去了，也可能没有**；除 `openviking` 外不会只写进去一部分 |
+| `backend_unavailable` | 502 | `/v1/memories/cues` 里：存储出错或超时，线索没有改；`/v1/memories/replaced` 里：存储出错或超时，标记没有改。写入时存储出错或超时。**可能已经写进去了，也可能没有**；除 `openviking` 外不会只写进去一部分 |
 | `busy` | 503 | 工作线程、租户名额或连接数满了，什么都没做，可以稍后重试 |
 | `unavailable` | 503 | 召回时要搜的存储都没查成；`/v1/standing` 的 `detail: true` 时有存储没能列出记录；`/v1/memories/list` 里要读的存储都没读成、或超过 5 秒；`/v1/memories/get` 里存储没读成 |
 | `stage_error` | 503 | 一块召回步骤在整理全部候选时出错，这次不返回任何结果 |
@@ -708,8 +756,8 @@ from feiyu_memgate.client import (MemoryClient, LocalClient, BlockFormatter, for
 
 - **租户**：带 `tenant_id` 的调用只用 `tenant_token`（`LocalClient` 里是 `tenant_client`），并且一定把 `tenant_id` 放进请求；不带的调用只用主令牌（`client`），从不发 `tenant_id`。两个令牌之间没有回退：没有 `tenant_token` 时带 `tenant_id` 的调用不发出去。`tenant_id` 可以是字符串或整数（不能是 `True`/`False`），去掉空白后不能是空的，否则不发出去。
 - **不截断**：超过网关上限的查询词、消息，不发送，也不截短：截掉一半的话会变成另一句话。查询词最多 500 字；消息 1 到 20 条，每条 `role` 是 `"user"` 或 `"assistant"`、`content` 去掉空白后非空且最多 4000 字，合计最多 16000 字，`time` 最多 40 字，`speaker` 和 `about` 最多 64 字；`channel`、`origin`、`event_date`、`kind`、`audience` 用网关自己的检查（同一份代码，见 `POST /v1/remember`）。
-- **不发的情况**：没配置好（`configured` 为假）、参数不合规、截止时间已过，都是“没发出去”：`recall_detail` 得 `None`，`recall` 得 `[]`，写入得 `"failed"`，`report_used` 得 `False`，`standing` 得 `{}`，`mark_core` 得 `None`，`list_memories`、`get_memory` 得 `{}`，`set_cues` 得 `None`。
-- **消息的键**：`remember_messages` 的每条消息除了 `role`、`content`、`time`、`speaker`，还可以带 `about`、`channel`、`origin`、`kind`、`event_date`、`audience`（字符串，`None` 等于没写）和 `cues`（1 到 6 条短字符串的列表，见 `POST /v1/remember`；客户端发出去的是去掉首尾空白、去掉重复之后的），原样发给网关，值的规则和网关的一样（客户端直接用网关的检查函数）：不合规的整个调用得 `"failed"`，什么都不发。不写这些键时，请求体和以前完全一样。客户端只检查形状，不检查 `speaker`、`about` 是不是账号：配置了 `[identity]` 的网关才要求账号，由它回 400。
+- **不发的情况**：没配置好（`configured` 为假）、参数不合规、截止时间已过，都是“没发出去”：`recall_detail` 得 `None`，`recall` 得 `[]`，写入得 `"failed"`，`report_used` 得 `False`，`standing` 得 `{}`，`mark_core` 得 `None`，`list_memories`、`get_memory` 得 `{}`，`set_cues`、`set_replaced` 得 `None`。
+- **消息的键**：`remember_messages` 的每条消息除了 `role`、`content`、`time`、`speaker`，还可以带 `about`、`channel`、`origin`、`kind`、`event_date`、`audience`（字符串，`None` 等于没写）、`cues`（1 到 6 条短字符串的列表，见 `POST /v1/remember`；客户端发出去的是去掉首尾空白、去掉重复之后的）和 `replaces`（1 到 3 条原话的列表，见 `POST /v1/remember`，清洗方式同 `cues`），原样发给网关，值的规则和网关的一样（客户端直接用网关的检查函数）：不合规的整个调用得 `"failed"`，什么都不发。不写这些键时，请求体和以前完全一样。客户端只检查形状，不检查 `speaker`、`about` 是不是账号：配置了 `[identity]` 的网关才要求账号，由它回 400。
 - **`speaker`**：`recall_detail`、`recall`、`explain` 有只能按名字传的 `speaker=None`，给了就作为请求里的 `"speaker"` 发出（谁在问，一个账号 `<平台>:<编号>`，最多 64 字，见“账号和身份”）；不给，请求体和以前完全一样。不是字符串、是空的或超过 64 字：不发，得 `None`（`recall` 得 `[]`）。配置了 `[identity]` 的网关替这个账号认人，客户端的 `platforms` 或 `only_for` 不允许时回 403，客户端当作失败；没有 `[identity]` 的网关忽略它。
 - **`history`**：`recall_detail`、`recall`、`explain` 有只能按名字传的 `history=None`，给了就作为请求里的 `"history"` 发出（最近几轮对话，最多 6 项，每项 `{"role": "user" 或 "assistant", "content": 1 到 500 字、不能是空白}`，项里别的键去掉，规则见 [`POST /v1/recall`](#post-v1recall)，网关和客户端用同一个检查函数 `model.clean_history`）；不给，请求体和以前完全一样。不合规的不发，和超长的查询词一样：`recall_detail` 和 `explain` 得 `None`，`recall` 得 `[]`，日志里一行警告，不含内容。`history` 只交给自己写的召回步骤（`RecallContext.history`），自带的步骤不读它。`MemoryClient` 和 `LocalClient` 的参数一致。
 - **`limit`**：`recall_detail` 和 `recall` 有只能按名字传的 `limit=None`（`explain` 早就有），给了整数就作为请求里的 `"limit"` 发出，代替构造时的 `recall_limit`（网关限在 1 到 10，别的数网关回 400 `bad_limit`，和 `recall_limit` 一样）；不给或给 `None`，请求体和以前逐字节相同，用 `recall_limit`。不是整数（`True`/`False` 也不是）：不发，`recall_detail` 得 `None`，`recall` 得 `[]`，和别的不合规参数一样。`MemoryClient` 和 `LocalClient` 的参数一致。
@@ -747,14 +795,16 @@ MemoryClient(base_url, token, tenant_token=None, logger=None, recall_limit=8, te
 recall_detail(query, timeout=8.5, tenant_id=None, *, limit=None, context=None, speaker=None, history=None) -> dict | None
 recall(query, timeout=8.5, tenant_id=None, *, limit=None, context=None, speaker=None, history=None) -> list
 remember_messages(messages, deadline=None, tenant_id=None, *, context=None) -> str
-remember_status(text, deadline=None, tenant_id=None, *, context=None, speaker=None, origin=None, kind=None, event_date=None) -> str
-remember(text, tenant_id=None, *, context=None, speaker=None, origin=None, kind=None, event_date=None) -> bool
+remember_result(messages, deadline=None, tenant_id=None, *, context=None) -> tuple[str, int | None]
+remember_status(text, deadline=None, tenant_id=None, *, context=None, speaker=None, origin=None, kind=None, event_date=None, replaces=None) -> str
+remember(text, tenant_id=None, *, context=None, speaker=None, origin=None, kind=None, event_date=None, replaces=None) -> bool
 report_used(items, tenant_id=None, timeout=5.0) -> bool
 standing(speaker, context=None, tenant_id=None, timeout=7.0, detail=False) -> dict
 mark_core(speaker, entries, tenant_id=None, timeout=7.0) -> int | None
 list_memories(speaker, *, source=None, query=None, offset=0, limit=20, context=None, tenant_id=None, timeout=7.0) -> dict
 get_memory(speaker, source, ref, *, context=None, tenant_id=None, timeout=7.0) -> dict
 set_cues(speaker, source, ref, cues, *, context=None, tenant_id=None, timeout=12.0) -> list | None
+set_replaced(speaker, source, ref, by, *, context=None, tenant_id=None, timeout=12.0) -> str | None
 explain(query, timeout=8.5, tenant_id=None, *, limit=None, context=None, speaker=None, history=None) -> dict | None
 ```
 
@@ -772,9 +822,13 @@ explain(query, timeout=8.5, tenant_id=None, *, limit=None, context=None, speaker
 | `"limited"` | 今天的写入次数用完了（429 `daily_limit`）；确定没存 |
 | `"unsure"` | 发出去了，但没有收到确认，可能存了 |
 
+**`remember_result(messages, deadline=None, tenant_id=None, *, context=None)`**：和 `remember_messages` 一样写入，返回 `(状态词, replaced)`：状态词同上；`replaced` 是网关回答里的 `"replaced"`（只有消息带了 `replaces`、客户端有 `replace` 设置时才有），否则是 `None`。不发的情况得 `("failed", None)`。`remember_messages` 就是它的第一项。
+
 **`remember_status(text, deadline=None, tenant_id=None)`**：存一条用户这一侧的记忆，等于 `remember_messages([{"role": "user", "content": text}], ...)`；只能按名字传的 `speaker`、`origin`、`kind`、`event_date` 写在这一条消息上（不给就不发）。`text` 不是字符串或去掉空白后是空的，或者这几项里有不合规的：`"failed"`。返回值同上。
 
-**`remember(text, tenant_id=None)`**：只在 `remember_status` 是 `"saved"` 时返回 `True`，同样有 `speaker`、`origin`、`kind`、`event_date`。没有 `deadline` 参数。
+**`remember(text, tenant_id=None)`**：只在 `remember_status` 是 `"saved"` 时返回 `True`，同样有 `speaker`、`origin`、`kind`、`event_date`、`replaces`。没有 `deadline` 参数。
+
+**`set_replaced(speaker, source, ref, by, *, context=None, tenant_id=None, timeout=12.0)`**：标记一条记忆被同一个存储里的另一条取代，或去掉标记（`by` 是 `None`），对应 `POST /v1/memories/replaced`。`source`、`ref`、`by` 要符合接口的规则（`by` 不能等于 `ref`），否则不发。成功返回现在的标记（取代它的那条的地址；去掉标记时是空字符串 `""`），**任何失败返回 `None`**，什么都没改。和 `set_cues` 一样，不用 `False` 区分原因。
 
 **`report_used(items, tenant_id=None, timeout=5.0)`**：告诉网关这次回复真正依赖了哪几条召回结果，对应 `POST /v1/used`。`items` 是召回结果（或者任何带非空字符串 `source` 和 `id` 的字典）的列表或元组，1 到 20 项，别的键不发。网关确认了（200 且 `status` 是 `ok`）返回 `True`，任何失败返回 `False`；不是列表、条数不对、某项缺 `source` 或 `id`：不发，返回 `False`。`recorded` 不在返回值里；配了遗忘才会真的记，没配时也返回 `True`。`timeout` 是整次调用的总秒数。配了遗忘和 `freshness` 时，网关自己也会在召回时给最相关的那几条记一次“用到”（`credit` 默认是 `"top"`，见 [forgetting.md](forgetting.md)），所以回报是可选的。
 
@@ -810,7 +864,7 @@ explain(query, timeout=8.5, tenant_id=None, *, limit=None, context=None, speaker
 
 进程内的客户端：和 `MemoryClient` 同样的方法和返回值，不起服务、不占端口、不需要令牌，直接调用同一个进程里的 `Gateway`。用法、代价（没有信任边界）和生命周期见 [embedded.md](embedded.md)。
 
-`LocalClient` 是 `MemoryClient` 的子类。`recall_detail`、`recall`、`explain`、`remember_messages`、`remember_status`、`remember`、`report_used`、`standing`、`mark_core`、`list_memories`、`get_memory`、`set_cues` 的参数检查、截止时间、不发送的条件、返回值都是同一份代码，上一节的说明照样适用。只有传输不同：按 HTTP 服务器的顺序调用网关的 `admit()`，再调用 `recall()`、`remember()`、`used()`、`explain()`、`read_core()`、`mark_core()`、`list_memories()`、`get_memory()` 或 `set_memory_cues()`。没有认证：构造时按名字取客户端的权限。
+`LocalClient` 是 `MemoryClient` 的子类。`recall_detail`、`recall`、`explain`、`remember_messages`、`remember_status`、`remember`、`report_used`、`standing`、`mark_core`、`list_memories`、`get_memory`、`set_cues`、`set_replaced` 的参数检查、截止时间、不发送的条件、返回值都是同一份代码，上一节的说明照样适用。只有传输不同：按 HTTP 服务器的顺序调用网关的 `admit()`，再调用 `recall()`、`remember()`、`used()`、`explain()`、`read_core()`、`mark_core()`、`list_memories()`、`get_memory()`、`set_memory_cues()` 或 `set_memory_replaced()`。没有认证：构造时按名字取客户端的权限。
 
 ```python
 LocalClient(gateway, client=None, tenant_client=None, *, start=True, close_gateway=False,
@@ -840,7 +894,7 @@ LocalClient(gateway, client=None, tenant_client=None, *, start=True, close_gatew
 | `with LocalClient... as memory:` | 退出时调用 `close()` |
 | `gateway`、`client`、`tenant_client` | 构造时设的值 |
 
-和 HTTP 不同的几点（完整对照见 [embedded.md](embedded.md#和-memoryclient-的差别)）：`timeout` / `deadline` 到点时放弃等待，不是关闭套接字：网关的调用跑在一个临时的守护线程里，`recall` 得 `None`，写入得 `"unsure"`（它可能还会完成），`report_used` 得 `False`，`standing` 得 `{}`，`mark_core` 得 `None`，`list_memories`、`get_memory` 得 `{}`，`set_cues` 得 `None`；没有请求体，所以请求体大小和 JSON 的检查没有，网关对同一个字典做的形状和长度检查仍在；访问日志的一行以 `LOCAL` 代替 `POST`。
+和 HTTP 不同的几点（完整对照见 [embedded.md](embedded.md#和-memoryclient-的差别)）：`timeout` / `deadline` 到点时放弃等待，不是关闭套接字：网关的调用跑在一个临时的守护线程里，`recall` 得 `None`，写入得 `"unsure"`（它可能还会完成），`report_used` 得 `False`，`standing` 得 `{}`，`mark_core` 得 `None`，`list_memories`、`get_memory` 得 `{}`，`set_cues`、`set_replaced` 得 `None`；没有请求体，所以请求体大小和 JSON 的检查没有，网关对同一个字典做的形状和长度检查仍在；访问日志的一行以 `LOCAL` 代替 `POST`。
 
 ### 例子
 
@@ -1164,7 +1218,7 @@ class Hit:
 
 #### 记忆的字段
 
-除了文字和日期，一条记忆还可以带七个可选的字段，每个都是一小段字符串：`model.FIELDS = ("speaker", "about", "channel", "audience", "origin", "event_date", "kind")`。其中 `speaker`（谁说的）和 `about`（说的是谁）只有配了 `[identity]` 时网关才往里填（见“账号和身份”）；其余五个可以从 `POST /v1/remember` 的消息里带进来（见上）。`model.clean_fields(fields)` 检查一组字段：值是 `None` 的丢掉，键不在 `FIELDS` 里、值不是 1 到 128 个字符的字符串，抛 `ValueError`。值应该是什么由网关规定，存储只管记。
+除了文字和日期，一条记忆还可以带八个可选的字段，每个都是一小段字符串：`model.FIELDS = ("speaker", "about", "channel", "audience", "origin", "event_date", "kind", "superseded_by")`。其中 `speaker`（谁说的）和 `about`（说的是谁）只有配了 `[identity]` 时网关才往里填（见“账号和身份”）；其余五个可以从 `POST /v1/remember` 的消息里带进来（见上）；最后一个 `superseded_by`（取代这条记忆的那条记忆的地址）不是请求的字段，只由 `replaces`（见上）或 `POST /v1/memories/replaced` 写上。`model.clean_fields(fields)` 检查一组字段：值是 `None` 的丢掉，键不在 `FIELDS` 里、值不是 1 到 128 个字符的字符串，抛 `ValueError`。值应该是什么由网关规定，存储只管记。
 
 记录字段的后端要做到：
 
@@ -1174,6 +1228,7 @@ class Hit:
 | `put(text, ref=None, date=None, fields=None)` | 多一个 `fields`；同一个 `ref` 重放会连字段一起替换（不带字段的 `put` 清掉旧的字段）。`put_many` 的字典项可以带 `"fields"` |
 | `stores_cues = True` | 类属性，记录召回线索（见下）的后端设它；基类是 `False`。为 `True` 时网关才会把消息的键 `"cues"` 交给它，别的后端收不到线索，写入照常成功。`put(..., cues=None)`、`put_many` 的字典项 `"cues"`、`remember` 消息里的 `"cues"` 带线索（`backends.base.message_cues(message)` 取出并检查，不合规抛 `ValueError`）；同一个 `ref` 重放会连线索一起替换，不带线索的 `put` 清掉旧的线索。`records()`、`record(ref)` 给有线索的记忆多一个键 `"cues"`：线索的文字，按写入的顺序；没有线索的记忆没有这个键。只读打开、文件里没有线索表的存储把 `stores_cues` 设成 `False` |
 | `set_cues(ref, cues)` | 可选的能力，记录线索的后端（`sqlite`、`inmemory`、`embedding`、`hybrid`）有；没有它的后端，主人就不能通过 `POST /v1/memories/cues` 换线索（409 `unsupported`）。把已存的记忆 `ref` 的线索换成 `cues`（调用者已经用 `model.clean_cues` 清洗过的列表；空列表或 `None` 是全部清掉；后端自己也检查，不合规抛 `ValueError`）。正文、日期、字段、正文的向量都不动。这条记忆存在返回 `True`，不存在返回 `False`，什么都没改。做完以后，线索的索引（线索的词项、线索的向量、文档频率）和用同样的内容重新 `put` 一次的结果完全一样。`embedding` 的签名是 `set_cues(ref, cues, timeout=None, ctl=None)`，只给新线索算向量（一次请求），正文不重新算；向量服务出错时什么都不改。`hybrid` 对每个有这个方法的子后端逐个调用，任何一个出错就把已经改了的子后端换回原来的线索再抛 `BackendError`。只读的存储，或文件里没有线索表（`stores_cues` 为 `False`）的存储抛 `PermissionError` |
+| `set_fields(ref, changes, timeout=None, ctl=None)` | 可选的能力，记录字段的后端（`sqlite`、`inmemory`、`embedding`、`hybrid`）有；没有它的后端，`replaces` 和 `POST /v1/memories/replaced` 用不了（409 `unsupported`）。把已存的记忆 `ref` 的字段按 `changes` 改：键必须在 `model.FIELDS` 里，值是 1 到 128 个字符的字符串，或 `None`（去掉这个字段），否则抛 `ValueError`（用 `backends.base.field_changes(changes)` 检查）；`changes` 里没写的字段不动。正文、日期、线索、向量都不动，`embedding` 不发任何请求。这条记忆存在返回 `True`，不存在返回 `False`，什么都没改。`hybrid` 对每个记录字段的子后端逐个调用，任何一个出错就把已经改了的换回原来的值再抛 `BackendError`；只读的存储，或文件里没有字段（`stores_fields` 为 `False`）的存储抛 `PermissionError`。旧的数据库文件第一次可写打开时加上 `superseded_by` 这一列，旧文件照常能打开 |
 | `remember(messages, ...)` | 消息里可以有键 `"fields"`（网关给的，见 `POST /v1/remember`），用 `backends.base.message_fields(message)` 取出并检查 |
 | `find`、`neighbours` | 返回的 `Hit.fields` 带上这条记忆的字段 |
 | `records()`、`record(ref)` | `records()` 按 `items()` 的顺序给出每条记忆的 `{"ref", "text", "date", "fields"}`；`record(ref)` 给一条，不存在抛 `KeyError` |
@@ -1516,10 +1571,11 @@ feiyu-memgate memories list   --config FILE [--store STORE] [--query TEXT] [--li
 feiyu-memgate memories show   --config FILE STORE REF
 feiyu-memgate memories export --config FILE --out FILE [--store STORE] [--force]
 feiyu-memgate memories cues   --config FILE STORE REF (--set CUE [CUE ...] | --clear)
+feiyu-memgate memories replaced --config FILE STORE REF (--by REF | --clear)
 feiyu-memgate memories delete --config FILE STORE REF [REF ...] [--yes]
 ```
 
-主人在自己的终端上翻看、导出、改线索、删除存着的记忆。和 `core`、`forget` 一样直接用配置建出网关（不提供服务）、直接读写存储，不需要网关在运行；不需要客户端、身份表或 `manage` 设置，也不过脱敏：这是你自己的终端，文件本来就是你的。`STORE` 是共享存储的名字，或者 `提供方:租户编号`；`REF` 是记忆的地址。存储或文件出错：打印 `错误：<异常类型>`，退出码 1。
+主人在自己的终端上翻看、导出、改线索、标记被取代、删除存着的记忆。`replaced` 把 `REF` 标记为被同一个存储里的 `--by` 那条取代（打印 `已标记：a1 被 b1 取代`），或用 `--clear` 去掉标记；两条都要在这个存储里，存储必须记录字段、有 `set_fields` 并且可写。`list` 在被取代的记忆那一行末尾加 ` 被取代`（取代它的那条已经不在时是 ` 取代者已不在`），`show` 多一行 `被取代：…`。和 `core`、`forget` 一样直接用配置建出网关（不提供服务）、直接读写存储，不需要网关在运行；不需要客户端、身份表或 `manage` 设置，也不过脱敏：这是你自己的终端，文件本来就是你的。`STORE` 是共享存储的名字，或者 `提供方:租户编号`；`REF` 是记忆的地址。存储或文件出错：打印 `错误：<异常类型>`，退出码 1。
 
 | 动作 | 说明 | 退出码 |
 |---|---|---|

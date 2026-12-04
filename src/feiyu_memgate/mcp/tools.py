@@ -12,7 +12,7 @@ import datetime
 from typing import Any, NamedTuple
 
 from ..client.block import BlockFormatter
-from ..model import MAX_CUES, clean_cues
+from ..model import MAX_CUES, MAX_REPLACES, clean_cues, clean_replaces
 
 TOOL_SEARCH = "memgate_search"
 TOOL_REMEMBER = "memgate_remember"
@@ -39,6 +39,10 @@ TEXTS = {
         "longQuery": "没有查找：查询太长，最多 %d 个字符。" % MAX_QUERY_CHARS,
         "badLimit": "没有查找：limit 要是 %d 到 %d 的整数。" % (MIN_LIMIT, MAX_LIMIT),
         "badCues": "没有保存：cues 不合规，要 1 到 %d 条短语，每条去掉首尾空白后 1 到 60 个字符、不含换行。" % MAX_CUES,
+        "badReplaces": "没有保存：replaces 不合规，要 1 到 %d 条文字，每条去掉首尾空白后 1 到 500 个字符。"
+                       % MAX_REPLACES,
+        "replacedOne": "已把 1 条旧记忆标记为被取代。",
+        "replacedMany": "已把 %d 条旧记忆标记为被取代。",
     },
     "en": {
         "saved": "Saved: the memory store accepted it.",
@@ -58,6 +62,10 @@ TEXTS = {
         "badLimit": "Not searched: limit must be an integer from %d to %d." % (MIN_LIMIT, MAX_LIMIT),
         "badCues": "Not saved: the cues are not usable: 1 to %d phrases, each 1 to 60 characters after trimming, "
                    "with no line break." % MAX_CUES,
+        "badReplaces": "Not saved: the replaces are not usable: 1 to %d texts, each 1 to 500 characters after "
+                       "trimming." % MAX_REPLACES,
+        "replacedOne": "1 stored memory was marked as replaced.",
+        "replacedMany": "%d stored memories were marked as replaced.",
     },
 }
 
@@ -85,6 +93,11 @@ TEXT_DESCRIPTION = (
     "\"he\", \"it\", \"this\" or \"there\"; write times as dates, not \"tomorrow\" or \"last week\"; if it replaces "
     "an earlier fact, say so, for example \"From November 2026 the badminton class is on Thursdays, no longer on "
     "Tuesdays\" (at most %d characters)." % MAX_REMEMBER_CHARS)
+# The text of the optional argument `replaces` (switch --replaces); tested as written.
+REPLACES_DESCRIPTION = (
+    "Optional. Use it only when this memory makes a stored memory untrue (the person moved, changed a habit, "
+    "replaced a thing). Copy that stored memory here word for word, exactly as it was shown to you. Leave it out "
+    "when the old memory is still true, or when you were not shown it.")
 # Tested as written in the plugin: not to be reworded.
 CUES_DESCRIPTION = (
     "Optional. 3 to 6 short phrases, each under 25 characters, in the user's language, naming moments in which this "
@@ -138,6 +151,7 @@ class MemoryTools:
     recall_limit  how many results a search asks for when the model gives no limit (1 to 10)
     read_only     offer only memgate_search
     cues          memgate_remember takes the optional argument `cues`
+    replaces      memgate_remember takes the optional argument `replaces` (needs the client setting `replace`)
     bare_block    the memory block has no opening instruction sentence
     clock         a function giving the current datetime (aware, or naive local time); default: now, local zone
 
@@ -148,7 +162,7 @@ class MemoryTools:
     """
 
     def __init__(self, client, *, language="zh", tenant_id=None, speaker=None, context=None, recall_limit=8,
-                 read_only=False, cues=False, bare_block=False, clock=_local_clock):
+                 read_only=False, cues=False, replaces=False, bare_block=False, clock=_local_clock):
         if language not in TEXTS:
             raise ValueError("language must be one of: " + ", ".join(sorted(TEXTS)))
         if isinstance(recall_limit, bool) or not isinstance(recall_limit, int) \
@@ -162,6 +176,7 @@ class MemoryTools:
         self.recall_limit = recall_limit
         self.read_only = bool(read_only)
         self.cues = bool(cues)
+        self.replaces = bool(replaces)
         self.bare_block = bool(bare_block)
         self.clock = clock
         self._texts = TEXTS[language]
@@ -178,6 +193,9 @@ class MemoryTools:
         if self.cues:
             remember_properties["cues"] = {"type": "array", "items": {"type": "string"}, "maxItems": MAX_CUES,
                                            "description": CUES_DESCRIPTION}
+        if self.replaces:
+            remember_properties["replaces"] = {"type": "array", "items": {"type": "string"},
+                                               "maxItems": MAX_REPLACES, "description": REPLACES_DESCRIPTION}
         tools = [{
             "name": TOOL_SEARCH,
             "title": self._titles[TOOL_SEARCH],
@@ -284,7 +302,20 @@ class MemoryTools:
             if cues is None:
                 return self._result("badCues", "invalid")
             message["cues"] = cues
-        status = self.client.remember_messages([message], tenant_id=self.tenant_id, context=self.context)
+        replaced = None
+        if self.replaces and arguments.get("replaces") is not None:
+            replaces = clean_replaces(arguments["replaces"])
+            if replaces is None or isinstance(arguments["replaces"], str):
+                return self._result("badReplaces", "invalid")
+            message["replaces"] = replaces
+            status, replaced = self.client.remember_result([message], tenant_id=self.tenant_id, context=self.context)
+        else:
+            status = self.client.remember_messages([message], tenant_id=self.tenant_id, context=self.context)
         if status not in REMEMBER_STATUSES:
             status = "unsure"
-        return self._result(status, status, is_error=status in ("failed", "limited"))
+        result = self._result(status, status, is_error=status in ("failed", "limited"))
+        if status == "saved" and isinstance(replaced, int) and not isinstance(replaced, bool) and replaced > 0:
+            key = "replacedOne" if replaced == 1 else "replacedMany"
+            text = self._texts[key] % replaced if replaced > 1 else self._texts[key]
+            result = ToolResult(result.text + " " + text, result.is_error, result.status)
+        return result

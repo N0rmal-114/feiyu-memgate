@@ -71,7 +71,7 @@ SERVER_DEFAULTS = {"host": "127.0.0.1", "port": 8080}
 _POLICY_KEYS = {"token_env", "recall", "write", "tenants", "public", "daily_writes", "daily_writes_total",
                 "rate_limit", "rate_limit_total", "pin_writes", "tenant_binding", "tenant_token_generation",
                 "audience", "explain", "origins", "fields", "platforms", "only_for", "standing", "standing_edit",
-                "manage"}
+                "manage", "replace"}
 _TOP_KEYS = {"server", "stores", "tenants", "clients", "recall", "write", "redaction", "forgetting", "identity",
              "standing"}
 _IDENTITY_KEYS = {"type", "hash_key_env", "people"}
@@ -226,7 +226,7 @@ def client_policy(name, spec):
             raise ConfigError("%s.recall must be a list of store names" % where)
         recall = tuple(recall)
     for key, kind in (("write", str), ("tenants", str), ("public", bool), ("pin_writes", bool), ("explain", bool),
-                      ("standing", bool), ("standing_edit", bool), ("manage", bool)):
+                      ("standing", bool), ("standing_edit", bool), ("manage", bool), ("replace", bool)):
         value = spec.get(key)
         if value is not None and not isinstance(value, kind):
             raise ConfigError("%s.%s must be %s" % (where, key, kind.__name__))
@@ -267,6 +267,7 @@ def client_policy(name, spec):
         tenant_token_generation=spec.get("tenant_token_generation", 1), origins=origins, fields=fields,
         platforms=platforms, only_for=only_for, standing=spec.get("standing", False),
         standing_edit=spec.get("standing_edit", False), manage=spec.get("manage", False),
+        replace=spec.get("replace", False),
     )
 
 

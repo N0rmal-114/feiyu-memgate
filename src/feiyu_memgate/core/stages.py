@@ -9,7 +9,7 @@ import sys
 from typing import Any
 
 from ..errors import ConfigError
-from ..model import AUDIENCES, Candidate, memory_day, valid_event_date
+from ..model import AUDIENCES, MARK_FIELD, Candidate, memory_day, valid_event_date
 from ..registry import register
 from . import dates, tidy
 from .recall import DEFER, DROP, KEEP, RecallStage, _hits
@@ -728,6 +728,276 @@ class DateRange(RecallStage):
         return [(source, store, hit) for _, source, store, hit in found[:room]]
 
 
+SUPERSEDED_MODES = ("after", "drop")
+SUPERSEDED_WAIT = 1.0  # seconds all the lookups of one request may take together at most
+SUPERSEDED_STEPS = 4   # replacements followed one after the other (a replacement that is itself replaced)
+
+
+def _mark_of(fields):
+    """The ref a memory's `superseded_by` field holds, or None when it holds none (absent, empty or not a string)."""
+    value = fields.get(MARK_FIELD) if isinstance(fields, dict) else None
+    return value if isinstance(value, str) and value else None
+
+
+def shown_to(store, fields, audience):
+    """True when a memory of `store` with these `fields` may be shown at audience `audience`: the rule of the
+    `record_audience` stage. A store that does not check audiences (`checks_audience` is not True) keeps everything
+    here, because the store-level rule is the only one there."""
+    if getattr(store, "checks_audience", False) is not True:
+        return True
+    return record_visible(fields if isinstance(fields, dict) else {}, audience)
+
+
+@register("recall_stage", "superseded")
+class Superseded(RecallStage):
+    """Put a memory that a newer one replaced behind the newer one, or leave it out.
+
+    A memory can carry the mark `superseded_by` (the ref of the memory that replaced it, set when the newer fact was
+    stored with `replaces` or by the owner, see docs/api.md). A candidate is marked when that field holds a ref AND
+    the memory the ref names still exists in the same store and is visible to this lookup (the audience rule of
+    `record_audience`). The newer memory is read with the store's `record(ref)` through ctx.run, like `linked` and
+    `fill_text` read; all the replacements a store has to look up for one request are read in one call. A mark whose
+    replacement is gone (forgotten, deleted), hidden from this client, or cannot be read (a failure, a timeout, a
+    store that has no `record`) does not count: the memory is an ordinary candidate again, so forgetting the newer
+    memory brings the older one back by itself. The lookups together wait at most 1 second and at most half of the
+    time left; a store that fails or runs out of time is one fault "superseded-failed" for the access log (names and
+    exception types only, never a text, a ref or a query). The stage never fails a recall.
+
+    With no marked candidate the list that was given comes back as it is: the same object, no note, no store call.
+    Otherwise it notes "superseded" once.
+
+    `mode = "after"` (the default) hides nothing. For a marked memory O and its replacement N: when N is a candidate
+    both take the higher of their two scores, else N is added as a candidate with O's score (its text, date and
+    fields as read; the source and store of O; meta["replaces"] = True); N stands directly before O in the list, and
+    the recall's sort is stable, so equal scores keep that order. A replacement that is itself replaced (and its
+    own replacement can be read) is followed up to 4 steps, newest first, all of them sharing the highest score.
+    Why nothing is hidden: a memory often holds two facts of which only one changed. `admit` keeps everything
+    `prepare` saw and drops a marked memory that a LATER stage added (`linked`, `date_range`); it asks the store
+    (once per replacement, cached) only for such a memory.
+    `mode = "drop"`: `prepare` removes the marked memories (so the score lines after it are measured on what can be
+    delivered), adds nothing, and `admit` drops a marked one a later stage added.
+
+    Put it first, before the score lines (it is the first default stage): the newer memory then goes through every
+    later stage with the older one's score. Not an `after` stage: it needs nothing before it. Options: mode.
+    """
+
+    cheap = True
+
+    def __init__(self, mode="after"):
+        if not isinstance(mode, str) or mode not in SUPERSEDED_MODES:
+            raise ConfigError("superseded: mode must be one of %s" % ", ".join(SUPERSEDED_MODES))
+        self.mode = mode
+
+    def prepare(self, candidates, ctx):
+        if not any(_mark_of(c.fields) is not None for c in candidates):
+            return candidates
+        try:
+            return self._prepared(candidates, ctx)
+        except Exception as error:  # noqa: BLE001 - this stage never fails a recall
+            self._state(ctx)["failed"] = True  # whatever it did not finish, admit() leaves alone
+            ctx.fault("superseded-failed", "stage=superseded where=prepare error=%s" % type(error).__name__)
+            return candidates
+
+    def admit(self, candidate, ctx):
+        try:
+            state = self._state(ctx)
+            if state["failed"] or _mark_of(candidate.fields) is None:
+                return KEEP
+            if self.mode == "after" and (candidate.source, candidate.ref) in state["seen"]:
+                return KEEP
+            if not self._counts(candidate, ctx):
+                return KEEP
+            ctx.note("superseded")
+            return DROP
+        except Exception as error:  # noqa: BLE001 - this stage never fails a recall: a memory it cannot judge stays
+            ctx.fault("superseded-failed", "stage=superseded where=admit error=%s" % type(error).__name__)
+            return KEEP
+
+    # ------------------------------------------------------------ looking the replacements up
+
+    def _state(self, ctx):
+        return ctx.state.setdefault(self, {"seen": set(), "known": {}, "failed": False})
+
+    @staticmethod
+    def _until(ctx):
+        return ctx.clock() + min(SUPERSEDED_WAIT, max(ctx.time_left(), 0.0) / 2)
+
+    def _read(self, store, refs, ctx, until):
+        """{ref: record} of the memories among `refs` that `store` holds, that its record() gave as a usable record
+        and that the request may see; None when the store could not be asked (a failure or a timeout, noted as a
+        fault). A store that has no record() is {} without a word; a ref the store does not hold is simply absent."""
+        record = getattr(store, "record", None)
+        if not callable(record):
+            return {}
+
+        def read_all(ctl):
+            out = {}
+            for ref in refs:
+                if getattr(ctl, "cancelled", False):
+                    break
+                try:
+                    out[ref] = record(ref)
+                except KeyError:
+                    continue
+            return out
+
+        ok, result = ctx.run(read_all, store=store, until=until)
+        if not ok or not isinstance(result, dict):
+            ctx.fault("superseded-failed", "stage=superseded where=record error=%s" % (
+                type(result).__name__ if isinstance(result, BaseException) else ("bad-result" if ok else "no-result")))
+            return None
+        audience = getattr(ctx, "audience", "owner")
+        found = {}
+        for ref, row in result.items():
+            if not isinstance(row, dict) or not isinstance(row.get("text"), str):
+                continue
+            fields = row.get("fields")
+            fields = fields if isinstance(fields, dict) else {}
+            if shown_to(store, fields, audience):
+                found[ref] = {"text": row["text"], "date": row["date"] if isinstance(row.get("date"), str) else None,
+                              "fields": dict(fields)}
+        return found
+
+    def _counts(self, candidate, ctx):
+        """True when the mark of `candidate` counts: its replacement exists in the candidate's store and is visible.
+        Asks the store only for a replacement that no earlier lookup of this request settled."""
+        ref = _mark_of(candidate.fields)
+        if ref is None or ref == candidate.ref:
+            return False
+        state = self._state(ctx)
+        key = (id(candidate.store), ref)
+        if key not in state["known"]:
+            found = self._read(candidate.store, [ref], ctx, self._until(ctx))
+            if found is None:
+                return False  # not asked: nothing is remembered, nothing is believed
+            state["known"][key] = ref in found
+        return state["known"][key]
+
+    def _resolve(self, marked, ctx):
+        """{(id of store, ref): record} of the replacements of `marked` that exist and are visible, and the ones those
+        have in turn (up to SUPERSEDED_STEPS steps in all). Records every ref asked about in the request's state."""
+        known = self._state(ctx)["known"]
+        stores = {id(c.store): c.store for c in marked}
+        want: dict[int, list[str]] = {}
+        for c in marked:
+            ref = _mark_of(c.fields)
+            if ref is not None and ref != c.ref:
+                want.setdefault(id(c.store), []).append(ref)
+        resolved: dict[Any, dict] = {}
+        until = self._until(ctx)
+        asked: set[tuple[int, str]] = set()
+        for _ in range(SUPERSEDED_STEPS):
+            following: dict[int, list[str]] = {}
+            for sid, refs in want.items():
+                refs = [r for r in dict.fromkeys(refs) if (sid, r) not in asked]
+                if not refs or ctx.clock() >= until:
+                    continue
+                asked.update((sid, r) for r in refs)
+                found = self._read(stores[sid], refs, ctx, until)
+                if found is None:
+                    continue
+                for ref in refs:
+                    known[(sid, ref)] = ref in found
+                for ref, row in found.items():
+                    resolved[(sid, ref)] = row
+                    onward = _mark_of(row["fields"])
+                    if onward is not None:
+                        following.setdefault(sid, []).append(onward)
+            want = following
+            if not want:
+                break
+        return resolved
+
+    @staticmethod
+    def _chain(candidate, resolved):
+        """The refs that replace `candidate`, nearest first: its own mark, that memory's mark, and so on while each
+        can be read (at most SUPERSEDED_STEPS; a ref met twice ends the chain)."""
+        sid, seen, chain = id(candidate.store), {candidate.ref}, []
+        fields = candidate.fields
+        for _ in range(SUPERSEDED_STEPS):
+            ref = _mark_of(fields)
+            if ref is None or ref in seen or (sid, ref) not in resolved:
+                break
+            chain.append(ref)
+            seen.add(ref)
+            fields = resolved[(sid, ref)]["fields"]
+        return chain
+
+    # ------------------------------------------------------------ the two modes
+
+    def _prepared(self, candidates, ctx):
+        marked = [c for c in candidates if _mark_of(c.fields) is not None]
+        resolved = self._resolve(marked, ctx)
+        chains = {id(c): self._chain(c, resolved) for c in marked}
+        hit = [c for c in marked if chains[id(c)]]
+        state = self._state(ctx)
+        if not hit:
+            state["seen"] = {(c.source, c.ref) for c in candidates}
+            return candidates
+        ctx.note("superseded")
+        if self.mode == "drop":
+            dropped = {id(c) for c in hit}
+            out = [c for c in candidates if id(c) not in dropped]
+        else:
+            out = self._reordered(candidates, hit, chains, resolved)
+        state["seen"] = {(c.source, c.ref) for c in out}
+        return out
+
+    @staticmethod
+    def _raise_to(candidate, score):
+        if score != candidate.score:
+            candidate.meta.setdefault("similarity", candidate.score)  # the score it came with, as newer_first does
+            candidate.score = score
+
+    def _reordered(self, candidates, hit, chains, resolved):
+        """`candidates` with each replacement standing directly before the memory it replaces; the replacements that
+        were not candidates are added. Nothing is changed in place until everything is worked out except the scores,
+        which only rise."""
+        by_key = {(id(c.store), c.ref): c for c in candidates}
+        newer: dict[int, Candidate] = {}  # id of a candidate -> the candidate that directly replaces it
+        pairs = []
+        for old in hit:
+            previous = old
+            for ref in chains[id(old)]:
+                key = (id(old.store), ref)
+                member = by_key.get(key)
+                if member is None:
+                    row = resolved[key]
+                    member = by_key[key] = Candidate(score=old.score, source=old.source, store=old.store, ref=ref,
+                                                     text=row["text"], date=row["date"], meta={"replaces": True},
+                                                     fields=dict(row["fields"]))
+                newer.setdefault(id(previous), member)
+                pairs.append((previous, member))
+                previous = member
+        changed = True
+        while changed:  # both of a pair take the higher of their two scores; a chain ends up sharing its highest
+            changed = False
+            for older, newest in pairs:
+                top = max(older.score, newest.score)
+                if older.score != top or newest.score != top:
+                    self._raise_to(older, top)
+                    self._raise_to(newest, top)
+                    changed = True
+        pulled = {id(member) for member in newer.values()}
+        out: list[Candidate] = []
+        emitted: set[int] = set()
+
+        def emit(c):
+            if id(c) in emitted:
+                return
+            emitted.add(id(c))
+            if id(c) in newer:
+                emit(newer[id(c)])  # the newer one first, and its own newer one before it
+            out.append(c)
+
+        for c in candidates:
+            if id(c) not in pulled:
+                emit(c)
+        for c in candidates:  # a ring of marks pulls every member: none is lost
+            emit(c)
+        return out
+
+
 def record_visible(fields, asked="owner"):
     """True when a memory with these `fields` may be shown at audience `asked`: its own audience is at least
     as wide. A missing or unknown level of the memory counts as "owner", an unknown `asked` as "owner". The one
@@ -759,10 +1029,7 @@ class RecordAudience(RecallStage):
     enforces = ("record_audience",)
 
     def admit(self, candidate, ctx):
-        if getattr(candidate.store, "checks_audience", False) is not True:
-            return KEEP
-        fields = candidate.fields if isinstance(candidate.fields, dict) else {}
-        return KEEP if record_visible(fields, getattr(ctx, "audience", "owner")) else DROP
+        return KEEP if shown_to(candidate.store, candidate.fields, getattr(ctx, "audience", "owner")) else DROP
 
 
 def misplaced(stages):
@@ -779,6 +1046,9 @@ def misplaced(stages):
     return problems
 
 
+# superseded comes first: a memory that a newer one replaced is put behind the newer one (the newer one is added with
+# its score when it is not a candidate), so the score lines and everything after it see the pair; with no marked
+# candidate it returns the list it was given and does nothing else.
 # redact comes before dedupe and budget: they then look at the text that is really returned.
 # relative_score comes right after min_score (the best candidate is then one that passed the threshold);
 # a stage that changes scores (source_weight, freshness) goes between the two.
@@ -793,5 +1063,5 @@ def misplaced(stages):
 # (drop_marker is not a default: add it after fill_text when something writes such markers.)
 # record_audience stands right after linked, so what linked adds is checked too, and before fill_text, so a
 # memory that is not shown is never read.
-DEFAULT_STAGES = ("min_score", "relative_score", "newer_first", "linked", "record_audience", "fill_text",
-                  "drop_oversize", "redact", "dedupe", "budget")
+DEFAULT_STAGES = ("superseded", "min_score", "relative_score", "newer_first", "linked", "record_audience",
+                  "fill_text", "drop_oversize", "redact", "dedupe", "budget")

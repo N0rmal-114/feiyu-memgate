@@ -4,13 +4,13 @@
     client = MemoryClient("http://127.0.0.1:8080", token)                # the same calls over HTTP
 
 Every method (recall_detail, recall, explain, remember_messages, remember_status, remember, report_used,
-standing, mark_core, list_memories, get_memory, set_cues, configured, tenant_configured) is inherited from
-MemoryClient: the argument checks, the limits that
+standing, mark_core, list_memories, get_memory, set_cues, set_replaced, configured, tenant_configured) is
+inherited from MemoryClient: the argument checks, the limits that
 stop a request from being sent, the mapping from an answer to "saved" / "skipped" / "failed" /
 "limited" / "unsure" / None, and the never-raise rule are one piece of code. Only the transport
 differs: `_post` calls the gateway's own entry points instead of opening a socket, in the order the
 HTTP server does: admit() (rate limit, then permission), then recall() / remember() / used() / explain() /
-read_core() / mark_core() / list_memories() / get_memory() / set_memory_cues(). So the
+read_core() / mark_core() / list_memories() / get_memory() / set_memory_cues() / set_memory_replaced(). So the
 client policy, rate limits, daily caps, recall stages, write guards, redaction and the forgetting
 ledger behave as they do behind `feiyu-memgate serve`.
 
@@ -36,12 +36,13 @@ from .http import NOT_SENT, OK, RECALL_LIMIT, UNSURE, MemoryClient, MAX_RESPONSE
 
 _ACTIONS = {"/v1/recall": "recall", "/v1/remember": "remember", "/v1/used": "used",
             "/v1/explain": "explain", "/v1/standing": "standing", "/v1/standing/core": "core",
-            "/v1/memories/list": "manage", "/v1/memories/get": "manage", "/v1/memories/cues": "manage"}
+            "/v1/memories/list": "manage", "/v1/memories/get": "manage", "/v1/memories/cues": "manage",
+            "/v1/memories/replaced": "manage"}
 # The Gateway method of an action, where it is not the action's own name (`gateway.standing` is the service).
 _METHODS = {"standing": "read_core", "core": "mark_core"}
-# The three management routes share one action (and one permission) and have a method each.
+# The four management routes share one action (and one permission) and have a method each.
 _ROUTE_METHODS = {"/v1/memories/list": "list_memories", "/v1/memories/get": "get_memory",
-                  "/v1/memories/cues": "set_memory_cues"}
+                  "/v1/memories/cues": "set_memory_cues", "/v1/memories/replaced": "set_memory_replaced"}
 # The gateway's start-up notes for a client that cannot authenticate over HTTP: no token_env, a token
 # variable that is not set, or (tenant_binding = "token") a minting-secret variable that is not set.
 # In process nothing authenticates, so they say nothing an embedded user needs.

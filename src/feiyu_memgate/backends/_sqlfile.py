@@ -7,8 +7,10 @@ connection under the writer's lock), so the locking stays with the backend. `Rea
 read-only connections both backends use. Standard library only.
 
 Record fields: the `memories` table has a nullable TEXT column for each of model.FIELDS (who said it, the
-channel and so on). A file made before they existed is upgraded by `ensure_fields` when it is opened
-writable and read without them when it is not; the SELECT lists below are built for either case.
+channel and so on, and `superseded_by`, the mark of a memory that a newer one replaced). A file made before they
+existed, or before the last of them was added, is upgraded by `ensure_fields` when it is opened writable and read
+with what it has when it is not (a field it lacks reads as not set); the SELECT lists below are built for either
+case.
 
 Recall cues: the table `cues` (ref, n, text; the embedding store adds a vector column) holds the cues of a memory
 in order. `ensure_cues` creates it when a file is opened writable and finds it missing; a read-only open of a
@@ -36,7 +38,8 @@ CREATE TABLE IF NOT EXISTS memories (
     audience TEXT,
     origin TEXT,
     event_date TEXT,
-    kind TEXT%s
+    kind TEXT,
+    superseded_by TEXT%s
 );
 """
 INFO_TABLE = """CREATE TABLE IF NOT EXISTS info (
@@ -58,24 +61,30 @@ def memories_table(extra_columns=""):
 
 
 def ensure_fields(db, writable):
-    """True when the `memories` table of `db` has the field columns afterwards.
+    """The field names the `memories` table of `db` has afterwards, as a tuple in the order of model.FIELDS; an empty
+    tuple (false) when it has none of them.
 
-    A store made before the fields existed gets them with ALTER TABLE when `writable` (and `info`
-    record_version "2"); a read-only open changes nothing and gets False: its memories are read and
-    returned without fields. A store that has the columns already is only marked, when writable and not
-    marked yet."""
-    def missing():
+    A store made before the fields existed, or before the last of them was added, gets the missing columns with
+    ALTER TABLE when `writable` (and `info` record_version "2"), and then has all of them; a read-only open changes
+    nothing and gets what the file has (a store with none of them is read without fields, one made before
+    `superseded_by` keeps all it had). A store that has all the columns is only marked, when writable and not marked
+    yet."""
+    def present():
         have = {row[1] for row in db.execute("PRAGMA table_info(memories)").fetchall()}
+        return tuple(name for name in FIELDS if name in have)
+
+    def missing():
+        have = set(present())
         return [name for name in FIELDS if name not in have]
 
     todo = missing()
     if todo and not writable:
-        return False
+        return present()
     if not todo:
         if writable and db.execute("SELECT 1 FROM info WHERE key = 'record_version'").fetchone() is None:
             with db:
                 db.execute("INSERT OR IGNORE INTO info (key, value) VALUES ('record_version', ?)", (RECORD_VERSION,))
-        return True
+        return tuple(FIELDS)
     with db:
         for name in todo:
             try:
@@ -84,7 +93,7 @@ def ensure_fields(db, writable):
                 if name in missing():  # not a second process that added it first
                     raise
         db.execute("INSERT OR REPLACE INTO info (key, value) VALUES ('record_version', ?)", (RECORD_VERSION,))
-    return True
+    return tuple(FIELDS)
 
 
 CUES_TABLE = """CREATE TABLE IF NOT EXISTS cues (
@@ -124,13 +133,28 @@ def replace_cues(db, ref, cues, vectors=None):
 
 
 def field_columns(stored):
-    """", speaker, about, ..." for a SELECT list when the table has the field columns, else ""."""
-    return ", " + FIELD_LIST if stored else ""
+    """", speaker, about, ..." for a SELECT list when the table has field columns (`stored` is what ensure_fields
+    gave), else "". A field the table lacks is selected as NULL, so that the values always line up with model.FIELDS."""
+    if not stored:
+        return ""
+    return ", " + ", ".join(name if name in stored else "NULL" for name in FIELDS)
 
 
 def fields_of(values):
     """The fields dict of a row's field columns (in the order of model.FIELDS); None entries are left out."""
     return {name: value for name, value in zip(FIELDS, values) if value is not None}
+
+
+def update_fields(db, ref, changes):
+    """Change the field columns named in `changes` (already checked, see backends.base.field_changes) of the memory
+    `ref`, in the caller's transaction, and say whether the memory exists. The caller has checked that the table has
+    the columns. Nothing else of the row is written."""
+    if not changes:
+        return db.execute("SELECT 1 FROM memories WHERE ref = ?", (ref,)).fetchone() is not None
+    names = list(changes)
+    cursor = db.execute("UPDATE memories SET %s WHERE ref = ?" % ", ".join("%s = ?" % name for name in names),
+                        [changes[name] for name in names] + [ref])
+    return cursor.rowcount > 0
 
 
 def field_values(fields):

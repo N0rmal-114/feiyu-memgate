@@ -18,6 +18,15 @@ def about_owner(fields, owner):
 RULES = ("none", "identity")
 
 
+def replaced(store, record, index):
+    """True when `record` of `store` is marked as replaced by a newer memory (its `superseded_by` field names a memory
+    other than itself) and that memory is among `index`, the records by (store, ref): the same rule as the recall stage
+    `superseded`, which counts a mark only while the newer memory exists in the same store. Core memory is for the
+    owner, so every stored memory is visible to the lookup."""
+    ref = (record.get("fields") or {}).get("superseded_by")
+    return isinstance(ref, str) and bool(ref) and ref != record["ref"] and (store, ref) in index
+
+
 def choose(records, marks, owner, budget=800, item_max=120, rule="none"):
     """(chosen, left_out) for `records`, an iterable of (store, record) with record = {"ref", "text", "date",
     "fields"} as a store's records() gives, and `marks`, a list of (store, ref, mark, at).
@@ -29,7 +38,8 @@ def choose(records, marks, owner, budget=800, item_max=120, rule="none"):
     3. Only with `rule="identity"` (the default "none" stops after step 2: the core holds what the owner added
        and nothing else): the records of kind "identity" that are about the owner, not chosen yet and at most
        `item_max` characters, by date (no date sorts first), then store, then ref. Each is taken when it still
-       fits the budget; one that does not fit is skipped and the next is tried.
+       fits the budget; one that does not fit is skipped and the next is tried. A record that a newer memory of
+       its store replaced (`replaced`) is not picked by the rule; one the owner added by hand (step 2) stays.
 
     `chosen` and `left_out` are lists of (store, ref). Lengths are those of the stored text. A `rule` that is not
     one of RULES is a ValueError."""
@@ -58,7 +68,7 @@ def choose(records, marks, owner, budget=800, item_max=120, rule="none"):
         fields = record.get("fields") or {}
         if pair in removed or pair in chosen_set or fields.get("kind") != "identity":
             continue
-        if not about_owner(fields, owner) or len(record["text"]) > item_max:
+        if not about_owner(fields, owner) or len(record["text"]) > item_max or replaced(pair[0], record, index):
             continue
         picked.append((record.get("date") or "", pair[0], pair[1]))
     for _, store, ref in sorted(picked):
