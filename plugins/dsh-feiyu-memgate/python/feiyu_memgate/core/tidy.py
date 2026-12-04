@@ -196,16 +196,25 @@ class PreparedQuery:
             self.total = math.fsum(self.weights.values())
 
     def score(self, text):
-        t = normalize(text)
-        if not self.norm or not t:
+        if not self.norm:
             return 0.0
-        if len(self.norm) < 2:
-            return 1.0 if self.norm in t else 0.0
-        if self.weights is None:
+        if len(self.norm) < 2 or self.weights is None:
+            t = normalize(text)
+            if not t:
+                return 0.0
+            if len(self.norm) < 2:
+                return 1.0 if self.norm in t else 0.0
             return len(self.grams & bigrams(t)) / len(self.grams)
-        if not self.total:
+        # a text that normalises to nothing has no terms: it scores 0.0 below, with no pass of its own
+        return self.held_score(term_set(text, self.scheme))
+
+    def held_score(self, held):
+        """The weighted score of a text that holds the terms in `held` (a set; terms outside the weights are
+        ignored): what `score` gives for a text whose `term_set` is `held`, for a query of two characters or
+        more. An index that records the terms of each memory can score with this, without cutting the text
+        again."""
+        if not self.weights or not self.total:
             return 0.0
-        held = term_set(text, self.scheme)
         return min(1.0, math.fsum(w for g, w in self.weights.items() if g in held) / self.total)
 
 
