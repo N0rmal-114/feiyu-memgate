@@ -81,20 +81,34 @@ class OptionTest(EmbeddingTestBase):
             with self.assertRaises(ValueError):
                 EmbeddingBackend(self.path, self.server.url, "fake-model", fast_scan=bad)
 
-    def test_it_is_on_unless_switched_off(self):
-        self.assertTrue(self.open().fast_scan)
-        self.assertFalse(self.open(self.path + "2", fast_scan=False).fast_scan)
+    def test_it_is_off_unless_switched_on(self):
+        self.assertFalse(self.open().fast_scan)
+        self.assertTrue(self.open(self.path + "2", fast_scan=True).fast_scan)
 
-    def test_a_store_with_the_option_off_never_looks_for_numpy(self):
-        be = self.open(fast_scan=False)
-        be.put_many([{"text": text_of(i), "ref": "m%d" % i} for i in range(10)])
+    def test_a_store_that_did_not_ask_never_looks_for_numpy(self):
+        # Loading numpy can block for good in some processes (on Windows, while another thread waits on a piped
+        # standard input), so a store must not touch it unless its configuration says so.
         with mock.patch.object(embedding_module, "_numpy", side_effect=AssertionError("looked for numpy")):
+            for n, options in enumerate(({}, {"fast_scan": False})):
+                be = self.open(self.path + str(n), **options)
+                be.put_many([{"text": text_of(i), "ref": "m%d" % i} for i in range(10)])
+                self.assertEqual(len(be.find("green tea in the morning", 3)), 3)
+                self.assertEqual(len(be.neighbours("m3", 3)), 3)
+
+    def test_numpy_is_looked_for_when_the_store_opens_and_never_during_a_search(self):
+        with mock.patch.object(embedding_module, "_numpy", side_effect=embedding_module._numpy) as looked:
+            be = self.open(fast_scan=True)
+            self.assertEqual(looked.call_count, 1)
+            be.put_many([{"text": text_of(i), "ref": "m%d" % i, "cues": ["tea time"]} for i in range(10)])
             self.assertEqual(len(be.find("green tea in the morning", 3)), 3)
             self.assertEqual(len(be.neighbours("m3", 3)), 3)
+            self.assertEqual(looked.call_count, 1)
 
-    def test_without_numpy_the_option_changes_nothing(self):
+    def test_asked_for_without_numpy_the_store_says_so_and_scans_the_plain_way(self):
         with mock.patch.object(embedding_module, "_numpy", lambda: None):
-            be = self.open(fast_scan=True)
+            with self.assertLogs("feiyu_memgate.backends.embedding", "WARNING") as logs:
+                be = self.open(fast_scan=True)
+            self.assertEqual(len([line for line in logs.output if "numpy" in line]), 1)
             be.put_many([{"text": text_of(i), "ref": "m%d" % i, "cues": ["tea time"]} for i in range(30)])
             calls = []
             real = embedding_module._sumprod

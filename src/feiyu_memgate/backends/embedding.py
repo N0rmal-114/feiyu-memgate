@@ -15,15 +15,22 @@ store (thousands to a few tens of thousands of memories) and too slow beyond abo
 use a real vector database (the openviking backend) there. Every memory text is sent to the
 embeddings endpoint, so pick an endpoint you trust with that text.
 
-The numpy path (`fast_scan`, on by default): numpy is not a dependency and nothing here needs it, but when it
-is installed the scan uses it. One matrix product in single precision gives a rough cosine for every memory
+The numpy path (`fast_scan`, off unless the store's options turn it on): numpy is not a dependency and nothing
+here needs it; a store that asks for it uses it when it is installed. One matrix product in single precision
+gives a rough cosine for every memory
 (and every recall cue); the few memories that can be among the `limit` best, everything within twice the
 rounding error of the rough `limit`-th best, are then scored by the very loop the plain scan runs. So the hits
 are the same to the last bit, ties included; only the time differs: about 0.7 ms for 10 000 memories and 5 ms
 for 50 000 on the same machine (3 ms and 22 ms when every memory has three cues, where the plain scan takes
 0.55 s and 2.8 s). The matrix is a second copy of the vectors in memory (another 200 MB in the example above),
 laid out again after every write (7 ms for 10 000 memories, 36 ms for 50 000, as part of the next search).
-`fast_scan = false` scans the plain way, as does a machine without numpy.
+A store that asks for it without numpy installed says so once in the log and scans the plain way.
+
+Why it has to be asked for: numpy is loaded when the store opens (never during a search), and loading a native
+library is not always harmless. On Windows the load blocks for as long as another thread of the process is
+waiting to read a piped standard input, and it can hold up every other thread while it does; a gateway started
+by a host program that watches it through such a pipe would stop answering. A store that does not ask never
+touches numpy.
 
 Scores: raw cosine of unrelated texts is far from 0 for most models (0.2 to 0.4 for bge-m3,
 more for others), so the backend maps it to a relevance in 0..1,
@@ -193,13 +200,13 @@ except AttributeError:  # pragma: no cover - Python 3.11
 
 
 
-_NUMPY: list[Any] = []  # [the module or None] once the first search of a store with `fast_scan` has looked
+_NUMPY: list[Any] = []  # [the module or None] once the first store with `fast_scan` has looked
 
 
 def _numpy():
     """The numpy module when it is installed and loads, else None. It is never required: without it every search
-    scans the way it always did. Imported on first use, so a process whose stores all have `fast_scan` off
-    never loads it."""
+    scans the way it always did. Only a store opened with `fast_scan` calls this, once, while it opens (see the
+    module docstring for why not later and not for every store)."""
     if not _NUMPY:
         try:
             found = importlib.import_module("numpy")
@@ -221,8 +228,9 @@ class _Scan:
     within 2 x margin of the rough `limit`-th best is scored again the exact way, by the very code the plain scan
     runs, and the hits come out the same to the last bit. Built once per state of the cache; never changed."""
 
-    __slots__ = ("version", "refs", "vectors", "position", "matrix", "cues", "owners", "slots", "held", "counts",
-                 "extra", "cue_matrix", "margin")
+    __slots__ = ("np", "version", "refs", "vectors", "position", "matrix", "cues", "owners", "slots", "held",
+                 "counts", "extra", "cue_matrix", "margin")
+    np: Any
     matrix: Any
     owners: Any
     slots: Any
@@ -231,15 +239,15 @@ class _Scan:
     extra: Any
     cue_matrix: Any
 
-    def __init__(self, version, items, cues):
-        np = _numpy()
+    def __init__(self, np, version, items, cues):
+        self.np = np
         self.version = version
         self.refs = [ref for ref, _ in items]
         self.vectors = [vec for _, vec in items]
         self.position = {ref: i for i, ref in enumerate(self.refs)}
         self.cues = cues
         dims = len(self.vectors[0])
-        self.matrix = self._rows(self.vectors, dims)
+        self.matrix = self._rows(np, self.vectors, dims)
         longest = float(np.sqrt(np.einsum("ij,ij->i", self.matrix, self.matrix).max()))
         self.owners = self.cue_matrix = self.slots = self.held = self.counts = self.extra = None
         owners, counts, flat = [], [], []
@@ -250,7 +258,7 @@ class _Scan:
                 counts.append(len(vectors))
                 flat.extend(vectors)
         if owners:
-            self.cue_matrix = self._rows(flat, dims)
+            self.cue_matrix = self._rows(np, flat, dims)
             longest = max(longest, float(np.sqrt(np.einsum("ij,ij->i", self.cue_matrix, self.cue_matrix).max())))
             self.owners = np.array(owners, dtype=np.intp)
             self.counts = np.array(counts, dtype=np.intp)
@@ -263,18 +271,17 @@ class _Scan:
         self.margin = 4.0 * dims * _SINGLE * max(1.0, longest) + 1e-6
 
     @staticmethod
-    def _rows(vectors, dims):
+    def _rows(np, vectors, dims):
         """`vectors` (float32 arrays of `dims` values each) as one matrix, which is never written to. ValueError
         when one has another length."""
         if any(len(vec) != dims for vec in vectors):
             raise ValueError("vectors of different lengths")
-        np = _numpy()
         return np.frombuffer(b"".join(vectors), dtype=np.float32).reshape(len(vectors), dims)
 
     def rough(self, vec, cue_margin=None, cue_margin_step=0.0):
         """(rough cosines of every memory with `vec`, the margin they are right within). With `cue_margin` the
         cosine of a memory that has cues is the higher of its text's and what its cues give, as in find()."""
-        np = _numpy()
+        np = self.np
         query = np.frombuffer(vec, dtype=np.float32)
         length = max(1.0, math.sqrt(math.fsum(v * v for v in vec)))
         rough = (self.matrix @ query).astype(np.float64)
@@ -288,11 +295,10 @@ class _Scan:
             rough[self.owners] = np.maximum(rough[self.owners], by_cue)
         return rough, self.margin * length
 
-    @staticmethod
-    def worth_scoring(rough, margin, limit, skip=None):
+    def worth_scoring(self, rough, margin, limit, skip=None):
         """The positions of the memories that can be among the `limit` best: everything within 2 x margin of the
         rough `limit`-th best, in the order of the store (`skip`: a position left out)."""
-        np = _numpy()
+        np = self.np
         if skip is not None:
             rough = rough.copy()
             rough[skip] = -np.inf
@@ -476,7 +482,7 @@ class EmbeddingBackend(MemoryBackend):
 
     def __init__(self, path, url, model, key=None, writable=True, roles=("user",), timeout=10.0,
                  batch=32, floor=None, ceil=None, query_prefix=None, document_prefix=None,
-                 max_readers=MAX_READERS, cue_margin=None, use_cues=True, cue_margin_step=None, fast_scan=True):
+                 max_readers=MAX_READERS, cue_margin=None, use_cues=True, cue_margin_step=None, fast_scan=False):
         roles = as_roles(roles)
         if not isinstance(model, str) or not model:
             raise ValueError("model must be a non-empty string")
@@ -524,6 +530,11 @@ class EmbeddingBackend(MemoryBackend):
         self.broad_cued_min_score = preset.get("broad_cued_min_score")
         self.use_cues = use_cues
         self.fast_scan = fast_scan
+        # numpy, when this store asked for it and it loads; looked for here and never again (module docstring)
+        self._np: Any = _numpy() if fast_scan else None
+        if fast_scan and self._np is None:
+            _log.warning("fast_scan is on but numpy is not installed or does not load: the vectors are scanned "
+                         "the plain way")
         self._timeout = timeout
         self._batch = max(1, int(batch))
         self._model = model
@@ -971,16 +982,17 @@ class EmbeddingBackend(MemoryBackend):
 
     def _fast(self, snapshot, cues, version):
         """The _Scan for the copy of the cache (`snapshot`, `cues`, taken at `version` with the cue vectors when
-        the store searches by cues), or None when the search has to scan the plain way: numpy is not installed,
-        `fast_scan` is off, the store is empty, or its vectors do not all have one length. Built once per version
+        the store searches by cues), or None when the search has to scan the plain way: the store did not ask
+        for numpy (`fast_scan`) or it is not installed, the store is empty, or its vectors do not all have one
+        length. Built once per version
         and kept; a search that finds the cache has moved on builds one for its own copy and does not keep it."""
-        if not self.fast_scan or not snapshot or _numpy() is None:
+        if self._np is None or not snapshot:
             return None
         with self._cache_lock:
             if self._scan_version == version and self._scan is not None:
                 return self._scan or None
         try:
-            scan: Any = _Scan(version, snapshot, cues)
+            scan: Any = _Scan(self._np, version, snapshot, cues)
         except (ValueError, MemoryError):
             scan = False
         with self._cache_lock:
@@ -1094,7 +1106,7 @@ class EmbeddingBackend(MemoryBackend):
                 raise BackendError("cancelled")
 
         check()
-        fast = self.fast_scan and _numpy() is not None
+        fast = self._np is not None
         snapshot, cues, version = self._loaded(deadline, fast and self.use_cues)
         scan = self._fast(snapshot, cues, version)
         if scan is not None:
