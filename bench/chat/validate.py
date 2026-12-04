@@ -33,6 +33,17 @@ KINDS = ("identity", "preference", "event", "plan", "entity")
 # direct memory; these two-character function words are let through.
 STANDING = 6
 STANDING_MESSAGE = (4, 30)
+# Updates (optional): a world that has them has exactly UPDATES, of the types given here.
+UPDATES = 6
+UPDATE_TYPES = {"change": 4, "refine": 2}
+UPDATE_SAID = (4, 40)
+UPDATE_TEXT = (8, 80)
+UPDATE_ASK = (4, 30)
+# Dated sentences (optional): a world that has them has exactly DATED, of the types given here.
+DATED = 6
+DATED_TYPES = {"date-only": 2, "date-topic": 2, "empty-range": 1, "aside": 1}
+DATED_MESSAGE = (4, 30)
+DATED_DAYS_AFTER = 400  # `today` is at most this many days after the latest memory
 ALLOWED_PAIRS = ("一个", "什么", "时候", "自己", "可以", "没有", "还是", "已经", "因为", "所以", "但是", "就是", "这个", "那个",
                  "一直", "最近", "每次", "每天", "我们", "怎么")
 
@@ -171,6 +182,10 @@ def problems_of(path):
         session_problems(world["sessions"], clusters, memories, bad)
     if "standing" in world:
         standing_problems(world["standing"], clusters, memories, bad)
+    if "updates" in world:
+        updates_problems(world["updates"], memories, bad)
+    if "dated" in world:
+        dated_problems(world["dated"], clusters, memories, bad)
     return out
 
 
@@ -445,6 +460,229 @@ def standing_problems(standing, clusters, memories, bad):
     for mid, count in sorted(used.items()):
         if count > 2:
             bad("standing: memory %s is direct in %d cases, at most 2" % (mid, count))
+
+
+def memory_day(memory):
+    """The day of a memory as a datetime.date: its event_date when it has one, else its date; None when that is
+    not a real date (the memory's own check reports it)."""
+    if not isinstance(memory, dict):
+        return None
+    value = memory["event_date"] if "event_date" in memory else memory.get("date")
+    return datetime.date.fromisoformat(value) if _is_date(value) else None
+
+
+def _string_in(value, limits):
+    return isinstance(value, str) and limits[0] <= len(value) <= limits[1]
+
+
+def updates_problems(updates, memories, bad):
+    """The rules of the `updates` of a world; every violation goes to bad() as one line."""
+    if not isinstance(updates, list):
+        bad("updates must be a list")
+        return
+    total = sum(UPDATE_TYPES.values())
+    if len(updates) != total:
+        bad("a world with updates has exactly %d of them, found %d" % (total, len(updates)))
+    wanted = ["u%02d" % n for n in range(1, total + 1)]
+    # the newest `new` date must lie after every memory, whether it is dated by `date` or `event_date`
+    days = [d for memory in memories.values() if isinstance(memory, dict)
+            for d in (memory_day({"date": memory.get("date")}),
+                      memory_day({"date": memory["event_date"]}) if "event_date" in memory else None) if d]
+    latest = max(days) if days else None
+    texts = {m.get("text"): mid for mid, m in memories.items() if isinstance(m, dict)}
+    seen = set()
+    counts = dict.fromkeys(UPDATE_TYPES, 0)
+    old_of = {}  # memory -> the first update that has it as `old`
+    new_texts = {}  # new text -> the first update that has it
+    for number, entry in enumerate(updates, 1):
+        uid = entry.get("id") if isinstance(entry, dict) else None
+        name = uid if isinstance(uid, str) and uid else "#%d" % number
+
+        def flag(message, name=name):
+            bad("update %s: %s" % (name, message))
+
+        if not isinstance(entry, dict):
+            flag("is not an object")
+            continue
+        if uid not in wanted:
+            flag("id is not one of %s to %s" % (wanted[0], wanted[-1]))
+        elif uid in seen:
+            flag("id is used twice")
+        seen.add(uid)
+        kind = entry.get("type")
+        if kind not in UPDATE_TYPES:
+            flag("type must be %s" % " or ".join(UPDATE_TYPES))
+        else:
+            counts[kind] += 1
+        old = entry.get("old")
+        if not isinstance(old, str):
+            flag("old must be a memory id")
+        elif old not in memories:
+            flag("old names an unknown memory")
+        else:
+            if memories[old].get("role") not in ("fact", "filler"):
+                flag("old memory %s must be a fact or a filler" % old)
+            if old in old_of:
+                flag("memory %s is also the old of %s" % (old, old_of[old]))
+            else:
+                old_of[old] = name
+        if not _string_in(entry.get("said"), UPDATE_SAID):
+            flag("said must have %d to %d characters" % UPDATE_SAID)
+        why = entry.get("why")
+        if not isinstance(why, str) or not why.strip():
+            flag("needs its reason in 'why'")
+        new = entry.get("new")
+        if not isinstance(new, dict):
+            flag("new must be an object")
+        else:
+            if set(new) != {"text", "date"}:
+                flag("new must hold exactly text and date")
+            text = new.get("text")
+            if "text" in new and not _string_in(text, UPDATE_TEXT):
+                flag("new text must have %d to %d characters" % UPDATE_TEXT)
+            elif "text" in new:
+                if text in texts:
+                    flag("new text repeats the text of memory %s" % texts[text])
+                if text in new_texts:
+                    flag("new text repeats the new text of %s" % new_texts[text])
+                new_texts.setdefault(text, name)
+            if "date" in new:
+                if not _is_date(new["date"]):
+                    flag("new date must be a real date, YYYY-MM-DD")
+                elif latest is not None and datetime.date.fromisoformat(new["date"]) <= latest:
+                    flag("new date must be later than every memory (the latest is %s)" % latest.isoformat())
+        asks = entry.get("asks")
+        if not isinstance(asks, list) or len(asks) != 2 or any(not isinstance(a, str) for a in asks):
+            flag("asks must be a list of 2 strings")
+        else:
+            if asks[0] == asks[1]:
+                flag("asks must be two different strings")
+            if any(not _string_in(a, UPDATE_ASK) for a in asks):
+                flag("each ask must have %d to %d characters" % UPDATE_ASK)
+            if entry.get("said") in asks:
+                flag("an ask equals said")
+    for kind, wanted_count in UPDATE_TYPES.items():
+        if counts[kind] != wanted_count:
+            bad("updates: %d of type %s, need %d" % (counts[kind], kind, wanted_count))
+
+
+def dated_problems(dated, clusters, memories, bad):
+    """The rules of the `dated` sentences of a world; every violation goes to bad() as one line."""
+    if not isinstance(dated, list):
+        bad("dated must be a list")
+        return
+    total = sum(DATED_TYPES.values())
+    if len(dated) != total:
+        bad("a world with dated sentences has exactly %d of them, found %d" % (total, len(dated)))
+    wanted = ["d%02d" % n for n in range(1, total + 1)]
+    day_of = {mid: memory_day(m) for mid, m in memories.items()}
+    day_of = {mid: day for mid, day in day_of.items() if day}
+    latest = max(day_of.values()) if day_of else None
+    seen = set()
+    counts = dict.fromkeys(DATED_TYPES, 0)
+    for number, entry in enumerate(dated, 1):
+        did = entry.get("id") if isinstance(entry, dict) else None
+        name = did if isinstance(did, str) and did else "#%d" % number
+
+        def flag(message, name=name):
+            bad("dated %s: %s" % (name, message))
+
+        if not isinstance(entry, dict):
+            flag("is not an object")
+            continue
+        if did not in wanted:
+            flag("id is not one of %s to %s" % (wanted[0], wanted[-1]))
+        elif did in seen:
+            flag("id is used twice")
+        seen.add(did)
+        kind = entry.get("type")
+        if kind not in DATED_TYPES:
+            flag("type must be one of %s" % ", ".join(DATED_TYPES))
+        else:
+            counts[kind] += 1
+        today = entry.get("today")
+        if not _is_date(today):
+            flag("today must be a real date, YYYY-MM-DD")
+        elif latest is not None:
+            gap = (datetime.date.fromisoformat(today) - latest).days
+            if gap < 0:
+                flag("today must be the latest day of the memories or later (%s)" % latest.isoformat())
+            elif gap > DATED_DAYS_AFTER:
+                flag("today must be at most %d days after the latest day of the memories (%s)" % (
+                    DATED_DAYS_AFTER, latest.isoformat()))
+        message = entry.get("message")
+        if not _string_in(message, DATED_MESSAGE):
+            flag("message must have %d to %d characters" % DATED_MESSAGE)
+            message = None
+        phrase = entry.get("phrase")
+        if not isinstance(phrase, str) or not phrase or (message is not None and phrase not in message):
+            flag("phrase must be a non-empty string that occurs in message")
+        why = entry.get("why")
+        if not isinstance(why, str) or not why.strip():
+            flag("needs its reason in 'why'")
+
+        span = entry.get("range")
+        if not isinstance(span, list) or len(span) != 2 or not all(_is_date(d) for d in span):
+            flag("range must be a list of two real dates, YYYY-MM-DD")
+            span = None
+        else:
+            span = [datetime.date.fromisoformat(d) for d in span]
+            if span[0] > span[1]:
+                flag("range: the first end is after the second")
+                span = None
+        labels = {}
+        for key in ("direct", "also_ok"):
+            value = entry.get(key)
+            if not isinstance(value, list) or any(not isinstance(m, str) for m in value):
+                flag("%s must be a list of memories" % key)
+                value = []
+            elif any(m not in memories for m in value):
+                flag("%s names an unknown memory" % key)
+            if len(set(value)) != len(value):
+                flag("a memory is listed twice in %s" % key)
+            labels[key] = value
+        direct, also = labels["direct"], labels["also_ok"]
+        if set(direct) & set(also):
+            flag("a memory is in both direct and also_ok")
+        if span is None or kind not in DATED_TYPES:
+            continue
+        inside = sorted(mid for mid, day in day_of.items() if span[0] <= day <= span[1])
+        known = [m for m in dict.fromkeys(direct) if m in memories]
+        if kind == "date-only":
+            if not 1 <= len(inside) <= 4:
+                flag("a date-only sentence needs 1 to 4 memories in the range, the range holds %d" % len(inside))
+            if set(direct) != set(inside):
+                flag("direct must be exactly the memories in the range (%s)" % ", ".join(inside))
+            if isinstance(message, str):
+                hit = [t for cid in clusters for t in _terms(clusters, cid) if t in message]
+                if hit:
+                    flag("the message names the cluster of the term %r" % hit[0])
+            continue
+        if kind == "empty-range":
+            if inside:
+                flag("%d memories in the range, an empty-range sentence has none (%s)" % (len(inside), ", ".join(inside)))
+            if direct or also:
+                flag("direct and also_ok must be empty")
+            continue
+        # date-topic and aside: one or two memories of one cluster
+        if not 1 <= len(direct) <= 2:
+            flag("direct must be 1 or 2 memories")
+        owners = {memories[m].get("cluster") for m in known}
+        if known and (len(owners) != 1 or None in owners):
+            flag("direct must all be memories of one cluster")
+        if kind == "date-topic":
+            for mid in known:
+                if mid not in inside:
+                    flag("direct memory %s is not in the range" % mid)
+            if len(owners) == 1 and None not in owners:
+                cid = next(iter(owners))
+                if not any(m not in inside for m in day_of if memories[m].get("cluster") == cid):
+                    flag("the cluster %s has no memory outside the range" % cid)
+        elif known and all(m in inside for m in known):
+            flag("at least one direct memory must lie outside the range")
+    for kind, wanted_count in DATED_TYPES.items():
+        if counts[kind] != wanted_count:
+            bad("dated: %d of type %s, need %d" % (counts[kind], kind, wanted_count))
 
 
 def world_files(arguments):

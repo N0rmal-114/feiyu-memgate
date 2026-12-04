@@ -120,6 +120,59 @@ python -B bench/chat/standing.py --split bench/chat/dev --backend sqlite --out s
 
 这些标注和常驻题是语言模型写的，另由单独的一轮独立审读核对过，不是真人标的。
 
+## 事实变了和带日期的话
+
+再有两种情况，前面的题量不到：一件事后来变了（搬了家、换了工作），旧的那条记忆已经不再成立，回话的人还照旧的说就是错的；或者主人说话时带着一个日期词（“上个月”“去年冬天”），那句话要找的是那段时间里记下的东西。世界可以另带两个可选的顶层列表 `updates` 和 `dated`（没有这两个键的世界照样合格，已有的各个键一个字都不动）。
+
+**`updates`：一件事变了**，恰好 6 条，其中 4 条 `change`、2 条 `refine`：
+
+```json
+{"id": "u01", "type": "change", "old": "m017",
+ "said": "跟你说个事，我上周搬到城北了",
+ "new": {"text": "主人2026年10月从城南的老小区搬到了城北的锦苑小区", "date": "2026-10-12"},
+ "asks": ["周末想在家附近找个地方吃饭", "我现在住哪边来着"],
+ "why": "搬家了，住在城南这一条不再成立"}
+```
+
+- `change`：有了 `new` 之后，记忆 `old` 不再成立，回话如果还靠着 `old` 就是错的。`refine`：`new` 补了一个细节或同一件事后来的进展，`old` 仍然成立（乌龟换了大缸，乌龟还是主人的乌龟），之后两条都要用。
+- `said` 是变化发生时主人在聊天里说的那句话；`new` 是一个细心的记录者会据此记下的新记忆；`asks` 是过些时候主人说的两句话，回答它们要看现在的情况。
+- 检查的规则：`id` 是 `u01` 到 `u06`，各一次，`change` 恰好 4 条、`refine` 恰好 2 条。`old` 是世界里存在的记忆，角色是 `fact` 或 `filler`，6 条的 `old` 互不相同。`said` 是 4 到 40 个字，`why` 不空。`new` 恰好有 `text`（8 到 80 个字）和 `date`（真实的 `YYYY-MM-DD`，比世界里每条记忆的日期都晚，`event_date` 也算在内）；6 条 `new.text` 互不相同，也不和任何记忆的原文相同。`asks` 恰好 2 句不同的话，各 4 到 30 个字，都不等于 `said`。
+
+**`dated`：带日期词的一句话**，恰好 6 条：2 条 `date-only`、2 条 `date-topic`、1 条 `empty-range`、1 条 `aside`：
+
+```json
+{"id": "d01", "type": "date-only", "today": "2026-10-05", "message": "上个月我都忙了些啥",
+ "phrase": "上个月", "range": ["2026-09-01", "2026-09-30"], "direct": ["m058", "m059"], "also_ok": [],
+ "why": "九月记下的两件事"}
+```
+
+`today` 是说这句话的那一天；`phrase` 是日期词在 `message` 里的原样；`range` 是这个词在那一天的意思，按 [DATE-PHRASES.md](DATE-PHRASES.md) 里的表来（网关的日期解析器和它的测试用的是同一张表）。一条记忆的“日”是它的 `event_date`，没有就用 `date`；下面说“在范围里”，指这一天落在两端之间，两端都算。
+
+| 类型 | 这句话 | `direct` |
+|---|---|---|
+| `date-only` | 问某段时间里发生了什么，不提任何话题 | 范围里的每一条记忆，共 1 到 4 条 |
+| `date-topic` | 提了话题，也提了时间段（“去年冬天墩墩那次是怎么回事”） | 范围里的 1 到 2 条，同属一个簇，而且这个簇在范围之外至少还有一条 |
+| `empty-range` | 说的那段时间里什么也没记过 | 空 |
+| `aside` | 说的是一个话题，日期词只是顺带的细节（“去年买的那台咖啡机又坏了”） | 1 到 2 条，同属一个簇，其中至少一条在范围之外 |
+
+- 检查的规则：`id` 是 `d01` 到 `d06`，各一次，各类型的条数如上。`today` 是真实的日期，不早于世界里最晚的一条记忆的日，也不晚于它之后 400 天。`message` 是 4 到 30 个字；`phrase` 不空，并且出现在 `message` 里；`why` 不空。`range` 是两个真实的日期，前一个不晚于后一个。`direct` 和 `also_ok` 里的编号都存在，而且不同时出现在两边。
+- `date-only`：`direct` 恰好是范围里的全部记忆（1 到 4 条），这句话不出现世界里任何一个簇的名字。`date-topic`：如上表，`direct` 里的每一条都在范围里。`empty-range`：世界里没有一条记忆在范围里，`direct` 和 `also_ok` 都空。`aside`：如上表。
+
+写这些用 `time_tool.py`：
+
+```bash
+python -B bench/chat/time_tool.py show bench/chat/dev/dev-teacher.json
+python -B bench/chat/time_tool.py set-updates bench/chat/dev/dev-teacher.json updates.json
+python -B bench/chat/time_tool.py set-dated bench/chat/dev/dev-teacher.json dated.json
+python -B bench/chat/time_tool.py ranges bench/chat/dev/dev-teacher.json 2026-09-01 2026-09-30
+```
+
+- `show` 打印人设、每个簇（键、名字、别名、各条记忆的编号、角色、日、星期和原文）、不属于任何簇的记忆，最后是一条时间线：每条记忆一行，`日 星期 编号 簇（没有写 -）`，最早的在前，末行是最早和最晚的日子。星期写成周一到周日。它不打印题目、会话、常驻题、`kind` 标注，也不打印已有的 `updates` 和 `dated`，免得照抄。
+- `set-updates` 和 `set-dated` 各读一个 JSON 列表，写进世界文件的对应键（已有的换掉，键放在最后，其余内容逐字节不变），然后跑整个文件的检查，有问题就打印并以 1 退出，文件照样写好，改完再跑一次即可；没有问题就打印一行并以 0 退出。
+- `ranges` 打印日子落在 START 到 END 之间（两端都算）的记忆的编号、日和原文，没有就打印一行说没有；日期不对以 2 退出。写 `range` 和 `direct` 时用它核对。
+
+这些题是语言模型写的，另由单独的一轮独立审读核对，不是真人标的。
+
 ## 文件
 
 ```text
@@ -128,6 +181,8 @@ bench/chat/
   sessions_tool.py     写多轮会话用的小工具：show 看世界，set 写入并检查
   standing_tool.py     给记忆标类型、写常驻题的小工具：show、set-cases、set-labels、agree
   standing.py          量常驻题：每道题交出来哪些记忆，直接相关的有没有交出来
+  time_tool.py         写 updates 和 dated 用的小工具：show、set-updates、set-dated、ranges
+  DATE-PHRASES.md      日期词的意思：每个词在某一天指哪一段时间
   replies/             回复质量的评估：脚本和任务单（见下面“回复质量”）
   dev/<世界>.json      开发集：选规则、调参数只看这里
   test/                测试集：冻结，不看着它调任何东西；不在仓库里
