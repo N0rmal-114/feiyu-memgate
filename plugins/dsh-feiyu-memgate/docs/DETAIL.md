@@ -97,7 +97,7 @@ dsh plugin --profile <name> add dsh-feiyu-memgate
 
 `retrieval.hybrid` 打开后，语义检索方式（`endpoint`、`local`，以及 `auto` 选到 `local` 的时候）对每个查询同时做关键词检索和语义检索，并合并结果；在 `keyword` 下不起作用。它用的向量存储文件和不开它时相同，旁边多一个关键词索引文件（`memories-<store id>-keywords.db`），所以开或关都不会丢记忆：网关启动之前，插件先让索引和向量文件一致，开启后的第一次启动由已存的文本建立索引（每次启动最多 60 秒，网关照常启动，下次启动接着做）。遗忘相关文件和复制进度文件的名字不变。
 
-测量依据，来自网关自己的基准（用 bge-m3；这次没有为本插件重新测量）：Hit@5 在 PerLTQA（中文，8,588 道题）上混合 95.0%、关键词 87.3%、向量 83.3%；在 LoCoMo（英文，1,535 道题）上混合 58.0%、向量 51.6%、关键词 36.4%；在项目自己的题库（160 道题）上混合 96.7%、向量 98.3%。分数线是用 bge-m3 选的，换别的模型用同一组分数线，没有测量过。表格见[公开数据集](https://github.com/N0rmal-114/feiyu-memgate/blob/main/README.md#公开数据集perltqa-与-locomo)。
+测量依据，来自网关自己的基准（用 bge-m3；这次没有为本插件重新测量）：Hit@5 在 PerLTQA（中文，8,588 道题）上混合 95.0%、关键词 87.3%、向量 83.3%；在 LoCoMo（英文，1,535 道题）上混合 58.0%、向量 51.6%、关键词 36.4%；在项目自己的题库（160 道题）上混合 96.7%、向量 98.3%。分数线是用 bge-m3 选的，换别的模型用同一组分数线，没有测量过。表格见[公开数据集](https://github.com/N0rmal-114/feiyu-memgate/blob/main/docs/benchmarks.md#公开数据集perltqa-与-locomo)。
 
 ## 数据与隐私
 
@@ -189,4 +189,4 @@ dsh plugin --profile <name> add dsh-feiyu-memgate
 
 ## 许可
 
-MIT。内置的网关是同一作者的项目 [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate)，许可相同，版本 0.1.0，提交 `c9e91e9275d8b456c7877aa792ee999b288709b5`。
+MIT。内置的网关是同一作者的项目 [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate)，许可相同，版本 0.5.1，提交 `7111811636a0bbd9ad44688e5170953525107d2d`。

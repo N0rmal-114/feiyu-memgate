@@ -193,7 +193,7 @@ dsh plugin --profile desktop add dsh-feiyu-memgate
 - **开或关都不会丢记忆。** 向量文件是记录，关键词索引从它重建。混合关闭期间保存、遗忘或复制的记忆，在下一次网关启动时补进索引或从索引里去掉：网关启动之前，插件先让索引和向量文件一致（补上索引缺的，去掉向量文件里已经没有的）。**所以开启后的第一次启动，记忆很多时可能要等一会儿**（索引由已存的文本建立，不需要向量接口；在测试用的 Windows 机器上，1,000 条约 2 秒，5,000 条约 12 秒）；这一步最多 60 秒，没做完下次启动接着做，网关照常启动。更新失败时，网关仍用现有的索引启动；日志（`gateway.log`）只写补了几条、去掉了几条，不写是哪几条。
 - **把关键词记忆复制到向量存储**和不开混合时一样，复制的记忆会同时写入两边。
 - **召回线索一起带过去**（见第 13 条）。复制和关键词索引的更新，都会从来源文件的 `cues` 表里读出每条记忆的线索，按顺序写到目标里。来源文件没有这张表时，行为和以前一样；在这个版本之前复制或建过索引的记忆，目标里没有线索，之后也不会补（不重新复制）。
-- **测量依据和限度。** 在网关自己的基准里，用 bge-m3 模型时，混合配置的 Hit@5（前五条里有一条正确记忆的问题所占比例）如下：PerLTQA（中文，8,588 道题）混合 95.0%、关键词 87.3%、向量 83.3%；LoCoMo（英文，1,535 道题）混合 58.0%、向量 51.6%、关键词 36.4%；项目自己的题库（160 道题）混合 96.7%、向量 98.3%，这里混合没有带来提升。混合配置的分数线是用 bge-m3 选的；换别的模型用同一组分数线，没有测量过。这次没有为本插件或它组合两个存储的方式重新测量。表格见仓库 README 的[公开数据集](https://github.com/N0rmal-114/feiyu-memgate/blob/main/README.md#公开数据集perltqa-与-locomo)一节。
+- **测量依据和限度。** 在网关自己的基准里，用 bge-m3 模型时，混合配置的 Hit@5（前五条里有一条正确记忆的问题所占比例）如下：PerLTQA（中文，8,588 道题）混合 95.0%、关键词 87.3%、向量 83.3%；LoCoMo（英文，1,535 道题）混合 58.0%、向量 51.6%、关键词 36.4%；项目自己的题库（160 道题）混合 96.7%、向量 98.3%，这里混合没有带来提升。混合配置的分数线是用 bge-m3 选的；换别的模型用同一组分数线，没有测量过。这次没有为本插件或它组合两个存储的方式重新测量。表格见仓库 README 的[公开数据集](https://github.com/N0rmal-114/feiyu-memgate/blob/main/docs/benchmarks.md#公开数据集perltqa-与-locomo)一节。
 
 ### 外部网关
 
@@ -384,4 +384,4 @@ profile 的 `cordis.patch.yml` 里，一行会整个替换同一个 `id` 那一�
 
 ## 许可
 
-MIT，见 [LICENSE](LICENSE)。`python/` 里内置的网关是同一作者的项目 [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate)，许可相同（[python/LICENSE](python/LICENSE)）。版本是 0.1.0，提交是 `c9e91e9275d8b456c7877aa792ee999b288709b5`，记录在 [python/GATEWAY_VERSION.json](python/GATEWAY_VERSION.json) 里。
+MIT，见 [LICENSE](LICENSE)。`python/` 里内置的网关是同一作者的项目 [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate)，许可相同（[python/LICENSE](python/LICENSE)）。版本是 0.5.1，提交是 `7111811636a0bbd9ad44688e5170953525107d2d`，记录在 [python/GATEWAY_VERSION.json](python/GATEWAY_VERSION.json) 里。

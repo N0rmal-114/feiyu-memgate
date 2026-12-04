@@ -97,7 +97,7 @@ An add-on that is installed but not switched on (for example after a `dsh plugin
 
 With `retrieval.hybrid` on, the vector tiers (`endpoint`, `local`, and `auto` while it resolves to `local`) ask keyword search and vector search for every query and fuse the results. Under `keyword` it does nothing. It uses the same vector store file as the tier without it, plus a keyword index file next to it (`memories-<store id>-keywords.db`), so switching it on or off loses no memory: before the gateway starts, the plugin brings the index in line with the vector file, and the first start after switching it on builds the index from the stored texts (at most 60 seconds per start; the gateway starts either way and the next start continues). The forgetting files and the copy progress file keep their names.
 
-Measured basis, in the gateway's own benchmark with bge-m3 (nothing was measured again for this plugin): Hit@5 on PerLTQA (Chinese, 8,588 questions) is 95.0% for hybrid, 87.3% for keyword and 83.3% for vector; on LoCoMo (English, 1,535 questions) 58.0% for hybrid, 51.6% for vector and 36.4% for keyword; on the project's own set (160 questions) 96.7% for hybrid and 98.3% for vector. The score lines were chosen with bge-m3; with other models the same lines are used and were not measured. Tables: [benchmark on public datasets](https://github.com/N0rmal-114/feiyu-memgate/blob/main/README.en.md#public-datasets-perltqa-and-locomo).
+Measured basis, in the gateway's own benchmark with bge-m3 (nothing was measured again for this plugin): Hit@5 on PerLTQA (Chinese, 8,588 questions) is 95.0% for hybrid, 87.3% for keyword and 83.3% for vector; on LoCoMo (English, 1,535 questions) 58.0% for hybrid, 51.6% for vector and 36.4% for keyword; on the project's own set (160 questions) 96.7% for hybrid and 98.3% for vector. The score lines were chosen with bge-m3; with other models the same lines are used and were not measured. Tables: [benchmark on public datasets](https://github.com/N0rmal-114/feiyu-memgate/blob/main/docs/benchmarks.en.md#public-datasets-perltqa-and-locomo).
 
 ## Data and privacy
 
@@ -189,4 +189,4 @@ Start with `/memgate status`. If no Python is found, install Python 3.11 or late
 
 ## Licence
 
-MIT. The bundled gateway is the same author's project [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate), under the same licence, version 0.1.0 at commit `c9e91e9275d8b456c7877aa792ee999b288709b5`.
+MIT. The bundled gateway is the same author's project [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate), under the same licence, version 0.5.1 at commit `7111811636a0bbd9ad44688e5170953525107d2d`.

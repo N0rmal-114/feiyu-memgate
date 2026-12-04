@@ -1396,7 +1396,9 @@ def cmd_mcp(args):
 
 def build_parser():
     from .tenants.keyfile import DEFAULT_ID_PATTERN
+    from . import __version__
     parser = argparse.ArgumentParser(prog="feiyu-memgate", description="可拼装的记忆网关")
+    parser.add_argument("--version", action="version", version="%(prog)s " + __version__, help="显示版本号并退出")
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("serve", help="按配置文件启动网关")
