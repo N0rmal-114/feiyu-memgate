@@ -588,6 +588,45 @@ class FailureTest(Case):
         self.assertEqual(self.ids(out), ["o"])
         self.assertEqual(len(stores["b"].calls) + len(stores["c"].calls), 0)  # the budget was gone
 
+    def test_a_few_milliseconds_left_do_not_start_another_listing(self):
+        # A timed wait may return a little early (on Windows by up to one timer tick), so after one store used up
+        # the shared second the clock can still read a few milliseconds before its end. That is not time for a
+        # listing: the stage gives a listing 0.05 s at least.
+        now = [1000.0]
+
+        class Late(DatedStore):
+            def dated(self, start, end, limit, timeout=None, ctl=None):
+                self.calls.append((start, end, limit))
+                now[0] += 0.99
+                return []
+
+        stores = {"a": Late(), "b": week_store()}
+        self.notes, self.lines = [], []
+        ctx = RecallContext(QUERY, 5, pool=self.pool, notes=self.notes, context={"today": TODAY},
+                            log=self.lines.append, clock=lambda: now[0], deadline=1003.0)
+        ctx.stores = stores
+        out = stages.DateRange().prepare([cand("o", 0.5)], ctx)
+        self.assertEqual(len(stores["a"].calls), 1)
+        self.assertEqual(stores["b"].calls, [])
+        self.assertEqual(self.ids(out), ["o"])
+
+    def test_with_enough_left_the_next_store_is_still_asked(self):
+        now = [1000.0]
+
+        class Quick(DatedStore):
+            def dated(self, start, end, limit, timeout=None, ctl=None):
+                self.calls.append((start, end, limit))
+                now[0] += 0.9
+                return []
+
+        stores = {"a": Quick(), "b": week_store()}
+        self.notes, self.lines = [], []
+        ctx = RecallContext(QUERY, 5, pool=self.pool, notes=self.notes, context={"today": TODAY},
+                            log=self.lines.append, clock=lambda: now[0], deadline=1003.0)
+        ctx.stores = stores
+        stages.DateRange().prepare([cand("o", 0.5)], ctx)
+        self.assertEqual(len(stores["b"].calls), 1)
+
     def test_the_budget_is_at_most_half_of_what_is_left(self):
         slow = week_store(delay=1.0)
         started = time.monotonic()
