@@ -137,7 +137,7 @@ Authorization: Bearer <令牌>
 
 - `limit` 可以不写；超出 1 到 10 的按 1 或 10 算，不是整数是 `bad_limit`（`true`/`false`、`5.0` 这样的小数、`"5"` 这样的字符串都不是整数）。
 - `tenant_id` 只有多租户客户端要写，而且必须写；别的客户端写了是 `bad_tenant`。`tenant_binding = "token"` 的客户端可以不写（就是令牌绑定的租户），写了必须和令牌里的一样，否则 403 `tenant_mismatch`。
-- `context` 可以不写，写了必须是对象，不合规 400 `bad_context`（上限见上表；值不能是 `null`、数组或嵌套的对象）。它原样交给召回步骤和写入守卫（`ctx.context`），比如“这是语音频道”；网关自己不看内容，也不写进日志。
+- `context` 可以不写，写了必须是对象，不合规 400 `bad_context`（上限见上表；值不能是 `null`、数组或嵌套的对象）。它原样交给召回步骤和写入守卫（`ctx.context`），比如“这是语音频道”；网关自己不看内容，也不写进日志。唯一一个有约定含义的键是 `today`：值是真实存在的 `"YYYY-MM-DD"` 字符串时，召回步骤 `date_range` 拿它当“今天”来理解“上周”“昨天”（不是真实日期的值被它忽略，请求照常回答；不写 `date_range` 的网关不看它），见 [dates.md](dates.md)。
 
   约定一下常用的三个键（只是约定，不是格式，网关不解释它们；自己写的步骤和守卫可以用）：`channel`（对话发生在哪里，例如 `"dsh"`、AstrBot 的平台名、`"voice"`）、`chat`（`"private"` 或 `"group"`）、`via`（是什么触发了这次请求）。`context` 是客户端自己报的，不能当作身份使用。
 - `speaker`（只在配置了 `[identity]` 时）：不是账号 400 `bad_speaker`；账号的平台不在这个客户端的 `platforms` 里，或者客户端设了 `only_for` 而这次没带 `speaker`、带的账号不属于 `only_for` 里的人，都是 403 `forbidden`（客户端没设 `platforms` 就不能带 `speaker`）。账号换成对应的人名（没登记的账号换成给这个存储的替身码）后，作为 `RecallContext.person` 交给召回步骤；这次请求没带 `speaker` 时 `person` 是 `None`。自带的召回步骤都不用它。
@@ -237,7 +237,7 @@ Authorization: Bearer <令牌>
 | `score` | 数字 | 它最后一次的分数，也就是经过了对它起作用的步骤之后的分数 |
 | `outcome` | 字符串 | 结果，取值见下表 |
 | `stage` | 字符串或 `null` | 对应 `dropped` 和 `deferred`：做出这个决定的步骤的名字；别的结果是 `null` |
-| `added_by` | 字符串或 `null` | 在 `prepare` 里把这条候选加进来的步骤的名字（目前只有 `linked`）。两种情况都算：存储没有返回它；或者存储返回过、被前面的步骤拿掉、又被这一步带了回来，这时 `found` 仍是存储当初返回的分数，`score` 是带它回来的那一步给的分数。从存储返回起一直留在候选里的是 `null` |
+| `added_by` | 字符串或 `null` | 在 `prepare` 里把这条候选加进来的步骤的名字（目前是 `linked` 和 `date_range`）。两种情况都算：存储没有返回它；或者存储返回过、被前面的步骤拿掉、又被这一步带了回来，这时 `found` 仍是存储当初返回的分数，`score` 是带它回来的那一步给的分数。从存储返回起一直留在候选里的是 `null` |
 | `text` | 字符串 | 这条候选在得出结果那一刻的文字，一律经过这个客户端的脱敏，最多 300 字。没有文字时（后端只在 `read` 时给文字）这个键不出现 |
 | `cut` | 布尔 | 只在 `text` 被截断时才有，值为 `true`。这是解释自己的 300 字上限，和下面的 `excerpt` 是两回事 |
 | `excerpt` | 对象 | 交付了的候选如果是节选，这里是和 `results[].excerpt` 一样的对象；别的候选没有这个键 |
@@ -1145,6 +1145,8 @@ class MemoryBackend(abc.ABC):
 
 另一个可选的能力，和遗忘无关：`neighbours(ref, limit, timeout=None, ctl=None)` 返回和已存的这一条（`ref`）最相似的最多 `limit` 条记忆，最好的在前，是 `Hit`，`score` 在这个后端自己的 0 到 1 的相关度尺度上（和 `find` 同一个），不含 `ref` 自己；`ref` 不存在返回 `[]`；时限和 `ctl` 的意思同 `find`，出错抛异常。召回步骤 `linked`（默认的一套里在 `newer_first` 后面、`fill_text` 前面，选项 `top`、`max_added`、`minimum`，见 [configuration.md](configuration.md)）用它把和最相关的几条连着的记忆一起带回来；内置后端里 `embedding` 和 `hybrid` 有，`sqlite`、`inmemory`、`openviking` 没有，没有它的存储这一步什么都不做。召回步骤的 `RecallContext.run(fn, store=None, until=None)` 多了可选的 `until`：让等待比总时限早结束，给后面的步骤留时间，不会延长总时限。
 
+再一个可选的能力：`dated(start, end, limit, timeout=None, ctl=None)` 列出日子落在 `start` 到 `end`（都是 `"YYYY-MM-DD"`，两头都算）里的记忆，日子新的在前，同一天按 ref 的顺序，最多 `limit` 条（1 到 50，别的值抛 `ValueError`，`start` 或 `end` 不是真实日期也抛）。一条记忆的日子是字段 `event_date`（它是真实的 `YYYY-MM-DD` 时），否则是 `date`，两个都不是真实日期的记忆不会被列出来（`model.memory_day`）。返回的 `Hit` 带 `ref`、`text`、`date`、`fields`（和 `find` 一样），`score` 是 `0.0`，`meta` 是空的：这里没有相似度。时限和 `ctl` 的意思同 `find`，出错抛 `BackendError`，不交一半的答案；只读的存储也能用。内置后端里 `sqlite`、`inmemory`、`embedding` 有，`hybrid` 交给向量那一路，`openviking` 没有（见 [backends.md](backends.md)）。召回步骤 `date_range` 用它。
+
 `Hit` 是 `find` 返回的数据（`feiyu_memgate.pieces.Hit`）：
 
 ```python
@@ -1208,7 +1210,20 @@ class RecallStage:
 
 `Candidate`（`feiyu_memgate.pieces.Candidate`）：`score`、`source`、`store`、`ref`、`text=""`、`date=None`、`meta={}`、`fields={}`；`as_item()` 给出返回的 `{"id", "source", "text", "score", "date"?}`。
 
-`RecallContext`（`ctx`）的成员：`query`、`limit`、`client`、`tenant_id`、`tenant_source`、`public`、`audience`（这个客户端的受众 `reach`：`"owner"`、`"group"` 或 `"public"`，构造时是只能按名字传的参数，默认 `"owner"`）、`show_fields`（这个客户端配置的 `fields`，一个元组，默认 `()`：回答的每一项里带哪些记忆字段）、`person`（谁在问：请求里的 `speaker` 经 `[identity]` 换算后的人名，没登记的账号是 `"anon:"` 加一个码，请求没带 `speaker` 或网关没有 `[identity]` 时是 `None`，构造时是只能按名字传的参数；自带的步骤都不用它）、`history`（请求里的 `history`，已检查：一个 `{"role": "user" 或 "assistant", "content": str}` 字典的列表，最多 6 项，请求没带时是 `[]`，构造时是只能按名字传的参数；这是给自己写的步骤的入口，自带的步骤都不读它，网关不存它、不写进日志）、`redact`（`str -> str`）、`context`（请求里的 `context`，已检查）、`accepted`、`notes`、`state`（字典，放这一次请求里自己的状态；步骤对象是所有请求共用的，不要存在 `self` 上）、`time_left()`、`expired()`、`note(word)`、`run(fn, store=None)`（在工作线程上跑一个会阻塞的调用，返回 `(ok, result)`，`fn` 收到 `ctl`）。
+`RecallContext`（`ctx`）的成员：`query`、`limit`、`client`、`tenant_id`、`tenant_source`、`public`、`audience`（这个客户端的受众 `reach`：`"owner"`、`"group"` 或 `"public"`，构造时是只能按名字传的参数，默认 `"owner"`）、`show_fields`（这个客户端配置的 `fields`，一个元组，默认 `()`：回答的每一项里带哪些记忆字段）、`person`（谁在问：请求里的 `speaker` 经 `[identity]` 换算后的人名，没登记的账号是 `"anon:"` 加一个码，请求没带 `speaker` 或网关没有 `[identity]` 时是 `None`，构造时是只能按名字传的参数；自带的步骤都不用它）、`history`（请求里的 `history`，已检查：一个 `{"role": "user" 或 "assistant", "content": str}` 字典的列表，最多 6 项，请求没带时是 `[]`，构造时是只能按名字传的参数；这是给自己写的步骤的入口，自带的步骤都不读它，网关不存它、不写进日志）、`redact`（`str -> str`）、`context`（请求里的 `context`，已检查）、`accepted`、`notes`、`state`（字典，放这一次请求里自己的状态；步骤对象是所有请求共用的，不要存在 `self` 上）、`stores`（这次请求搜的存储，`{来源名: 后端}`，按搜索的顺序，是 `recall()` 在步骤开始前放进去的一份拷贝，构造时是 `{}`：自己写的步骤想自己去问存储时从这里取，调用要通过 `run`，像 `linked` 和 `date_range` 那样）、`time_left()`、`expired()`、`note(word)`、`run(fn, store=None)`（在工作线程上跑一个会阻塞的调用，返回 `(ok, result)`，`fn` 收到 `ctl`）。
+
+内置的 `date_range` 步骤（不在默认的一套里，见 [dates.md](dates.md)）是用 `ctx.stores` 的一个例子：它从问题里认出日期说法（“上周”“去年冬天”“last month”），把属于那段日子的候选排到前面，没有时向有 `dated` 能力的存储要那段日子里最新的几条补进来。选项：
+
+| 选项 | 默认 | 意思 |
+|---|---|---|
+| `mode` | `"prefer"` | `"prefer"`：属于这段日子的候选先，别的在后（分数在候选之间交换，分数的集合不变，原来的分数记在 `meta["similarity"]`）；`"only"`：别的丢掉 |
+| `add` | `4` | 0 到 8：最多列出补进来几条；`0` 不列 |
+| `add_when` | `"none"` | 什么时候列：`"none"` 只在没有属于这段日子的候选时；`"always"`；`"bare"` 只在去掉日期说法后有意义的字不到 `bare_chars` 个时 |
+| `bare_chars` | `6` | 1 到 50，给 `"bare"` 用 |
+| `future` | `true` | `false`：关于将来的说法（“明天”“next week”）当作没有说法 |
+| `utc_offset_hours` | 不写 | -12 到 14 的数：主人那边时钟的偏移，用来算“今天”；不写按 UTC |
+
+“今天”先看请求 `context` 里的 `today`（真实的 `"YYYY-MM-DD"`），再看当前时间加偏移。它在分数线之后起作用（`after = ("min_score", "relative_score")`），要放在 `record_audience`、`fill_text`、`redact`、`dedupe`、`budget` 前面，这样补进来的记忆和别的候选一样先查受众、读全文、脱敏、去重、算字数；补进来的候选在 `meta` 里有 `"by_date": True`，解释召回里显示为它加的（`added_by` 是 `"date_range"`）。没有日期说法时它什么都不做；出错只记访问日志里的 `date-range-failed`，不让召回失败；认出日期说法时记 `date-range`。
 
 ### `write_guard`：`WriteGuard`
 

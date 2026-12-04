@@ -120,6 +120,20 @@
 
 **代价**：每找一次邻居，`embedding` 要把全部已存的向量扫一遍（和一次搜索的扫描一样，约 1 万条 0.14 秒、5 万条 0.9 秒，见下面 `embedding` 一节），但不需要取查询向量。`linked` 默认跟着最前面 2 条候选去找，所以一次召回最多多 2 遍扫描，只有候选数还没到 `limit` 时才做；没有候选（保持安静的那一轮）一遍也不扫。记忆很多时这笔开销要算进召回的总时限里：`linked` 最多等 1 秒、不超过剩余时间的一半，超过就当作没找到。
 
+## 哪些后端有 `dated`（给 `date_range` 召回步骤用）
+
+可选方法 `dated(start, end, limit, timeout=None, ctl=None)`：列出日子落在 `start` 到 `end`（`"YYYY-MM-DD"`，两头都算）里的记忆，日子新的在前，同一天按 ref 的顺序，最多 `limit` 条（1 到 50）。一条记忆的日子是字段 `event_date`（它是真实日期时），否则是 `date`；两个都不是真实日期的记忆不会被列出来。返回的 `Hit` 带 `ref`、`text`、`date`、`fields`，`score` 是 `0.0`，没有相似度。出错抛 `BackendError`，不交一半的答案；只读的存储也能用。接口见 [api.md](api.md)，用它的步骤见 [dates.md](dates.md)。
+
+| 后端 | 有没有 | 怎么做 |
+|---|---|---|
+| `sqlite` | 有 | 一条 SQL 在 `event_date` 和 `date` 两列上做完，不扫文字；时间一到或调用被取消就中断这条语句。不建索引，只读的库也一样能用 |
+| `embedding` | 有 | 同上，读 `memories` 表的两列；不读向量，也不请求 embeddings 接口 |
+| `inmemory` | 有 | 在内存里的记忆上做 |
+| `hybrid` | 有（里面至少有一个子后端有时） | 交给向量那一路（`cue_search` 是 `"vector"` 的，没有就是第一个有 `dated` 的子后端），时限和 `ctl` 照它自己接受的传；子后端出错这次调用就出错。一个子后端都没有时，`hybrid` 也没有这个属性 |
+| `openviking` | 没有 | `date_range` 对它只做“排到前面”，不列 |
+
+`sqlite` 的做法是在每一行上算一次“这条记忆的日子”（`event_date` 当它是真实日期时，否则 `date` 当它是真实日期时），再按它筛选和排序，所以代价和库里的条数成正比，不看文字有多长；个人库（几万条以内）远用不着索引，没有量过更大的库。
+
 ## 记忆的字段
 
 除了文字和日期，一条记忆还可以带七个可选的字段（`model.FIELDS`）：`speaker`、`about`、`channel`、`audience`、`origin`、`event_date`、`kind`，每个是 1 到 128 个字符的字符串。`speaker` 和 `about` 现在只是记录里有的字段，还没有东西填它们；`channel`、`audience`、`origin`、`event_date`、`kind` 来自 `POST /v1/remember` 的消息（见 [api.md](api.md)）。

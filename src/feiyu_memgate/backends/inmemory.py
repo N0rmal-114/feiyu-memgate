@@ -35,8 +35,8 @@ from ..core.tidy import PreparedQuery, gram_weights, terms
 from ..errors import BackendError
 from ..registry import register
 from ..model import AUDIENCES, Hit, clean_fields
-from .base import (MemoryBackend, cue_list, cue_search_options, message_cues, message_date, message_fields,
-                   new_receipt, new_ref, receipt_ref, require_writable)
+from .base import (MemoryBackend, cue_list, cue_search_options, dated_args, make_hit, memory_day, message_cues,
+                   message_date, message_fields, new_receipt, new_ref, receipt_ref, require_writable)
 
 
 @register("backend", "inmemory")
@@ -159,6 +159,22 @@ class InMemoryBackend(MemoryBackend):
             return None
         with self._lock:
             return [ref for ref in self._items if ref.startswith(prefix)]
+
+    def dated(self, start, end, limit, timeout=None, ctl=None):
+        """The memories whose day lies in `start`..`end` ("YYYY-MM-DD", both included), newest day first, a tie in
+        the order of the ref, at most `limit` (1 to 50), as Hit objects with a score of 0.0 (see base.py). Nothing
+        here can run out of time, so `timeout` and `ctl` are not used."""
+        start, end, limit = dated_args(start, end, limit)
+        with self._lock:
+            found = []
+            for ref, (text, date) in self._items.items():
+                fields = self._fields.get(ref)
+                day = memory_day(date, fields)
+                if day is not None and start <= day <= end:
+                    found.append((day, ref, text, date, dict(fields or {})))
+        found.sort(key=lambda row: row[1])  # the ref order first; the sort by day below is stable
+        found.sort(key=lambda row: row[0], reverse=True)
+        return [make_hit(ref, 0.0, text, date, {}, fields) for _day, ref, text, date, fields in found[:limit]]
 
     def search_by_cues(self, on):
         """Switch searching by cues on or off (a hybrid store does it for its keyword child). Off searches the

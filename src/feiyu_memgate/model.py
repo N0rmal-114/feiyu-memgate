@@ -76,6 +76,16 @@ def valid_event_date(value):
     return True
 
 
+def memory_day(date, fields):
+    """The day a memory belongs to, "YYYY-MM-DD", or None: its `event_date` field when that is a real date, else its
+    `date` when that is one (both strictly YYYY-MM-DD). A memory with neither has no day. One rule for the stores'
+    `dated()` and for the `date_range` recall stage."""
+    event = fields.get("event_date") if isinstance(fields, collections.abc.Mapping) else None
+    if valid_event_date(event):
+        return event
+    return date if valid_event_date(date) else None
+
+
 def valid_request_field(key, value):
     """True when `value` is a valid value of the request key `key` (one of REQUEST_FIELDS)."""
     if key == "channel":

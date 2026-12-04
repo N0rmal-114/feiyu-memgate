@@ -119,9 +119,9 @@ from ..errors import BackendError
 from ..registry import register
 from . import _sqlfile
 from ._sqlfile import SCAN_BATCH, Readers
-from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, clamp01, cue_list, item_cues, kept_messages,  # noqa: F401
-                   make_hit, message_cues, message_fields, new_receipt, parse_item, parse_record, receipt_ref,
-                   require_writable)
+from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, clamp01, cue_list, dated_args, item_cues,  # noqa: F401
+                   kept_messages, make_hit, message_cues, message_fields, new_receipt, parse_item, parse_record,
+                   receipt_ref, require_writable)
 from .base import today as _today
 
 PRESETS = (
@@ -786,6 +786,16 @@ class EmbeddingBackend(MemoryBackend):
     def receipt_refs(self, receipt):
         """The refs remember() stored for `receipt` (named "<receipt>-<index>"); a memory deleted since is absent."""
         return _sqlfile.receipt_refs(self._read, receipt)
+
+    def dated(self, start, end, limit, timeout=None, ctl=None):
+        """The memories whose day lies in `start`..`end` ("YYYY-MM-DD", both included), newest day first, a tie in
+        the order of the ref, at most `limit` (1 to 50), as Hit objects with a score of 0.0 (see base.py). One SQL
+        statement over the day columns of the memories table; no vector is read and the embeddings endpoint is not
+        called. BackendError when out of time or cancelled."""
+        start, end, limit = dated_args(start, end, limit)
+        budget = self._timeout if timeout is None else max(0.0, float(timeout))
+        rows = _sqlfile.dated_rows(self._read, self._stored, start, end, limit, budget, ctl)
+        return [make_hit(ref, 0.0, text, date, {}, fields) for ref, text, date, fields in rows]
 
     def read(self, ref, timeout=None, ctl=None):
         with self._read() as db:

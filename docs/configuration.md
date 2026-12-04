@@ -385,6 +385,8 @@ stages = [
 ]
 ```
 
+**`date_range`：按“上周”“去年冬天”找记忆。** 不在默认的一套里，要用自己写进 `stages`（放在 `relative_score` 后面、`record_audience` 前面），例如 `{ type = "date_range", utc_offset_hours = 8 }`。选项、“今天”怎么定、认得哪些说法见 [dates.md](dates.md)。
+
 用遗忘曲线时，接上的记忆交出去了，就和别的记忆一样算“交付”：`freshness` 的 `credit` 规则照常对它们起作用（`"all"` 记一次“用到”，`"none"` 不记，`"top"` 只记相似度不低于最高者 `credit_ratio` 倍的；接上的记忆的相似度是它排在后面的那个分数，所以 `"top"` 下通常不记），见 [forgetting.md](forgetting.md)。`linked` 要放在 `freshness` 后面。
 
 `min_score` 不写 `value` 时，每条候选的分数线依次看：`per_store` 里这个存储的值，`value`，存储按分数线档位声明的分数线：默认档位 `broad` 用 `broad_min_score`（`sqlite`、`inmemory` 是 0.25，`embedding` 按模型预设（bge-m3 是 0.30，其余见 [backends.md](backends.md)），`hybrid` 是 0.40，`openviking` 是 0.55），`precise` 档用 `default_min_score`（`sqlite`、`inmemory` 是 0.30，bge-m3 是 0.50，`hybrid` 是 0.70，`openviking` 是 0.55；每个数是怎么来的见 [backends.md](backends.md)）；存储没有声明某一档就用它的 `default_min_score`，都没有就是 0.5。`relative_score` 不写 `ratio` 时同理：`broad` 档用 `broad_relative_ratio`（`sqlite`、`inmemory` 是 0.70，bge-m3 是 0.60，`hybrid` 是 0.65，`openviking` 是 0.90），`precise` 档用 `default_relative_ratio`（`sqlite`、`inmemory` 是 0.75，bge-m3 是 0.85，`hybrid` 是 0.85，`openviking` 是 0.95），都没有就是 0.6。`default_` 前缀是历史命名，指的是 `precise` 这一档，不是默认档位。所以一般不用手写分数线；要调，最好用 `feiyu-memgate eval` 或 `bench/dev_eval.py` 在自己的数据上量一下再定：

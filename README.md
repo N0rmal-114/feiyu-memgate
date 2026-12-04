@@ -1157,6 +1157,7 @@ stages = ["min_score", { type = "recency_stage:Recency", half_life_days = 30 }, 
 | [docs/deployment.md](docs/deployment.md) | 部署方案：进程形态、检索档位、分数线档位，各自的数据和选择建议 |
 | [docs/embedded.md](docs/embedded.md) | 进程内运行：用法、限制、和独立服务的区别 |
 | [docs/mcp.md](docs/mcp.md) | MCP：把记忆给支持 MCP 的宿主用 |
+| [docs/dates.md](docs/dates.md) | 按日期找记忆：`date_range` 召回步骤，认得哪些“上周”“去年夏天”之类的说法 |
 | [docs/configuration.md](docs/configuration.md) | 每一项配置 |
 | [docs/api.md](docs/api.md) | API 参考：HTTP 接口、Python 客户端、扩展接口、命令行、DSH 插件的接口 |
 | [docs/backends.md](docs/backends.md) | 各后端的原理、默认分数线的来历 |
@@ -1181,7 +1182,7 @@ stages = ["min_score", { type = "recency_stage:Recency", half_life_days = 30 }, 
 python -m unittest discover -s tests -t .
 ```
 
-目前网关有 3532 个测试，两个插件另有 1037 个；每次推送和每个 pull request 都会在 Linux 和 Windows 上自动运行。网关的做法来自来源项目里实际运行的版本，但需要说明：
+目前网关有 3793 个测试，两个插件另有 1037 个；每次推送和每个 pull request 都会在 Linux 和 Windows 上自动运行。网关的做法来自来源项目里实际运行的版本，但需要说明：
 
 - 改成框架之后的这一版还没有经过长时间的线上运行。
 - 遗忘曲线只在模拟里验证过，默认关闭。

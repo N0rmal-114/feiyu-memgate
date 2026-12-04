@@ -592,6 +592,22 @@ class HybridBackend(MemoryBackend):
         out.sort(key=lambda h: (-h.score, h.ref))
         return out[:max(0, int(limit))]
 
+    @property
+    def dated(self):
+        """`dated(start, end, limit, timeout=None, ctl=None)` of the vector child (the one whose records are the
+        memories themselves), else of the first child that has it: the children hold the same memories, so one
+        answer is the answer. The call goes through as the child takes it (its own `timeout` and `ctl`), and a
+        child that fails fails the call. A hybrid none of whose children offers it does not offer it either (the
+        attribute is missing, so `hasattr` is False)."""
+        capable = [child for child in self.children if callable(getattr(child, "dated", None))]
+        if not capable:
+            raise AttributeError("dated")
+        child = next((c for c in capable if getattr(c, "cue_search", None) == "vector"), capable[0])
+
+        def dated(start, end, limit, timeout=None, ctl=None):
+            return child.dated(start, end, limit, **_extras(child.dated, timeout, ctl))
+        return dated
+
     def _first(self, name):
         for child in self.children:
             if hasattr(child, name):

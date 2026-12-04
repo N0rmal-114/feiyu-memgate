@@ -93,8 +93,8 @@ from ..registry import register
 from . import _sqlfile
 from ._sqlfile import SCAN_BATCH
 from ._sqlfile import Readers as _Readers  # noqa: F401 - the pool lives in _sqlfile, shared with the embedding backend
-from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, cue_list, cue_search_options, message_cues, message_date,
-                   message_fields, new_receipt, new_ref, receipt_ref, require_writable)
+from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, cue_list, cue_search_options, dated_args, make_hit,
+                   message_cues, message_date, message_fields, new_receipt, new_ref, receipt_ref, require_writable)
 from .base import today as _today
 
 MAX_QUERY_GRAMS = 600  # distinct query grams looked at (their document frequency is probed)
@@ -484,6 +484,15 @@ class SQLiteBackend(MemoryBackend):
         """The refs remember() stored for `receipt` (it names them "<receipt>-<index>").
         Only the messages it kept have one; a memory deleted since is absent."""
         return _sqlfile.receipt_refs(self._read, receipt)
+
+    def dated(self, start, end, limit, timeout=None, ctl=None):
+        """The memories whose day lies in `start`..`end` ("YYYY-MM-DD", both included), newest day first, a tie in
+        the order of the ref, at most `limit` (1 to 50), as Hit objects with a score of 0.0 (see base.py). One SQL
+        statement over the day columns: no text is scanned. BackendError when out of time or cancelled."""
+        start, end, limit = dated_args(start, end, limit)
+        budget = DEFAULT_BUDGET if timeout is None else max(0.0, float(timeout))
+        rows = _sqlfile.dated_rows(self._read, self._stored, start, end, limit, budget, ctl)
+        return [make_hit(ref, 0.0, text, date, {}, fields) for ref, text, date, fields in rows]
 
     def read(self, ref, timeout=None, ctl=None):
         with self._read() as db:

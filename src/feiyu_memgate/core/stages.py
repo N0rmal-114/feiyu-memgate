@@ -9,9 +9,9 @@ import sys
 from typing import Any
 
 from ..errors import ConfigError
-from ..model import AUDIENCES, Candidate
+from ..model import AUDIENCES, Candidate, memory_day, valid_event_date
 from ..registry import register
-from . import tidy
+from . import dates, tidy
 from .recall import DEFER, DROP, KEEP, RecallStage, _hits
 
 PROBE_MARKER = "FEIYU-PROBE-"
@@ -552,6 +552,182 @@ class Linked(RecallStage):
         return out
 
 
+DATE_RANGE_WAIT = 1.0  # seconds all the listings of one request may take together at most
+DATE_RANGE_MODES = ("prefer", "only")
+DATE_RANGE_WHEN = ("none", "always", "bare")
+MAX_DATE_LISTING = 50  # the most memories one `dated` call may list (backends.base.MAX_DATED)
+
+
+def _utc_now():
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+@register("recall_stage", "date_range")
+class DateRange(RecallStage):
+    """Put the memories of the period a question names first, and list some when none of them was found.
+
+    "上周我都忙了些啥" has no content to search by: similarity finds nothing and last week's memories are never
+    offered. "去年冬天墩墩那次是怎么回事" names a topic and a period: the memories about the topic from another
+    period are noise. This stage reads the date phrase of the query (core/dates.py, the table is in docs/dates.md),
+    works out the range of days it means, and acts on the candidates by the day of each memory (its `event_date`
+    field when that is a real date, else its `date`; `model.memory_day`).
+
+    The query without a date phrase is left exactly as it was: the same objects, the same scores, no note. So is a
+    query whose phrase is about the future when `future` is false. Otherwise:
+
+    - `mode = "prefer"`: the candidates of the range come first and the others stay behind them. Scores are
+      exchanged among all the candidates so that the ones of the range take the highest scores, each group keeping
+      its own order; the multiset of scores is unchanged and the score a candidate came with is kept in
+      meta["similarity"], as `newer_first` does. `mode = "only"` drops the others.
+    - Listing: when `add` is above 0 and `add_when` allows it, the stores of the request (`ctx.stores`) that have the
+      capability `dated` (docs/backends.md) are asked for the newest memories of the range, and at most `add` of
+      them (and no more than the limit leaves after the candidates of the range) are added when they are not
+      candidates already: newest first, a tie in the order of the stores. An added candidate has
+      meta["by_date"] = True. Its score is spread evenly between the highest score outside the range (0.0 when
+      there is none) and the lowest score inside it (1.0 when there is none), so what is added stands after the
+      candidates of the range and before the others, and no score leaves 0..1. `add_when`: "none" (the default)
+      only when no candidate of the range is left at this point, "always", or "bare" only when the sentence without
+      its date phrase has fewer than `bare_chars` meaningful characters (as `tidy.normalize` counts them).
+    - The listings of one request together wait at most 1 second and at most half of the time left, through
+      ctx.run like the lookups of `linked`. A store that fails or runs out of time is one fault
+      "date-range-failed" for the access log (names and exception types only: never the query, a date, a text or
+      an id) and is skipped; a store without `dated` is left alone, without a word. A range that was found is one
+      note "date-range" (no dates). The stage never fails a recall: an exception inside it is a fault and the
+      candidates come back as they were given.
+
+    "Today" is `context["today"]` of the request when that is a real "YYYY-MM-DD" string (a client that knows the
+    owner's day says so), else the current time (`clock`, a function returning a datetime; tests replace it) moved by
+    `utc_offset_hours` (-12 to 14, the offset of the owner's clock; default None: UTC).
+
+    Put it after `min_score` and `relative_score` (misplaced() reports the opposite order: it acts after the score
+    lines) and before `record_audience`, `fill_text`, `redact`, `dedupe` and `budget`, so that what it adds is
+    checked against the audience, read, redacted and counted like any other candidate. It is not a default stage:
+    a gateway that does not name it answers byte for byte as before.
+
+    Options: mode ("prefer" or "only"; default "prefer"), add (0 to 8, default 4), add_when ("none", "always" or
+    "bare"; default "none"), bare_chars (1 to 50, default 6), future (default true; false makes a phrase about the
+    future count as no phrase), utc_offset_hours (default None), clock (default the UTC clock).
+    """
+
+    after = ("min_score", "relative_score")
+
+    def __init__(self, mode="prefer", add=4, add_when="none", bare_chars=6, future=True, utc_offset_hours=None,
+                 clock=None):
+        if mode not in DATE_RANGE_MODES:
+            raise ConfigError("date_range: mode must be one of %s" % ", ".join(DATE_RANGE_MODES))
+        if not _whole(add, 0, 8):
+            raise ConfigError("date_range: add must be a whole number from 0 to 8")
+        if add_when not in DATE_RANGE_WHEN:
+            raise ConfigError("date_range: add_when must be one of %s" % ", ".join(DATE_RANGE_WHEN))
+        if not _whole(bare_chars, 1, 50):
+            raise ConfigError("date_range: bare_chars must be a whole number from 1 to 50")
+        if not isinstance(future, bool):
+            raise ConfigError("date_range: future must be true or false")
+        if utc_offset_hours is not None and (isinstance(utc_offset_hours, bool)
+                                             or not isinstance(utc_offset_hours, (int, float))
+                                             or not -12 <= utc_offset_hours <= 14):  # NaN fails the comparison too
+            raise ConfigError("date_range: utc_offset_hours must be a number from -12 to 14 or absent")
+        if clock is not None and not callable(clock):
+            raise ConfigError("date_range: clock must be a function")
+        self.mode = mode
+        self.add = add
+        self.add_when = add_when
+        self.bare_chars = bare_chars
+        self.future = future
+        self.utc_offset_hours = utc_offset_hours
+        self.clock = clock or _utc_now
+
+    def prepare(self, candidates, ctx):
+        try:
+            return self._prepared(candidates, ctx)
+        except Exception as error:  # noqa: BLE001 - this stage never fails a recall
+            ctx.fault("date-range-failed", "stage=date_range where=prepare error=%s" % type(error).__name__)
+            return candidates
+
+    def _today(self, ctx):
+        given = (getattr(ctx, "context", None) or {}).get("today")
+        if isinstance(given, str) and valid_event_date(given):
+            return datetime.date.fromisoformat(given)
+        now = self.clock()
+        if now.tzinfo is not None:
+            now = now.astimezone(datetime.timezone.utc)
+        return (now + datetime.timedelta(hours=self.utc_offset_hours or 0)).date()
+
+    def _bare(self, query, span):
+        """True when the query without its date phrase has fewer than `bare_chars` meaningful characters."""
+        return len(tidy.normalize(query[:span[0]] + query[span[1]:])) < self.bare_chars
+
+    def _prepared(self, candidates, ctx):
+        found = dates.find_range(ctx.query, self._today(ctx))
+        if found is None or (found.future and not self.future):
+            return candidates
+        ctx.note("date-range")
+        first, last = found.start.isoformat(), found.end.isoformat()
+        ranked = sorted(candidates, key=lambda c: -c.score)  # the order the recall delivers in (a stable sort)
+        inside: list[Candidate] = []
+        outside: list[Candidate] = []
+        for c in ranked:
+            day = memory_day(c.date, c.fields)
+            (inside if day is not None and first <= day <= last else outside).append(c)
+        # Nothing is changed until everything is worked out: a failure leaves the candidates as they were.
+        if self.mode == "only":
+            member = {id(c) for c in inside}
+            inside = [c for c in candidates if id(c) in member]  # the others are dropped, the order stays
+            outside, scores = [], {id(c): c.score for c in inside}
+        else:  # the ones of the range take the highest scores, each group keeps its own order
+            scores = {id(c): score for c, score in zip(inside + outside, [c.score for c in ranked])}
+        high = min((scores[id(c)] for c in inside), default=1.0)
+        low = max((scores[id(c)] for c in outside), default=0.0)
+        room = min(self.add, ctx.limit - len(inside))
+        wanted = room > 0 and (self.add_when == "always" or (self.add_when == "none" and not inside)
+                               or (self.add_when == "bare" and self._bare(ctx.query, found.span)))
+        added = self._listed(candidates, first, last, room, ctx) if wanted else []
+        listed = []
+        for place, (source, store, hit) in enumerate(added, 1):
+            score = min(1.0, max(0.0, high - (high - low) * place / (len(added) + 1)))
+            meta = dict(hit.meta)
+            meta["by_date"] = True
+            listed.append(Candidate(score=score, source=source, store=store, ref=hit.ref, text=hit.text,
+                                    date=hit.date, meta=meta, fields=dict(hit.fields)))
+        for c in inside + outside:  # a score that changes keeps the one it came with, as newer_first does
+            if scores[id(c)] != c.score:
+                c.meta.setdefault("similarity", c.score)
+                c.score = scores[id(c)]
+        return inside + listed + outside
+
+    def _listed(self, candidates, first, last, room, ctx):
+        """[(source, store, hit)]: the newest `room` memories of first..last that the stores of the request list and
+        that are not candidates already (a tie: the order of the stores, then the store's own order)."""
+        taken = {(c.source, c.ref) for c in candidates}
+        ask = min(MAX_DATE_LISTING, room + len(candidates))  # enough that the candidates cannot crowd the others out
+        # All the listings together wait at most this long, and never more than half of what is left: a store that
+        # hangs must not take the time the stages after this one (and the answer already found) need.
+        until = ctx.clock() + min(DATE_RANGE_WAIT, max(ctx.time_left(), 0.0) / 2)
+        found = []  # (day, source, store, hit), in the order of the stores and then of each store's listing
+        for source, store in getattr(ctx, "stores", {}).items():
+            if ctx.clock() >= until:
+                break
+            if not callable(getattr(store, "dated", None)):
+                continue
+            ok, result = ctx.run(
+                lambda ctl, s=store: s.dated(first, last, ask, max(until - ctx.clock(), 0.05), ctl),
+                store=store, until=until)
+            hits = _hits(result) if ok else None
+            if hits is None:
+                reason = type(result).__name__ if isinstance(result, BaseException) else (
+                    "bad-result" if ok else "no-result")
+                ctx.fault("date-range-failed", "stage=date_range where=dated error=%s" % reason)
+                continue
+            for hit in hits:
+                day = memory_day(hit.date, hit.fields)
+                if day is None or not first <= day <= last or (source, hit.ref) in taken:
+                    continue  # a store that lists what it should not, or the same memory twice, is not believed
+                taken.add((source, hit.ref))
+                found.append((day, source, store, hit))
+        found.sort(key=lambda item: item[0], reverse=True)  # stable: a tie keeps the order found
+        return [(source, store, hit) for _, source, store, hit in found[:room]]
+
+
 def record_visible(fields, asked="owner"):
     """True when a memory with these `fields` may be shown at audience `asked`: its own audience is at least
     as wide. A missing or unknown level of the memory counts as "owner", an unknown `asked` as "owner". The one
@@ -610,6 +786,10 @@ def misplaced(stages):
 # nothing for memories without dates.
 # linked acts after the lines (it never changes whether the gateway stays quiet) and before fill_text, so what it
 # appends is read, redacted and counted like any other candidate; it does nothing for stores without `neighbours`.
+# date_range is not a default (a gateway that does not name it answers as before). When it is added it comes after
+# min_score and relative_score (it acts after the score lines, misplaced() reports the opposite order) and before
+# record_audience, fill_text, redact, dedupe and budget, so what it adds is checked, read, redacted and counted like
+# any other candidate. It does nothing for a query without a date phrase and for stores without `dated`.
 # (drop_marker is not a default: add it after fill_text when something writes such markers.)
 # record_audience stands right after linked, so what linked adds is checked too, and before fill_text, so a
 # memory that is not shown is never read.

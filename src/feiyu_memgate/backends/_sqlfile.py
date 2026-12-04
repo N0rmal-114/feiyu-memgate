@@ -168,6 +168,63 @@ def record_rows(read, stored, ref=None, cued=False):
     return out
 
 
+# A memory's day in SQL, as model.memory_day gives it: the event_date column when it is a real date (SQLite's date()
+# gives it back unchanged only for a real YYYY-MM-DD), else the date column when it is one, else NULL.
+_DAY_WITH_FIELDS = "CASE WHEN date(event_date) = event_date THEN event_date WHEN date(date) = date THEN date END"
+_DAY_WITHOUT_FIELDS = "CASE WHEN date(date) = date THEN date END"
+
+
+class _Stop:
+    """When the SQL of one call has to stop: the deadline passed or the caller gave up (ctl.cancelled / on_cancel)."""
+
+    def __init__(self, deadline, ctl):
+        self.deadline = deadline
+        self._ctl = ctl
+        self._event = threading.Event()
+        on_cancel = getattr(ctl, "on_cancel", None)
+        if callable(on_cancel):
+            on_cancel(self._event.set)
+
+    @property
+    def cancelled(self):
+        return self._event.is_set() or bool(getattr(self._ctl, "cancelled", False))
+
+    def should_stop(self):
+        return self.cancelled or time.monotonic() > self.deadline
+
+    def progress(self):
+        return 1 if self.should_stop() else 0  # non-zero makes SQLite abort the statement
+
+
+def dated_rows(read, stored, start, end, limit, budget, ctl):
+    """[(ref, text, date, fields)] of the memories whose day lies in start..end (both "YYYY-MM-DD"), newest day
+    first, a tie in the order of the ref, at most `limit`: ONE statement over the day columns, no scan of the texts
+    by the caller. `stored` is whether the table has the field columns. BackendError when the call is cancelled, runs
+    out of `budget` seconds or the file cannot be read (never a partial answer, never SQL text or memory text)."""
+    stop = _Stop(time.monotonic() + budget, ctl)
+    if stop.should_stop():
+        raise BackendError("cancelled" if stop.cancelled else "timed out before the memories were listed")
+    day = _DAY_WITH_FIELDS if stored else _DAY_WITHOUT_FIELDS
+    columns = field_columns(stored)
+    sql = ("SELECT ref, text, date%s FROM (SELECT ref, text, date%s, %s AS day FROM memories) "
+           "WHERE day >= ? AND day <= ? ORDER BY day DESC, ref ASC LIMIT ?" % (columns, columns, day))
+    with read(stop.deadline) as db:
+        db.set_progress_handler(stop.progress, 1000)
+        try:
+            rows = db.execute(sql, (start, end, limit)).fetchall()
+        except sqlite3.Error:
+            if stop.cancelled:
+                raise BackendError("cancelled") from None
+            if stop.should_stop():
+                raise BackendError("timed out before the memories were listed") from None
+            raise BackendError("the memories could not be listed") from None
+        finally:
+            db.set_progress_handler(None, 0)
+    if stop.cancelled:
+        raise BackendError("cancelled")
+    return [(r[0], r[1], r[2], fields_of(r[3:])) for r in rows]
+
+
 STAMP_KEY = "audience_stamp"  # info row: the store was stamped (its value is the level it was stamped with)
 
 

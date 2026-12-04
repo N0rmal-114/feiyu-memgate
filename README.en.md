@@ -1159,6 +1159,7 @@ Put the class file next to the configuration file. No installation is needed. Th
 | [docs/deployment.md](docs/deployment.md) (Chinese) | Deployment options: process layout, retrieval tier and threshold profile, with the data for each and advice on choosing |
 | [docs/embedded.md](docs/embedded.md) (Chinese) | Running in-process: usage, limits, and how it differs from a separate service |
 | [docs/mcp.md](docs/mcp.md) (Chinese) | MCP: giving a host that speaks MCP the memory |
+| [docs/dates.md](docs/dates.md) (Chinese) | Recall by date phrase: the `date_range` recall stage and the phrases it understands ("last week", "去年夏天") |
 | [docs/configuration.md](docs/configuration.md) (Chinese) | Every configuration option |
 | [docs/api.md](docs/api.md) (Chinese) | API reference: the HTTP interface, the Python client, the extension interfaces, the command line, and the interfaces of the DSH plugin |
 | [docs/backends.md](docs/backends.md) (Chinese) | How each backend works, and where the default score thresholds came from |
@@ -1183,7 +1184,7 @@ Version 0.1.0. Running the tests needs no installation:
 python -m unittest discover -s tests -t .
 ```
 
-The gateway currently has 3532 tests and the two plugins another 1037; they run automatically on Linux and Windows for every push and pull request. The gateway's approach comes from the version that actually ran in the project it was extracted from, but note the following:
+The gateway currently has 3793 tests and the two plugins another 1037; they run automatically on Linux and Windows for every push and pull request. The gateway's approach comes from the version that actually ran in the project it was extracted from, but note the following:
 
 - This version, after the rework into a framework, has not yet run in production for a long time.
 - The forgetting curve has been verified only in simulation and is off by default.

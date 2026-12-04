@@ -10,7 +10,7 @@ import abc
 import datetime
 import uuid
 
-from ..model import Hit, clean_cues, clean_fields
+from ..model import Hit, clean_cues, clean_fields, memory_day, valid_event_date  # noqa: F401 - memory_day for the stores
 
 DEFAULT_BUDGET = 10.0  # seconds for one find() when the caller gives none (the backends that use it)
 
@@ -42,6 +42,19 @@ def message_date(message, default=None):
 def today():
     """Today's date in UTC as "YYYY-MM-DD"."""
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+
+
+MAX_DATED = 50  # the most memories one dated() call lists
+
+
+def dated_args(start, end, limit):
+    """(start, end, limit) of a dated() call, checked: two real days written YYYY-MM-DD and a whole number of
+    memories from 1 to MAX_DATED. ValueError (never carrying the values) when one is not."""
+    if not (valid_event_date(start) and valid_event_date(end)):
+        raise ValueError("start and end must be real days written YYYY-MM-DD")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_DATED:
+        raise ValueError("limit must be a whole number from 1 to %d" % MAX_DATED)
+    return start, end, limit
 
 
 def make_hit(ref, score, text, date, meta, fields=None):
@@ -224,6 +237,18 @@ class MemoryBackend(abc.ABC):
                                            (BackendError) rather than answer partly. The `linked` recall
                                            stage uses it to bring back the memories connected with the
                                            best ones; a backend without it is simply left out of that.
+        dated(start, end, limit, timeout=None, ctl=None)
+                                        -> the memories whose day lies in `start`..`end` ("YYYY-MM-DD", both
+                                           ends included), newest day first, a tie in the order of the ref, at
+                                           most `limit` (1 to 50; ValueError outside it, and for a `start` or
+                                           `end` that is not a real day). A memory's day is the `event_date` of
+                                           its fields when that is a real date, else its `date`; a memory with
+                                           neither is never returned (model.memory_day). The Hits carry ref, text,
+                                           date and fields as find() gives them, a score of 0.0 and no meta:
+                                           there is no similarity. It takes the same `timeout` and `ctl` as find()
+                                           and raises (BackendError) rather than answer partly; it works on a
+                                           read-only store. The `date_range` recall stage uses it to list the
+                                           memories of a period; a backend without it is simply left out of that.
     """
 
     # True when the backend keeps the `fields` of a memory (put(..., fields=...), a dict item of put_many(), a
