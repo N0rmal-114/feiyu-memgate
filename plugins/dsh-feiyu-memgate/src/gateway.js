@@ -240,7 +240,8 @@ export function gatewayConfig({ port, dataDir, settings, facts = {}, utcOffsetHo
   if (policy.dailyWrites > 0) guards.push({ type: 'daily_cap', utc_offset_hours: utcOffsetHours })
   // explain: the settings page's trial bench (POST /v1/explain). The managed client is the owner's.
   // platforms and only_for: the client reports accounts of the platform dsh only, and speaks for the owner only.
-  const client = { token_env: TOKEN_ENV, recall: [STORE_NAME], write: STORE_NAME, explain: true, platforms: ['dsh'], only_for: [OWNER] }
+  // manage: the settings page's Memories tab (list, read and re-cue stored memories, owner only at the gateway too).
+  const client = { token_env: TOKEN_ENV, recall: [STORE_NAME], write: STORE_NAME, explain: true, manage: true, platforms: ['dsh'], only_for: [OWNER] }
   if (policy.dailyWrites > 0) client.daily_writes = policy.dailyWrites
   // Core memory (advanced.coreMemory): the client may read the core and edit the owner's marks. The gateway
   // itself checks the rest (an owner audience, the identity table, the platforms) and refuses to start otherwise.

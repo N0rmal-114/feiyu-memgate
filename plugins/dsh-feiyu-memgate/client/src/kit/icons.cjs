@@ -8,6 +8,7 @@ const { h } = require('../react.cjs')
 const PATHS = {
   chevron: 'M6 3.5 10.5 8 6 12.5',
   check: 'M3.5 8.5 6.5 11.5 12.5 4.5',
+  close: 'M4.5 4.5l7 7M11.5 4.5l-7 7',
   minus: 'M4 8h8',
   plus: 'M8 4v8M4 8h8',
   refresh: 'M13 8a5 5 0 1 1-1.5-3.6M13 3v2.5h-2.5',

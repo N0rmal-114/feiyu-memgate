@@ -1262,6 +1262,131 @@
   font-size: 12px;
 }
 
+/* Stored memories (Memories tab): the search line, a summary line with the choice of a store, the memories as rows
+   that open in place, and the pager. The text and the facts of a row are the core memory row's. */
+.fmg-mem__search,
+.fmg-mem__add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fmg-mem__search .fmg-input,
+.fmg-mem__add .fmg-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+}
+
+.fmg-mem__search .fmg-button,
+.fmg-mem__add .fmg-button {
+  flex: none;
+}
+
+.fmg-mem__summary,
+.fmg-mem__pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fmg-select {
+  width: auto;
+  max-width: 100%;
+}
+
+.fmg-mem {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 16px;
+}
+
+.fmg-mem__head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* A closed row shows at most three lines of its text; opening it shows the whole. */
+.fmg-mem__head[aria-expanded="false"] .fmg-core__text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+.fmg-mem__detail,
+.fmg-cues {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fmg-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fmg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 2px 0 9px;
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--fmg-sea-wash);
+  color: var(--fmg-sea-ink);
+  font-size: 12px;
+  line-height: 22px;
+}
+
+.fmg-chip__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.fmg-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  corner-shape: round;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.fmg-chip__remove:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@media (hover: hover) {
+  .fmg-chip__remove:hover:not(:disabled) {
+    background: var(--fmg-hover);
+  }
+}
+
 /* ------------------------------------------------------------------ narrow columns and calm motion */
 
 @container (max-width: 520px) {
@@ -1327,6 +1452,22 @@
   .fmg-core__row {
     grid-template-columns: minmax(0, 1fr);
     padding: 12px;
+  }
+
+  .fmg-mem {
+    padding: 12px;
+  }
+
+  .fmg-mem__search,
+  .fmg-mem__add {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .fmg-mem__search .fmg-input,
+  .fmg-mem__add .fmg-input {
+    flex: none;
+    width: 100%;
   }
 }
 

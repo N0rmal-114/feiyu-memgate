@@ -37,6 +37,11 @@ test('constants: the routes, names and addresses the page and the host half agre
     TRY_ROUTE: 'feiyu-memgate/try',
     CORE_ROUTE: 'feiyu-memgate/core',
     TRIAL_MAX_CHARS: 500,
+    MEMORIES_ROUTE: 'feiyu-memgate/memories',
+    MEMORIES_PAGE: 20,
+    MEMORIES_QUERY_MAX_CHARS: 200,
+    MAX_CUES: 6,
+    MAX_CUE_CHARS: 60,
     ART_ROUTE: 'feiyu-memgate/art/',
     SAVED_NOTE_MS: 2600,
     FEEDBACK_ENDPOINT: c.FEEDBACK_ENDPOINT,
@@ -48,7 +53,7 @@ test('constants: the routes, names and addresses the page and the host half agre
   // The one address outside the host the page may call: none, or an https address of the receiver.
   assert.ok(c.FEEDBACK_ENDPOINT === '' || /^https:\/\/[a-z0-9.-]+(\/[\w./-]*)?$/.test(c.FEEDBACK_ENDPOINT), c.FEEDBACK_ENDPOINT)
   for (const href of Object.values(LINKS)) assert.equal(new URL(href).protocol, 'https:')
-  for (const route of [c.STATUS_ROUTE, c.CHANGELOG_ROUTE, c.MODELS_ROUTE, c.CORE_ROUTE, c.ART_ROUTE]) assert.ok(!route.startsWith('/'), `${route} is document-relative`)
+  for (const route of [c.STATUS_ROUTE, c.CHANGELOG_ROUTE, c.MODELS_ROUTE, c.CORE_ROUTE, c.MEMORIES_ROUTE, c.ART_ROUTE]) assert.ok(!route.startsWith('/'), `${route} is document-relative`)
 })
 
 test('fields: the generated table is the one in src/config.js and INDEX names every field once', () => {
@@ -404,7 +409,7 @@ const LAYER_RULES = [
   [(id) => ['constants.cjs', 'fields.cjs', 'layout.cjs', 'react.cjs', 'clipboard.cjs'].includes(id), () => false, 'tables, the React entry and the clipboard require nothing of the page'],
   [(id) => id === 'i18n.cjs', (to) => to === 'fields.cjs', 'i18n.cjs: the field table only'],
   [(id) => id === 'net.cjs', (to) => to === 'constants.cjs', 'net.cjs: the constants only'],
-  [(id) => id === 'hooks.cjs', (to) => ['react.cjs', 'constants.cjs', 'net.cjs', 'clipboard.cjs'].includes(to), 'hooks.cjs: React, the constants, the calls and the clipboard; no view, kit or theme'],
+  [(id) => id === 'hooks.cjs', (to) => ['react.cjs', 'constants.cjs', 'net.cjs', 'clipboard.cjs'].includes(to) || to.startsWith('model/'), 'hooks.cjs: React, the constants, the calls, the clipboard and the pure model files (the cue rules of the Memories tab); no view, kit or theme'],
   [(id) => id.startsWith('model/'), (to) => to.startsWith('model/') || ['fields.cjs', 'layout.cjs', 'constants.cjs'].includes(to), 'model/*: other model files and the tables; no React, kit, view, theme or hooks'],
   [(id) => id.startsWith('theme/'), (to) => to.startsWith('theme/'), 'theme/*: theme/* only'],
   [(id) => id.startsWith('kit/'), (to) => to.startsWith('kit/') || ['react.cjs', 'theme/styles.cjs'].includes(to), 'kit/*: kit/*, react.cjs and theme/styles.cjs only'],
@@ -481,7 +486,7 @@ test('layout: tab ids and section ids are unique and do not meet the ids of the 
   const sectionIds = TABS.flatMap((tab) => tab.sections.map((section) => section.id))
   assert.equal(new Set(tabIds).size, tabIds.length)
   assert.equal(new Set(sectionIds).size, sectionIds.length)
-  for (const id of tabIds) assert.ok(!['overview', 'changelog', 'feedback'].includes(id), 'those three tabs are the page’s own')
+  for (const id of tabIds) assert.ok(!['overview', 'memories', 'changelog', 'feedback'].includes(id), 'those four tabs are the page’s own')
   for (const id of [...tabIds, ...sectionIds]) assert.match(id, /^[a-z]+$/)
 })
 

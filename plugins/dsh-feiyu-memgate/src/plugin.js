@@ -96,7 +96,7 @@ import { createTools, TOOL_REMEMBER, TOOL_SEARCH } from './tools.js'
 // What moved to its own file is still exported from here: the names the tests and the host entry know.
 export { PLUGIN_NAME, SOURCE_KIND, TOOL_REMEMBER, TOOL_SEARCH }
 export { captureBatches } from './capture.js'
-export { ART_FILES, ART_PATH, CHANGELOG_PATH, CORE_PATH, MODELS_PATH, STATUS_PATH, TRY_PATH } from './routes.js'
+export { ART_FILES, ART_PATH, CHANGELOG_PATH, CORE_PATH, MEMORIES_PATH, MODELS_PATH, STATUS_PATH, TRY_PATH } from './routes.js'
 export { localDate, localTime } from './time.js'
 
 // The row id of cordis.patch.yml. The profile entry id normally equals it; the Settings service is
@@ -1156,7 +1156,7 @@ export function createPlugin(ctx, config, deps = {}) {
   const clearCoreCache = () => {
     coreCache = null
   }
-  const { statusRoute, modelsRoute, tryRoute, coreRoute, changelogRoute, changelog, artRoute } = createRoutes({
+  const { statusRoute, modelsRoute, tryRoute, coreRoute, memoriesRoute, changelogRoute, changelog, artRoute } = createRoutes({
     service, log, status, setup, settings, client, clearCoreCache, version: VERSION, changelogFile: deps.changelogFile, artDir: deps.artDir,
   })
 
@@ -1351,6 +1351,7 @@ export function createPlugin(ctx, config, deps = {}) {
           scoped.effect(() => scoped.webServer.register(modelsRoute()))
           scoped.effect(() => scoped.webServer.register(tryRoute()))
           scoped.effect(() => scoped.webServer.register(coreRoute()))
+          scoped.effect(() => scoped.webServer.register(memoriesRoute()))
           scoped.effect(() => scoped.webServer.register(changelogRoute()))
           for (const name of ART_FILES) scoped.effect(() => scoped.webServer.register(artRoute(name)))
         })

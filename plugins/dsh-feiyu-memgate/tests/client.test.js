@@ -872,6 +872,233 @@ test('markCore: the log shows kinds only, never an id, a source, an account or t
     for (const word of ['secret-source', 'secret-id-88', 'secret-account', TOKEN]) assert.ok(!shown.includes(word), word)
   }))
 
+// ------------------------------------------------------------------ the owner's view of stored memories: listMemories, getMemory, setCues
+
+const LISTED = { source: 'memories', id: 'm-1', text: 'Lives in Hangzhou', length: 17, date: '2026-12-01', fields: { kind: 'event', event_date: '2026-11-30' }, cues: ['home town', 'West Lake'] }
+const STORE = { source: 'memories', count: 2, listable: true, cues: true }
+
+test('listMemories: POST /v1/memories/list with the speaker and only the keys that were given; the answer keeps the documented keys', () =>
+  withServer((req, res) => json(res, 200, {
+    memories: [
+      LISTED,
+      { source: 'memories', id: 'm-2', text: 'Long one', length: 900, cut: true, secret: 'dropped', fields: { speaker: 'dsh:local', junk: 'dropped', kind: 5 }, cues: ['  tea  ', 'tea', '', 'x'.repeat(61), 7] },
+      { source: 'memories', id: 'm-3', text: 'Plain', length: 5, date: 7, fields: {}, cues: [] },
+    ],
+    total: 57, offset: 20, stores: [STORE, { source: 'other', count: null, listable: false, cues: false, extra: 1 }], secret: 'dropped',
+  }), async (client, server) => {
+    assert.deepEqual(await client.listMemories({ speaker: 'dsh:local' }), {
+      ok: true,
+      memories: [
+        { ...LISTED, cut: false },
+        { source: 'memories', id: 'm-2', text: 'Long one', length: 900, cut: true, fields: { speaker: 'dsh:local' }, cues: ['tea'] },
+        { source: 'memories', id: 'm-3', text: 'Plain', length: 5, cut: false },
+      ],
+      total: 57,
+      offset: 20,
+      stores: [STORE, { source: 'other', count: null, listable: false, cues: false }],
+    })
+    const [req] = server.requests
+    assert.equal(req.method, 'POST')
+    assert.equal(req.url, '/v1/memories/list')
+    assert.equal(req.headers.authorization, `Bearer ${TOKEN}`)
+    assert.equal(req.raw.toString('utf8'), '{"speaker":"dsh:local"}', 'offset and limit are the gateway’s own defaults when not given')
+    server.requests.length = 0
+    await client.listMemories({ speaker: 'dsh:local', source: 'memories', query: '  杭州 ', offset: 40, limit: 50 })
+    assert.deepEqual(server.requests[0].json, { speaker: 'dsh:local', source: 'memories', query: '杭州', offset: 40, limit: 50 })
+    assert.ok(server.requests[0].raw.includes(Buffer.from('杭州')), 'UTF-8 as it is')
+    server.requests.length = 0
+    for (const query of [undefined, null, '', '   \n ']) {
+      await client.listMemories({ speaker: 'dsh:local', query, source: undefined, offset: 0 })
+      assert.deepEqual(server.requests.pop().json, { speaker: 'dsh:local', offset: 0 }, `query ${JSON.stringify(query)} is no key at all`)
+    }
+  }))
+
+test('listMemories: an answer that is not well formed is failed; an empty list is an answer', async () => {
+  const bad = [
+    {}, { memories: [], total: 0 }, { memories: 'x', total: 0, offset: 0, stores: [] }, { memories: [], total: -1, offset: 0, stores: [] }, { memories: [], total: 1.5, offset: 0, stores: [] },
+    { memories: [], total: '3', offset: 0, stores: [] }, { memories: [], total: 0, offset: -1, stores: [] }, { memories: [], total: 0, offset: 0, stores: 'x' }, 'not json',
+  ]
+  for (const body of bad) {
+    await withServer((req, res) => json(res, 200, body), async (client) => {
+      assert.deepEqual(await client.listMemories({ speaker: 'dsh:local' }), { ok: false, code: 'failed' }, JSON.stringify(body))
+    })
+  }
+  await withServer((req, res) => json(res, 200, {
+    memories: [null, 'x', {}, { source: 'm', id: 'a' }, { source: '', id: 'a', text: 't', length: 1 }, { source: 'm', id: '', text: 't', length: 1 }, { source: 'm', id: 'ok', text: 't' }, { source: 'm', id: 'b', text: 5, length: 1 }],
+    total: 8, offset: 0, stores: [null, 'x', { count: 1, listable: true, cues: true }, { source: 'm', count: -1, listable: 'yes', cues: 1 }],
+  }), async (client) => {
+    assert.deepEqual(await client.listMemories({ speaker: 'dsh:local' }), {
+      ok: true,
+      memories: [{ source: 'm', id: 'ok', text: 't', length: 1, cut: false }],
+      total: 8, offset: 0,
+      stores: [{ source: 'm', count: null, listable: false, cues: false }],
+    }, 'a row without a source, id or text is dropped; a missing length is the length of the text; a store the plugin cannot rely on is read as one that lists and keeps nothing')
+  })
+  await withServer((req, res) => json(res, 200, { memories: [], total: 0, offset: 0, stores: [] }), async (client) => {
+    assert.deepEqual(await client.listMemories({ speaker: 'dsh:local' }), { ok: true, memories: [], total: 0, offset: 0, stores: [] })
+  })
+})
+
+test("listMemories: 403, 404 and 405 are unsupported, everything else is failed, and a lost connection never throws", async () => {
+  const cases = [[403, 'forbidden', 'unsupported'], [404, 'not_found', 'unsupported'], [405, 'method_not_allowed', 'unsupported'], [400, 'bad_query', 'failed'], [401, 'unauthorized', 'failed'], [429, 'rate_limited', 'failed'], [500, 'internal', 'failed'], [503, 'unavailable', 'failed']]
+  for (const [status, code, expected] of cases) {
+    await withServer((req, res) => json(res, status, { error: 'x', code }), async (client) => {
+      assert.deepEqual(await client.listMemories({ speaker: 'dsh:local', timeoutMs: 1500 }), { ok: false, code: expected }, `${status} ${code}`)
+    })
+  }
+  await withServer((req) => req.socket.destroy(), async (client) => {
+    assert.deepEqual(await client.listMemories({ speaker: 'dsh:local', timeoutMs: 1500 }), { ok: false, code: 'failed' })
+  })
+  assert.deepEqual(await createClient({}).listMemories({ speaker: 'dsh:local' }), { ok: false, code: 'failed' })
+  assert.deepEqual(await createClient({ url: 'http://127.0.0.1:9', token: TOKEN }).listMemories(), { ok: false, code: 'failed' }, 'no arguments at all')
+})
+
+test('listMemories: a request the gateway would refuse is not sent', () =>
+  withServer((req, res) => json(res, 200, { memories: [], total: 0, offset: 0, stores: [] }), async (client, server, log) => {
+    const refused = [
+      { speaker: undefined }, { speaker: '' }, { speaker: 5 }, { speaker: 'x'.repeat(65) },
+      { source: '' }, { source: 5 }, { source: 's'.repeat(129) },
+      { query: 5 }, { query: 'q'.repeat(201) }, { query: ' ' + 'q'.repeat(201) },
+      { offset: -1 }, { offset: 1.5 }, { offset: '1' }, { offset: true }, { offset: 1000001 },
+      { limit: 0 }, { limit: 51 }, { limit: 2.5 }, { limit: '5' }, { limit: true },
+    ]
+    for (const extra of refused) assert.deepEqual(await client.listMemories({ speaker: 'dsh:local', ...extra }), { ok: false, code: 'failed' }, JSON.stringify(extra))
+    assert.equal(server.requests.length, 0, 'nothing leaves the machine')
+    assert.ok(log.lines.every((line) => /^memory list not sent: /.test(line)), 'one plain warning each')
+    for (const extra of [{ source: 's'.repeat(128) }, { query: 'q'.repeat(200) }, { query: '茶'.repeat(200) }, { offset: 1000000 }, { limit: 1 }, { limit: 50 }]) {
+      assert.equal((await client.listMemories({ speaker: 'dsh:local', ...extra })).ok, true, JSON.stringify(extra).slice(0, 40))
+    }
+    const controller = new AbortController()
+    controller.abort()
+    server.requests.length = 0
+    assert.deepEqual(await client.listMemories({ speaker: 'dsh:local', signal: controller.signal }), { ok: false, code: 'failed' })
+    assert.equal(server.requests.length, 0)
+  }))
+
+test('listMemories: the log shows kinds only, never a query, a source, an account or the token', () =>
+  withServer((req, res) => json(res, 503, { error: 'x', code: 'unavailable' }), async (client, server, log) => {
+    assert.deepEqual(await client.listMemories({ speaker: 'dsh:secret-account', source: 'secret-source', query: 'secret query' }), { ok: false, code: 'failed' })
+    assert.deepEqual(await client.listMemories({ speaker: 'dsh:secret-account', query: 'secret query '.repeat(30) }), { ok: false, code: 'failed' })
+    const shown = log.lines.join('\n')
+    assert.ok(shown.includes('http 503 unavailable'))
+    for (const word of ['secret-account', 'secret-source', 'secret query', TOKEN]) assert.ok(!shown.includes(word), word)
+  }))
+
+const WHOLE = { source: 'memories', id: 'm-1', text: 'Lives in Hangzhou, near the lake', length: 32, date: '2026-12-01', fields: { kind: 'event' }, cues: ['home town'] }
+
+test('getMemory: POST /v1/memories/get with the speaker, source and id; the answer keeps the documented keys and has no cut', () =>
+  withServer((req, res) => json(res, 200, { memory: { ...WHOLE, cut: true, secret: 'dropped' }, secret: 'dropped' }), async (client, server) => {
+    assert.deepEqual(await client.getMemory({ speaker: 'dsh:local', source: 'memories', id: 'm-1' }), { ok: true, memory: WHOLE })
+    const [req] = server.requests
+    assert.equal(req.method, 'POST')
+    assert.equal(req.url, '/v1/memories/get')
+    assert.equal(req.headers.authorization, `Bearer ${TOKEN}`)
+    assert.deepEqual(req.json, { speaker: 'dsh:local', source: 'memories', id: 'm-1' })
+    assert.deepEqual(await client.getMemory({ speaker: 'dsh:local', source: 's'.repeat(128), id: '茶'.repeat(512) }), { ok: true, memory: WHOLE }, 'the limits themselves are fine, in code points')
+  }))
+
+test("getMemory: the gateway's 404 unknown_memory is unknown, 403, 404 and 405 of the route are unsupported, the rest failed", async () => {
+  const ask = (client) => client.getMemory({ speaker: 'dsh:local', source: 'memories', id: 'm-1', timeoutMs: 1500 })
+  const cases = [[404, 'unknown_memory', 'unknown'], [403, 'forbidden', 'unsupported'], [404, 'not_found', 'unsupported'], [404, null, 'unsupported'], [405, 'method_not_allowed', 'unsupported'], [400, 'bad_id', 'failed'], [401, 'unauthorized', 'failed'], [500, 'internal', 'failed'], [503, 'unavailable', 'failed']]
+  for (const [status, code, expected] of cases) {
+    await withServer((req, res) => json(res, status, code === null ? 'not json' : { error: 'x', code }), async (client) => {
+      assert.deepEqual(await ask(client), { ok: false, code: expected }, `${status} ${code}`)
+    })
+  }
+  for (const body of [{}, { memory: null }, { memory: [] }, { memory: 'x' }, { memory: { source: 'memories', id: 'm-1' } }, { memory: { source: 'memories', id: 'm-1', text: 5 } }, { memory: { id: 'm-1', text: 't' } }, 'not json']) {
+    await withServer((req, res) => json(res, 200, body), async (client) => {
+      assert.deepEqual(await ask(client), { ok: false, code: 'failed' }, JSON.stringify(body))
+    })
+  }
+  await withServer((req) => req.socket.destroy(), async (client) => {
+    assert.deepEqual(await ask(client), { ok: false, code: 'failed' })
+  })
+  assert.deepEqual(await createClient({}).getMemory({ speaker: 'dsh:local', source: 'memories', id: 'm-1' }), { ok: false, code: 'failed' })
+  assert.deepEqual(await createClient({ url: 'http://127.0.0.1:9', token: TOKEN }).getMemory(), { ok: false, code: 'failed' }, 'no arguments at all')
+})
+
+test('getMemory: a request the gateway would refuse is not sent, and the log shows kinds only', () =>
+  withServer((req, res) => json(res, 404, { error: 'x', code: 'unknown_memory' }), async (client, server, log) => {
+    const good = { speaker: 'dsh:secret-account', source: 'secret-source', id: 'secret-id-88' }
+    const refused = [{ speaker: undefined }, { speaker: '' }, { speaker: 'x'.repeat(65) }, { source: '' }, { source: 5 }, { source: 's'.repeat(129) }, { id: '' }, { id: 5 }, { id: undefined }, { id: 'i'.repeat(513) }]
+    for (const extra of refused) assert.deepEqual(await client.getMemory({ ...good, ...extra }), { ok: false, code: 'failed' }, JSON.stringify(extra))
+    assert.equal(server.requests.length, 0, 'nothing leaves the machine')
+    assert.ok(log.lines.every((line) => /^memory get not sent: /.test(line)))
+    assert.deepEqual(await client.getMemory(good), { ok: false, code: 'unknown' })
+    const shown = log.lines.join('\n')
+    assert.ok(shown.includes('http 404 unknown_memory'))
+    for (const word of ['secret-source', 'secret-id-88', 'secret-account', TOKEN]) assert.ok(!shown.includes(word), word)
+  }))
+
+test('setCues: POST /v1/memories/cues with the cleaned list; the answer is the cues now stored, an empty list removes them', () =>
+  withServer((req, res, entry) => json(res, 200, { status: 'ok', cues: entry.json.cues }), async (client, server) => {
+    assert.deepEqual(await client.setCues({ speaker: 'dsh:local', source: 'memories', id: 'm-1', cues: ['  rain  ', 'umbrella', 'rain'] }), { ok: true, cues: ['rain', 'umbrella'] })
+    const [req] = server.requests
+    assert.equal(req.method, 'POST')
+    assert.equal(req.url, '/v1/memories/cues')
+    assert.equal(req.headers.authorization, `Bearer ${TOKEN}`)
+    assert.deepEqual(req.json, { speaker: 'dsh:local', source: 'memories', id: 'm-1', cues: ['rain', 'umbrella'] })
+    assert.deepEqual(await client.setCues({ speaker: 'dsh:local', source: 'memories', id: 'm-1', cues: [] }), { ok: true, cues: [] })
+    assert.deepEqual(server.requests[1].json.cues, [], 'an empty list is sent: it removes the cues')
+    const six = ['a', 'b', 'c', 'd', 'e', '茶'.repeat(60)]
+    assert.deepEqual(await client.setCues({ speaker: 'dsh:local', source: 's'.repeat(128), id: 'i'.repeat(512), cues: six }), { ok: true, cues: six })
+  }))
+
+test("setCues: the gateway's 404 unknown_memory is unknown, its 409 unsupported is cannot, 403, 404 and 405 of the route are unsupported, the rest failed", async () => {
+  const ask = (client) => client.setCues({ speaker: 'dsh:local', source: 'memories', id: 'm-1', cues: ['a'], timeoutMs: 1500 })
+  const cases = [
+    [404, 'unknown_memory', 'unknown'], [409, 'unsupported', 'cannot'],
+    [403, 'forbidden', 'unsupported'], [404, 'not_found', 'unsupported'], [404, null, 'unsupported'], [405, 'method_not_allowed', 'unsupported'],
+    [409, 'something_else', 'failed'], [400, 'bad_cues', 'failed'], [401, 'unauthorized', 'failed'], [500, 'internal', 'failed'], [502, 'backend_unavailable', 'failed'], [503, 'busy', 'failed'],
+  ]
+  for (const [status, code, expected] of cases) {
+    await withServer((req, res) => json(res, status, code === null ? 'not json' : { error: 'x', code }), async (client) => {
+      assert.deepEqual(await ask(client), { ok: false, code: expected }, `${status} ${code}`)
+    })
+  }
+  for (const body of [{}, { status: 'no', cues: [] }, { status: 'ok' }, { status: 'ok', cues: 'x' }, 'not json']) {
+    await withServer((req, res) => json(res, 200, body), async (client) => {
+      assert.deepEqual(await ask(client), { ok: false, code: 'failed' }, JSON.stringify(body))
+    })
+  }
+  await withServer((req, res) => json(res, 200, { status: 'ok', cues: ['kept', 5, '', 'kept'] }), async (client) => {
+    assert.deepEqual(await ask(client), { ok: true, cues: ['kept'] }, 'the answer is cleaned the way the page may rely on it')
+  })
+  await withServer((req) => req.socket.destroy(), async (client) => {
+    assert.deepEqual(await ask(client), { ok: false, code: 'failed' })
+  })
+  assert.deepEqual(await createClient({}).setCues({ speaker: 'dsh:local', source: 'memories', id: 'm-1', cues: [] }), { ok: false, code: 'failed' })
+  assert.deepEqual(await createClient({ url: 'http://127.0.0.1:9', token: TOKEN }).setCues(), { ok: false, code: 'failed' }, 'no arguments at all')
+})
+
+test('setCues: a list the gateway would refuse is not sent, and nothing unusable is cut away behind the caller’s back', () =>
+  withServer((req, res) => json(res, 200, { status: 'ok', cues: [] }), async (client, server, log) => {
+    const good = { speaker: 'dsh:secret-account', source: 'secret-source', id: 'secret-id-88', cues: ['secret cue'] }
+    const refused = [
+      { speaker: undefined }, { speaker: '' }, { speaker: 'x'.repeat(65) }, { source: '' }, { source: 's'.repeat(129) }, { source: 5 }, { id: '' }, { id: 'i'.repeat(513) }, { id: 5 },
+      { cues: undefined }, { cues: null }, { cues: 'secret cue' }, { cues: { 0: 'a', length: 1 } },
+      { cues: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] }, { cues: [5] }, { cues: ['ok', null] }, { cues: [''] }, { cues: ['   '] },
+      { cues: ['x'.repeat(61)] }, { cues: ['fine', 'x'.repeat(61)] }, { cues: ['two\nlines'] }, { cues: ['fine', 'a b'] },
+    ]
+    for (const extra of refused) assert.deepEqual(await client.setCues({ ...good, ...extra }), { ok: false, code: 'failed' }, JSON.stringify(extra))
+    assert.equal(server.requests.length, 0, 'nothing leaves the machine: a list that cleans to nothing never erases the cues')
+    assert.ok(log.lines.every((line) => /^memory cues not sent: /.test(line)))
+    const controller = new AbortController()
+    controller.abort()
+    assert.deepEqual(await client.setCues({ ...good, signal: controller.signal }), { ok: false, code: 'failed' })
+    assert.equal(server.requests.length, 0)
+    const shown = log.lines.join('\n')
+    for (const word of ['secret-source', 'secret-id-88', 'secret-account', 'secret cue', TOKEN]) assert.ok(!shown.includes(word), word)
+  }))
+
+test('setCues: a failed answer logs a kind only', () =>
+  withServer((req, res) => json(res, 409, { error: 'x', code: 'unsupported' }), async (client, server, log) => {
+    assert.deepEqual(await client.setCues({ speaker: 'dsh:secret-account', source: 'secret-source', id: 'secret-id-88', cues: ['secret cue'] }), { ok: false, code: 'cannot' })
+    const shown = log.lines.join('\n')
+    assert.ok(shown.includes('http 409 unsupported'))
+    for (const word of ['secret-source', 'secret-id-88', 'secret-account', 'secret cue', TOKEN]) assert.ok(!shown.includes(word), word)
+  }))
+
 // ------------------------------------------------------------------ excerpts of long memories
 
 test('recall: an excerpt of three non-negative integers survives, a malformed one is dropped and the item stays', () => {

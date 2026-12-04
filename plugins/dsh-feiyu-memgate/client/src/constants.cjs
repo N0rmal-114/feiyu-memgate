@@ -19,6 +19,13 @@ const TRY_ROUTE = 'feiyu-memgate/try'
 // { source, id, mark } is the owner's choice for one memory (src/routes.js). Asked when the tab is shown and
 // after a change, not polled.
 const CORE_ROUTE = 'feiyu-memgate/core'
+// The stored memories (Memories tab): POST { action: 'list' | 'get' | 'cues', ... } (src/routes.js). Everything goes in
+// the body, never into the address. Twenty memories to a page; the search text and the cues have the gateway's limits.
+const MEMORIES_ROUTE = 'feiyu-memgate/memories'
+const MEMORIES_PAGE = 20
+const MEMORIES_QUERY_MAX_CHARS = 200
+const MAX_CUES = 6
+const MAX_CUE_CHARS = 60
 // How long a sentence to try may be (the gateway's limit for a query).
 const TRIAL_MAX_CHARS = 500
 // The mascot's drawings: GET <ART_ROUTE><mood>.webp (src/plugin.js serves the files of client/art).
@@ -43,5 +50,5 @@ const LINKS = {
 
 module.exports = {
   NS, ROW_KEY, STATUS_ROUTE, STATUS_POLL_MS, CHANGELOG_ROUTE, MODELS_ROUTE, MODELS_POLL_MS, MODELS_BUSY_POLL_MS, TRY_ROUTE, CORE_ROUTE, TRIAL_MAX_CHARS,
-  ART_ROUTE, SAVED_NOTE_MS, FEEDBACK_ENDPOINT, FEEDBACK_TIMEOUT_MS, ID_PREFIX, LINKS,
+  MEMORIES_ROUTE, MEMORIES_PAGE, MEMORIES_QUERY_MAX_CHARS, MAX_CUES, MAX_CUE_CHARS, ART_ROUTE, SAVED_NOTE_MS, FEEDBACK_ENDPOINT, FEEDBACK_TIMEOUT_MS, ID_PREFIX, LINKS,
 }

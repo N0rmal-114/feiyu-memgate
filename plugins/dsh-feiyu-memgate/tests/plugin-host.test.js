@@ -8,7 +8,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createGatewayManager } from '../src/gateway.js'
-import { ART_FILES, ART_PATH, CHANGELOG_PATH, CORE_PATH, MODELS_PATH, ROW_ID, STATUS_PATH, TRY_PATH, applyPlugin } from '../src/plugin.js'
+import { ART_FILES, ART_PATH, CHANGELOG_PATH, CORE_PATH, MEMORIES_PATH, MODELS_PATH, ROW_ID, STATUS_PATH, TRY_PATH, applyPlugin } from '../src/plugin.js'
 import { migrationStateFile } from '../src/migrate.js'
 import { EMBED_SERVICE, EMBEDDINGS_KEY_ENV, keywordIndexFile } from '../src/tiers.js'
 import { OWNER, callRoute, createFakeHost, fakeClients, fakeConnection, fakeManagers, preStepPayload, tick, volatile } from './helpers/fake-host.js'
@@ -356,7 +356,7 @@ test('the page routes come and go with the web server', async () => {
   const { host } = setup()
   assert.equal(host.routes.size, 0)
   host.useWebServer()
-  const all = [CHANGELOG_PATH, CORE_PATH, MODELS_PATH, STATUS_PATH, TRY_PATH, ...ART_FILES.map((name) => ART_PATH + name)]
+  const all = [CHANGELOG_PATH, CORE_PATH, MEMORIES_PATH, MODELS_PATH, STATUS_PATH, TRY_PATH, ...ART_FILES.map((name) => ART_PATH + name)]
   assert.deepEqual([...host.routes.keys()].sort(), all.sort())
   host.unprovide('webServer')
   host.useWebServer()
@@ -667,6 +667,194 @@ test('the core route: the status route stays free of memory text, whatever the c
   await getCore(route)
   const status = await callRoute(host.routes.get(STATUS_PATH), { peer: OWNER })
   for (const text of [CORE_ITEM.text, CORE_ADDED.text, CORE_DETAIL.leftOut[0].text, CORE_ITEM.id, 'dsh:local']) assert.ok(!status.body.includes(text), text)
+})
+
+// ------------------------------------------------------------------ the memories route (the Memories tab)
+
+const LISTING = {
+  ok: true,
+  memories: [{ source: 'memories', id: 'm-1', text: 'Drinks oolong in the morning', length: 28, cut: false, date: '2026-11-01', cues: ['tea'] }],
+  total: 1, offset: 0,
+  stores: [{ source: 'memories', count: 1, listable: true, cues: true }],
+}
+const WHOLE_MEMORY = { source: 'memories', id: 'm-1', text: 'Drinks oolong in the morning', length: 28, date: '2026-11-01', fields: { kind: 'event' }, cues: ['tea'] }
+
+function memoriesSetup({ handlers, values } = {}) {
+  const clients = fakeClients(handlers)
+  const made = setup({
+    services: ['webServer'],
+    values: { gateway: { mode: 'external' }, external: EXTERNAL, ...values },
+    deps: { createClient: clients.createClient },
+  })
+  return { ...made, clients, route: made.host.routes.get(MEMORIES_PATH) }
+}
+const memories = (route, body, extra = {}) => callRoute(route, { method: 'POST', peer: OWNER, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), ...extra })
+const answerOf = (response) => JSON.parse(response.body)
+const memoryCalls = (clients) => clients.calls.listMemories.length + clients.calls.getMemory.length + clients.calls.setCues.length
+
+test('the memories route: a POST route owner only, nothing else is allowed, never cached', async () => {
+  const { route, clients } = memoriesSetup()
+  assert.equal(MEMORIES_PATH, '/feiyu-memgate/memories')
+  assert.equal(route.kind, 'exact')
+  assert.equal(route.auth, 'required')
+  assert.equal(route.path, '/feiyu-memgate/memories')
+  const guest = await memories(route, { action: 'list' }, { peer: { principal: { kind: 'guest' } } })
+  assert.equal(guest.status, 403)
+  assert.deepEqual(answerOf(guest), { code: 'forbidden', message: 'owner access required' })
+  assert.equal((await memories(route, { action: 'list' }, { peer: undefined })).status, 503)
+  for (const method of ['GET', 'HEAD', 'PUT', 'DELETE', 'PATCH']) {
+    const refused = await callRoute(route, { method, peer: OWNER })
+    assert.equal(refused.status, 405, method)
+    assert.equal(refused.headers.allow, 'POST')
+    if (method !== 'HEAD') assert.deepEqual(answerOf(refused), { code: 'method-not-allowed' })
+  }
+  assert.equal(memoryCalls(clients), 0, 'no refusal reached the gateway')
+  const ok = await memories(route, { action: 'list' })
+  assert.equal(ok.status, 200)
+  assert.equal(ok.headers['cache-control'], 'no-store')
+  assert.equal(ok.headers['content-type'], 'application/json; charset=utf-8')
+})
+
+test('the memories route: list sends the account and only the keys given, and passes the answer on', async () => {
+  const { route, clients, host } = memoriesSetup({ handlers: { listMemories: async () => ({ ...LISTING, secret: 'dropped' }) } })
+  const answer = await memories(route, { action: 'list' })
+  assert.equal(answer.status, 200)
+  assert.deepEqual(answerOf(answer), LISTING)
+  assert.deepEqual(clients.calls.listMemories[0].opts, { speaker: 'dsh:local' })
+  await memories(route, { action: 'list', query: '杭州', source: 'memories', offset: 40, limit: 50, extra: 'ignored' })
+  assert.deepEqual(clients.calls.listMemories[1].opts, { speaker: 'dsh:local', query: '杭州', source: 'memories', offset: 40, limit: 50 })
+  await memories(route, { action: 'list', query: '', offset: 0, limit: 1 })
+  assert.deepEqual(clients.calls.listMemories[2].opts, { speaker: 'dsh:local', query: '', offset: 0, limit: 1 })
+  assert.equal(host.logs.length, 0, 'nothing about the memories or the query is logged')
+})
+
+test('the memories route: the account is the one of the setting', async () => {
+  const { route, clients } = memoriesSetup({ values: { advanced: { language: 'en', speakerAccount: 'dsh:fish' } } })
+  await memories(route, { action: 'list' })
+  await memories(route, { action: 'get', source: 'memories', id: 'm-1' })
+  await memories(route, { action: 'cues', source: 'memories', id: 'm-1', cues: [] })
+  assert.deepEqual([clients.calls.listMemories[0].opts.speaker, clients.calls.getMemory[0].opts.speaker, clients.calls.setCues[0].opts.speaker], ['dsh:fish', 'dsh:fish', 'dsh:fish'])
+})
+
+test('the memories route: get sends the source and id and answers the memory', async () => {
+  const { route, clients, host } = memoriesSetup({ handlers: { getMemory: async () => ({ ok: true, memory: WHOLE_MEMORY }) } })
+  const answer = await memories(route, { action: 'get', source: 'memories', id: 'm-1' })
+  assert.equal(answer.status, 200)
+  assert.deepEqual(answerOf(answer), { ok: true, memory: WHOLE_MEMORY })
+  assert.deepEqual(clients.calls.getMemory[0].opts, { speaker: 'dsh:local', source: 'memories', id: 'm-1' })
+  assert.equal(host.logs.length, 0)
+})
+
+test('the memories route: cues sends the list (an empty one removes) and answers the cues now stored', async () => {
+  const { route, clients, host } = memoriesSetup({ handlers: { setCues: async (opts) => ({ ok: true, cues: opts.cues }) } })
+  assert.deepEqual(answerOf(await memories(route, { action: 'cues', source: 'memories', id: 'm-1', cues: ['rain', 'umbrella'] })), { ok: true, cues: ['rain', 'umbrella'] })
+  assert.deepEqual(answerOf(await memories(route, { action: 'cues', source: 'memories', id: 'm-1', cues: [] })), { ok: true, cues: [] })
+  assert.deepEqual(clients.calls.setCues.map((c) => c.opts), [
+    { speaker: 'dsh:local', source: 'memories', id: 'm-1', cues: ['rain', 'umbrella'] },
+    { speaker: 'dsh:local', source: 'memories', id: 'm-1', cues: [] },
+  ])
+  assert.equal(host.logs.length, 0)
+})
+
+test('the memories route: what could not be done is a 200 with a code, and anything new reads as failed', async () => {
+  const all = { listMemories: ['unsupported', 'failed'], getMemory: ['unsupported', 'unknown', 'failed'], setCues: ['unsupported', 'unknown', 'cannot', 'failed'] }
+  const bodies = {
+    listMemories: { action: 'list' },
+    getMemory: { action: 'get', source: 'memories', id: 'm-1' },
+    setCues: { action: 'cues', source: 'memories', id: 'm-1', cues: ['a'] },
+  }
+  for (const [name, codes] of Object.entries(all)) {
+    for (const code of codes) {
+      const { route } = memoriesSetup({ handlers: { [name]: async () => ({ ok: false, code }) } })
+      const response = await memories(route, bodies[name])
+      assert.equal(response.status, 200)
+      assert.deepEqual(answerOf(response), { ok: false, code }, `${name} ${code}`)
+    }
+    for (const odd of [{ ok: false, code: 'something-new' }, { ok: false }, null, undefined, { ok: 'yes' }]) {
+      const { route } = memoriesSetup({ handlers: { [name]: async () => odd } })
+      assert.deepEqual(answerOf(await memories(route, bodies[name])), { ok: false, code: 'failed' }, `${name} ${JSON.stringify(odd)}`)
+    }
+  }
+  // A code that belongs to another action is not passed on.
+  const { route } = memoriesSetup({ handlers: { listMemories: async () => ({ ok: false, code: 'cannot' }) } })
+  assert.deepEqual(answerOf(await memories(route, { action: 'list' })), { ok: false, code: 'failed' })
+})
+
+test('the memories route: no gateway yet is unavailable, whatever the action, and nothing is called', async () => {
+  const none = memoriesSetup({ values: { external: { url: '', token: '' } } })
+  for (const body of [{ action: 'list' }, { action: 'get', source: 'memories', id: 'm-1' }, { action: 'cues', source: 'memories', id: 'm-1', cues: [] }]) {
+    const response = await memories(none.route, body)
+    assert.equal(response.status, 200)
+    assert.deepEqual(answerOf(response), { ok: false, code: 'unavailable' }, body.action)
+  }
+  assert.equal(memoryCalls(none.clients), 0)
+  // A body that does not fit is refused first, with or without a gateway.
+  assert.equal((await memories(none.route, { action: 'nope' })).status, 400)
+})
+
+test('the memories route: an exception is failed and logs its kind only', async () => {
+  const secret = 'Has a secret black cat'
+  const boom = async () => { throw new TypeError(`broke on ${secret}`) }
+  const { route, host } = memoriesSetup({ handlers: { listMemories: boom, getMemory: boom, setCues: boom } })
+  for (const body of [{ action: 'list', query: secret }, { action: 'get', source: 'memories', id: 'secret-id' }, { action: 'cues', source: 'memories', id: 'secret-id', cues: [secret.slice(0, 30)] }]) {
+    const response = await memories(route, body)
+    assert.equal(response.status, 200)
+    assert.deepEqual(answerOf(response), { ok: false, code: 'failed' })
+  }
+  const warned = host.logs.filter((l) => l.level === 'warn').map((l) => l.text)
+  assert.equal(warned.length, 3)
+  for (const text of warned) assert.ok(/memories/.test(text) && !text.includes('secret') && !text.includes('dsh:local'), text)
+})
+
+test('the memories route: a body that does not fit is a 400 bad-request and never reaches the gateway', async () => {
+  const { route, clients } = memoriesSetup()
+  const good = { source: 'memories', id: 'm-1' }
+  const bodies = [
+    {}, [], 'list', null, 7, { action: 'delete' }, { action: 5 }, { action: 'LIST' }, { action: undefined },
+    { action: 'list', query: 5 }, { action: 'list', query: null }, { action: 'list', query: 'q'.repeat(201) }, { action: 'list', source: 5 }, { action: 'list', source: '' }, { action: 'list', source: null }, { action: 'list', source: 's'.repeat(129) },
+    { action: 'list', offset: -1 }, { action: 'list', offset: 1.5 }, { action: 'list', offset: '1' }, { action: 'list', offset: null }, { action: 'list', offset: true }, { action: 'list', offset: 1000001 },
+    { action: 'list', limit: 0 }, { action: 'list', limit: 51 }, { action: 'list', limit: 2.5 }, { action: 'list', limit: '5' }, { action: 'list', limit: null },
+    { action: 'get' }, { action: 'get', ...good, id: '' }, { action: 'get', ...good, id: 5 }, { action: 'get', ...good, source: '' }, { action: 'get', ...good, source: ['memories'] },
+    { action: 'get', ...good, source: 's'.repeat(129) }, { action: 'get', ...good, id: 'i'.repeat(513) }, { action: 'get', source: 'memories' },
+    { action: 'cues', ...good }, { action: 'cues', ...good, cues: null }, { action: 'cues', ...good, cues: 'tea' }, { action: 'cues', ...good, cues: { 0: 'tea', length: 1 } },
+    { action: 'cues', ...good, cues: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] }, { action: 'cues', ...good, cues: [5] }, { action: 'cues', ...good, cues: [null] }, { action: 'cues', ...good, cues: [''] },
+    { action: 'cues', ...good, cues: ['   '] }, { action: 'cues', ...good, cues: ['x'.repeat(61)] }, { action: 'cues', ...good, cues: ['two\nlines'] },
+    { action: 'cues', ...good, id: '', cues: [] }, { action: 'cues', ...good, source: 5, cues: [] }, { action: 'cues', cues: [] },
+  ]
+  for (const body of bodies) {
+    const response = await memories(route, body)
+    assert.equal(response.status, 400, JSON.stringify(body)?.slice(0, 80))
+    assert.deepEqual(answerOf(response), { code: 'bad-request' })
+  }
+  assert.equal(memoryCalls(clients), 0)
+  // The limits themselves are fine, counted in code points.
+  for (const body of [
+    { action: 'list', query: 'q'.repeat(200) }, { action: 'list', query: '茶'.repeat(200) }, { action: 'list', source: '茶'.repeat(128) }, { action: 'list', offset: 1000000, limit: 50 }, { action: 'list', limit: 1 },
+    { action: 'get', source: '茶'.repeat(128), id: '茶'.repeat(512) }, { action: 'cues', source: 's'.repeat(128), id: 'i'.repeat(512), cues: ['a', 'b', 'c', 'd', 'e', '茶'.repeat(60)] },
+  ]) assert.equal((await memories(route, body)).status, 200, JSON.stringify(body).slice(0, 60))
+  assert.equal(clients.calls.listMemories.length, 5)
+  assert.equal(clients.calls.getMemory.length, 1)
+  assert.equal(clients.calls.setCues.length, 1)
+})
+
+test('the memories route: 415 for another content type, 413 above 8 KiB, 400 bad-json for text that is not JSON', async () => {
+  const { route, clients } = memoriesSetup()
+  const wrongType = await callRoute(route, { method: 'POST', peer: OWNER, headers: { 'content-type': 'text/plain' }, body: '{}' })
+  assert.deepEqual([wrongType.status, answerOf(wrongType).code], [415, 'unsupported-media-type'])
+  const big = await callRoute(route, { method: 'POST', peer: OWNER, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'list', query: 'a'.repeat(9000) }) })
+  assert.deepEqual([big.status, answerOf(big).code], [413, 'too-large'])
+  const broken = await callRoute(route, { method: 'POST', peer: OWNER, headers: { 'content-type': 'application/json' }, body: '{nope' })
+  assert.deepEqual([broken.status, answerOf(broken).code], [400, 'bad-json'])
+  assert.equal(memoryCalls(clients), 0)
+})
+
+test('the memories route: the status route stays free of memory text, whatever the memories route has read', async () => {
+  const { host, route, plugin } = memoriesSetup({ handlers: { listMemories: async () => LISTING, getMemory: async () => ({ ok: true, memory: WHOLE_MEMORY }) } })
+  await plugin.settled()
+  await memories(route, { action: 'list', query: 'oolong' })
+  await memories(route, { action: 'get', source: 'memories', id: 'm-1' })
+  const status = await callRoute(host.routes.get(STATUS_PATH), { peer: OWNER })
+  for (const text of [WHOLE_MEMORY.text, 'm-1', 'oolong', 'dsh:local']) assert.ok(!status.body.includes(text), text)
 })
 
 test('a broken probe or count degrades to unknown values', async () => {
@@ -1029,7 +1217,7 @@ test('the identity key of the managed gateway is in no route answer, no status a
   const seen = []
   seen.push(JSON.stringify(await plugin.status()))
   seen.push(JSON.stringify(plugin.migration()))
-  for (const path of [STATUS_PATH, TRY_PATH, MODELS_PATH, CHANGELOG_PATH, CORE_PATH]) {
+  for (const path of [STATUS_PATH, TRY_PATH, MODELS_PATH, CHANGELOG_PATH, CORE_PATH, MEMORIES_PATH]) {
     const route = host.routes.get(path)
     for (const method of ['GET', 'POST']) {
       const answer = await callRoute(route, { method, peer: OWNER, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: 'What tea do I like in the morning?' }) })

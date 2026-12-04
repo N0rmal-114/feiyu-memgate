@@ -3,13 +3,15 @@
 // The React hooks that talk to the host half: useStatus (polled), useChangelog (read once) and
 // useModels (polled, plus the clicks of the model list); useCopy, which talks to the clipboard;
 // useSend, which posts a feedback report to the project's receiver; useTrial, which asks for one
-// recall to be explained; and useCore, which keeps the core memory and the owner's marks.
+// recall to be explained; useCore, which keeps the core memory and the owner's marks; and useMemories, which keeps the
+// memory list, the open memory and the cue edits of the Memories tab.
 // They own the timers and the "still mounted" flag; they know nothing about how the data is drawn.
 
 const { useEffect, useRef, useState } = require('./react.cjs')
 const { STATUS_POLL_MS, MODELS_POLL_MS, MODELS_BUSY_POLL_MS, SAVED_NOTE_MS } = require('./constants.cjs')
 const { copyText } = require('./clipboard.cjs')
-const { fetchStatus, fetchChangelog, fetchModels, postModels, fetchCore, postCore, sendFeedback } = require('./net.cjs')
+const { fetchStatus, fetchChangelog, fetchModels, postModels, fetchCore, postCore, fetchMemories, fetchMemory, postCues, sendFeedback } = require('./net.cjs')
+const { addCue, canSave, keepsCues, listBody, removeCue, searchText, storedCues, withCues } = require('./model/memories.cjs')
 
 /** The changelog, read once when the page mounts: { loading, data }; data stays null when the read failed. */
 function useChangelog(fetchImpl) {
@@ -298,4 +300,164 @@ function useCore(fetchImpl, active) {
   }
 }
 
-module.exports = { useChangelog, useStatus, useModels, useCopy, useSend, useTrial, useCore }
+const IDLE_DETAIL = { phase: 'idle', memory: null, code: null }
+const IDLE_SAVE = { phase: 'idle', code: null }
+const NO_DRAFT = { cues: [], input: '' }
+
+/**
+ * The stored memories of the Memories tab: one page of the list, the one memory that is open and the draft of its cues.
+ *   phase    'idle' (nothing asked yet) | 'loading' | 'done' | 'failed'
+ *   answer   the list answer while `phase` is 'done'; kept on screen while the next page is read
+ *   code     why the last read failed ('unavailable', 'unsupported', 'failed'), or null
+ *   text     what is typed in the search box; query, source, offset are what the list shows now
+ *   open     null, or { key, source, id } of the memory that is open (one at a time)
+ *   detail   { phase: 'idle' | 'loading' | 'done' | 'failed', memory, code } of the open memory's whole text
+ *   edit     { cues, input }: the draft of the open memory's cues and the cue being typed
+ *   save     { phase: 'idle' | 'saving' | 'saved' | 'failed', code } of the last save of the cues
+ * Calls: setText, search, clear, setSource, goTo(offset), reload, toggle(row), setInput, add, remove(index), revert, saveCues.
+ * The list is read when `active` first becomes true and after a search, a page change, a store change or reload();
+ * it is not polled. An older answer never replaces a newer one. A new read of the list closes the open memory.
+ * `noteMs` is how long "saved" stays. The page keeps this state so that looking at another tab loses nothing.
+ */
+function useMemories(fetchImpl, active, noteMs) {
+  const [state, setState] = useState(() => ({
+    phase: 'idle', answer: null, code: null, text: '', query: '', source: null, offset: 0, open: null, detail: IDLE_DETAIL, edit: NO_DRAFT, save: IDLE_SAVE,
+  }))
+  const alive = useRef(true)
+  const latest = useRef(null)
+  if (latest.current === null) latest.current = state
+  const listTicket = useRef(0)
+  const detailTicket = useRef(0)
+  const saving = useRef(false)
+  const started = useRef(false)
+  const note = useRef(null)
+  const load = useRef(null)
+  const patch = (changes) => {
+    latest.current = Object.assign({}, latest.current, typeof changes === 'function' ? changes(latest.current) : changes)
+    if (alive.current) setState(latest.current)
+  }
+  const failure = (answer) => (answer && typeof answer.code === 'string' ? answer.code : 'failed')
+  load.current = (next) => {
+    const mine = listTicket.current + 1
+    listTicket.current = mine
+    detailTicket.current += 1
+    const view = Object.assign({ query: latest.current.query, source: latest.current.source, offset: latest.current.offset }, next)
+    patch({ phase: 'loading', code: null, query: view.query, source: view.source, offset: view.offset, open: null, detail: IDLE_DETAIL, edit: NO_DRAFT, save: IDLE_SAVE })
+    return fetchMemories(fetchImpl, listBody(view)).then(
+      (answer) => (answer && answer.ok === true ? { phase: 'done', answer, code: null } : { phase: 'failed', answer: null, code: failure(answer) }),
+      () => ({ phase: 'failed', answer: null, code: 'failed' }),
+    ).then((result) => {
+      if (listTicket.current === mine) patch(result)
+    })
+  }
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+      if (note.current !== null) clearTimeout(note.current)
+    }
+  }, [])
+  useEffect(() => {
+    if (active && !started.current) {
+      started.current = true
+      load.current({})
+    }
+  }, [active])
+
+  const editable = () => latest.current.open !== null && latest.current.detail.phase === 'done' && !saving.current
+  const edited = (draft) => {
+    patch({ edit: draft, save: IDLE_SAVE })
+    return true
+  }
+
+  const toggle = (row) => {
+    if (latest.current.open && latest.current.open.key === row.key) {
+      detailTicket.current += 1
+      patch({ open: null, detail: IDLE_DETAIL, edit: NO_DRAFT, save: IDLE_SAVE })
+      return
+    }
+    const mine = detailTicket.current + 1
+    detailTicket.current = mine
+    patch({ open: { key: row.key, source: row.source, id: row.id }, detail: { phase: 'loading', memory: null, code: null }, edit: { cues: row.cues.slice(), input: '' }, save: IDLE_SAVE })
+    fetchMemory(fetchImpl, { source: row.source, id: row.id }).then(
+      (answer) => (answer && answer.ok === true && answer.memory !== null && typeof answer.memory === 'object'
+        ? { phase: 'done', memory: answer.memory, code: null }
+        : { phase: 'failed', memory: null, code: failure(answer) }),
+      () => ({ phase: 'failed', memory: null, code: 'failed' }),
+    ).then((result) => {
+      if (detailTicket.current !== mine) return
+      patch((previous) => ({ detail: result, edit: result.phase === 'done' ? { cues: storedCues(result.memory), input: '' } : previous.edit }))
+    })
+  }
+
+  const save = () => {
+    const now = latest.current
+    if (!editable() || !keepsCues(now.answer, now.open.source) || !canSave(storedCues(now.detail.memory), now.edit.cues)) return Promise.resolve(false)
+    const target = now.open
+    saving.current = true
+    patch({ save: { phase: 'saving', code: null } })
+    const finish = (result) => {
+      saving.current = false
+      const here = latest.current.open !== null && latest.current.open.key === target.key
+      if (result.ok) {
+        const stored = result.cues
+        patch((previous) => Object.assign({ answer: withCues(previous.answer, target.key, stored) }, here ? {
+          detail: { phase: 'done', memory: Object.assign({}, previous.detail.memory, { cues: stored }), code: null },
+          edit: { cues: stored, input: previous.edit.input },
+          save: { phase: 'saved', code: null },
+        } : {}))
+        if (here) {
+          if (note.current !== null) clearTimeout(note.current)
+          note.current = setTimeout(() => { patch((previous) => (previous.save.phase === 'saved' ? { save: IDLE_SAVE } : {})) }, typeof noteMs === 'number' ? noteMs : SAVED_NOTE_MS)
+        }
+        return true
+      }
+      if (here) patch({ save: { phase: 'failed', code: result.code } })
+      return false
+    }
+    return postCues(fetchImpl, { source: target.source, id: target.id, cues: now.edit.cues }).then(
+      (answer) => finish(answer && answer.ok === true && Array.isArray(answer.cues) ? { ok: true, cues: storedCues(answer) } : { ok: false, code: failure(answer) }),
+      () => finish({ ok: false, code: 'failed' }),
+    )
+  }
+
+  return {
+    phase: state.phase,
+    answer: state.answer,
+    code: state.code,
+    text: state.text,
+    query: state.query,
+    source: state.source,
+    offset: state.offset,
+    open: state.open,
+    detail: state.detail,
+    edit: state.edit,
+    save: state.save,
+    setText: (text) => patch({ text }),
+    search: () => {
+      const query = searchText(latest.current.text)
+      if (query === null) return Promise.resolve(false)
+      return load.current({ query, offset: 0 }).then(() => true)
+    },
+    clear: () => {
+      patch({ text: '' })
+      return load.current({ query: '', offset: 0 })
+    },
+    setSource: (source) => load.current({ source: typeof source === 'string' && source !== '' ? source : null, offset: 0 }),
+    goTo: (offset) => (Number.isInteger(offset) && offset >= 0 ? load.current({ offset }) : Promise.resolve()),
+    reload: () => load.current({}),
+    toggle,
+    setInput: (input) => (editable() ? edited({ cues: latest.current.edit.cues, input }) : false),
+    add: () => {
+      if (!editable()) return false
+      const next = addCue(latest.current.edit.cues, latest.current.edit.input)
+      edited({ cues: next.cues, input: next.input })
+      return next.added
+    },
+    remove: (index) => (editable() ? edited({ cues: removeCue(latest.current.edit.cues, index), input: latest.current.edit.input }) : false),
+    revert: () => (editable() ? edited({ cues: storedCues(latest.current.detail.memory), input: '' }) : false),
+    saveCues: save,
+  }
+}
+
+module.exports = { useChangelog, useStatus, useModels, useCopy, useSend, useTrial, useCore, useMemories }

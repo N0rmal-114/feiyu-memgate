@@ -234,3 +234,76 @@ test('real gateway, hybrid endpoint store: both files hold the same refs, recall
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 })
+
+// ------------------------------------------------------------------ the owner's view of the store
+
+test('real gateway, generated configuration: the owner lists, searches and reads memories and changes one\'s cues; another account is refused', { skip: HYBRID_SKIP, timeout: 120000 }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-memgate-e2e-manage-'))
+  const port = await freePort()
+  const settings = readConfig({ advanced: { redaction: false } })
+  const { text, env } = gatewayConfig({ port, dataDir: dir, settings })
+  const configPath = path.join(dir, 'gateway.toml')
+  fs.writeFileSync(configPath, text)
+  const code = `import sys; sys.path.insert(0, ${JSON.stringify(path.resolve(SRC))}); from feiyu_memgate.cli import main; sys.exit(main())`
+  const child = spawn(PYTHON, ['-I', '-B', '-c', code, 'serve', '--config', configPath], {
+    env: { ...process.env, ...env, [TOKEN_ENV]: TOKEN, [IDENTITY_KEY_ENV]: 'cd'.repeat(32), PYTHONIOENCODING: 'utf-8' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  })
+  let output = ''
+  child.stdout.on('data', (d) => { output += d })
+  child.stderr.on('data', (d) => { output += d })
+  let exited = false
+  child.on('exit', () => { exited = true })
+  child.on('error', (error) => { exited = true; output += `could not start ${PYTHON}: ${error.message}\n` })
+  const client = createClient({ url: `http://127.0.0.1:${port}`, token: TOKEN })
+  const speaker = 'dsh:local'
+  try {
+    let health = null
+    for (let i = 0; i < 100 && !health && !exited; i++) {
+      health = await client.health({ timeoutMs: 500 })
+      if (!health) await sleep(150)
+    }
+    assert.ok(health, 'the gateway did not come up with the generated configuration:\n' + output.slice(0, 2000))
+
+    const long = 'The user keeps a long note about the garden. ' + 'It goes on about the roses and the pond. '.repeat(12)
+    assert.equal(await client.rememberStatus('The user loves ice cream after work', { speaker, cues: ['sweltering afternoon'] }), 'saved')
+    assert.equal(await client.rememberStatus(long.trim(), { speaker }), 'saved')
+
+    const all = await client.listMemories({ speaker })
+    assert.equal(all.ok, true, JSON.stringify(all))
+    assert.equal(all.total, 2)
+    assert.equal(all.stores.length, 1)
+    assert.deepEqual({ count: all.stores[0].count, listable: all.stores[0].listable, cues: all.stores[0].cues }, { count: 2, listable: true, cues: true })
+    const iceCream = all.memories.find((m) => m.text.includes('ice cream'))
+    const garden = all.memories.find((m) => m.text.includes('garden'))
+    assert.deepEqual(iceCream.cues, ['sweltering afternoon'])
+    assert.equal(iceCream.cut, false)
+    assert.equal(garden.cut, true)
+    assert.equal([...garden.text].length, 300)
+    assert.equal(garden.length, [...long.trim()].length)
+
+    const byCue = await client.listMemories({ speaker, query: 'SWELTERING' })
+    assert.deepEqual(byCue.memories.map((m) => m.id), [iceCream.id], 'a search reads the cues too, whatever the case')
+    assert.equal((await client.listMemories({ speaker, query: 'nothing like this is stored' })).total, 0)
+
+    const whole = await client.getMemory({ speaker, source: garden.source, id: garden.id })
+    assert.equal(whole.ok, true)
+    assert.equal(whole.memory.text, long.trim())
+
+    const changed = await client.setCues({ speaker, source: garden.source, id: garden.id, cues: ['weekend in the yard', 'watering the plants'] })
+    assert.deepEqual(changed, { ok: true, cues: ['weekend in the yard', 'watering the plants'] })
+    assert.deepEqual((await client.getMemory({ speaker, source: garden.source, id: garden.id })).memory.cues, ['weekend in the yard', 'watering the plants'])
+    assert.equal((await client.getMemory({ speaker, source: garden.source, id: garden.id })).memory.text, long.trim(), 'the text is untouched')
+    assert.deepEqual(await client.setCues({ speaker, source: iceCream.source, id: iceCream.id, cues: [] }), { ok: true, cues: [] })
+    assert.equal((await client.getMemory({ speaker, source: iceCream.source, id: iceCream.id })).memory.cues, undefined)
+
+    assert.deepEqual(await client.getMemory({ speaker, source: garden.source, id: 'no-such-id' }), { ok: false, code: 'unknown' })
+    assert.deepEqual(await client.setCues({ speaker, source: garden.source, id: 'no-such-id', cues: ['a cue'] }), { ok: false, code: 'unknown' })
+    assert.deepEqual(await client.listMemories({ speaker: 'dsh:someone-else' }), { ok: false, code: 'unsupported' })
+  } finally {
+    child.kill()
+    await new Promise((resolve) => (exited ? resolve() : child.once('exit', resolve)))
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  }
+})

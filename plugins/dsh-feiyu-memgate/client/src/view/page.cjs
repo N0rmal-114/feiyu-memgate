@@ -8,8 +8,10 @@
 //   open    which folding groups of the Advanced tab are open
 //   report  the feedback a person is writing (view/feedback.cjs), kept while they look at other tabs
 //   trial   the sentence being tried and the last answer (view/trial.cjs), kept the same way
-//   core    the core memory and the owner's marks (hooks.cjs useCore), read while the Retrieval tab is shown;
-//           the panel of core memory and the recall trial both use it
+//   core    the core memory and the owner's marks (hooks.cjs useCore), read while the Retrieval tab or the
+//           Memories tab is shown; the panel of core memory, the recall trial and the Memories tab all use it
+//   memories  the stored memories (hooks.cjs useMemories): the page of the list, the open memory and the draft of
+//           its cues, kept while a person looks at other tabs; read when the Memories tab is first shown
 //
 // The page keeps its shape whatever the settings form is doing. While the form is loading,
 // unavailable (the host serves no settings for this row) or read-only, the summary, the model list,
@@ -19,7 +21,7 @@
 const { h, useEffect, useState } = require('../react.cjs')
 const { ID_PREFIX, LINKS, SAVED_NOTE_MS } = require('../constants.cjs')
 const { TABS } = require('../layout.cjs')
-const { useChangelog, useCore, useStatus } = require('../hooks.cjs')
+const { useChangelog, useCore, useMemories, useStatus } = require('../hooks.cjs')
 const { buildOps, saveDraft } = require('../model/form.cjs')
 const { summarise } = require('../model/overview.cjs')
 const { pageView, savable } = require('../model/page.cjs')
@@ -29,6 +31,7 @@ const { Notice, Tabs, TabPanel, tabId } = require('../kit/layout.cjs')
 const { emptyFeedback, FeedbackTab } = require('./feedback.cjs')
 const { CorePanel } = require('./core.cjs')
 const { Hero } = require('./hero.cjs')
+const { MemoriesTab } = require('./memories.cjs')
 const { ModelsPanel } = require('./models.cjs')
 const { SettingsTab } = require('./settings-tab.cjs')
 const { TrialPanel } = require('./trial.cjs')
@@ -90,8 +93,11 @@ function SettingsBody(props) {
   const [trial, setTrial] = useState(() => ({ text: '', result: null }))
   const status = useStatus(fetchImpl)
   const changelog = useChangelog(fetchImpl)
-  // The core memory is read when the Retrieval tab is shown; the panel of core memory and the recall trial share it.
-  const core = useCore(fetchImpl, tab === 'retrieval')
+  // The core memory is read when the Retrieval tab or the Memories tab is shown; the panel of core memory, the recall
+  // trial and the Memories tab (its button "add to core memory") share it.
+  const core = useCore(fetchImpl, tab === 'retrieval' || tab === 'memories')
+  // The stored memories are read when the Memories tab is first shown, and after a search, a page or a store choice.
+  const memories = useMemories(fetchImpl, tab === 'memories')
 
   // The "Saved" confirmation goes away by itself.
   useEffect(() => {
@@ -140,6 +146,8 @@ function SettingsBody(props) {
     const view = tabViews.find((tabView) => tabView.tab.id === entry.id)
     const mark = view && view.invalid > 0 ? 'invalid' : view && view.staged > 0 ? 'edited' : null
     tabs.push({ id: entry.id, label: entry.label[lang] || entry.label.en, mark, markLabel: mark ? t(mark === 'invalid' ? 'fixFirst' : 'tabEdited') : undefined })
+    // The tab of the stored memories holds no settings: it comes right after the retrieval tab.
+    if (entry.id === 'retrieval') tabs.push({ id: 'memories', label: t('tab.memories') })
   }
   tabs.push({ id: 'changelog', label: t('tab.changelog') })
   tabs.push({ id: 'feedback', label: t('tab.feedback') })
@@ -163,6 +171,7 @@ function SettingsBody(props) {
   let content
   if (tab === 'overview') content = h(OverviewTab, { t, status })
   else if (tab === 'changelog') content = h(ChangelogTab, { t, state: changelog })
+  else if (tab === 'memories') content = h(MemoriesTab, { t, memories, core })
   else if (tab === 'feedback') {
     // `feedback` replaces the receiver's address, its fetch and the clipboard in tests and in the preview.
     const io = props.feedback || {}

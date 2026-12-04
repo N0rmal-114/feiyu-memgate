@@ -16,7 +16,8 @@
 // receiver is made up as well (POST /preview-feedback answers without reading what was posted), and so is
 // the answer of the recall trial (POST /feiyu-memgate/try; the address option trial= picks it) and the core
 // memory (GET and POST /feiyu-memgate/core; core= picks the mode, and the server remembers the marks you
-// press while it runs, so that a button shows its result).
+// press while it runs, so that a button shows its result) and the stored memories (POST /feiyu-memgate/memories;
+// memories= picks the mode, and the server remembers the cues you save while it runs).
 //
 // The server listens on 127.0.0.1 only and serves nothing but the files named here.
 import fs from 'node:fs'
@@ -25,7 +26,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { bundle, collect } from './build-client.mjs'
 import { releasedEntries } from '../src/changelog.js'
-import { SCENARIOS, USER_SETTINGS, applyCoreMark, coreFor, modelsFor, trialFor } from './preview/scenarios.mjs'
+import { SCENARIOS, USER_SETTINGS, applyCoreMark, coreFor, memoriesFor, modelsFor, trialFor } from './preview/scenarios.mjs'
 
 const here = (relative) => fileURLToPath(new URL(relative, import.meta.url))
 const argument = (name, fallback) => {
@@ -80,6 +81,8 @@ function changelog() {
 
 // The owner's marks of the made-up core memory, per mode: { [mode]: { [id]: 'add' | 'remove' | 'none' } }.
 const coreMarks = {}
+// The cues the owner saved on the made-up stored memories, per mode: { [mode]: { cues: { [id]: [...] } } }.
+const memoriesKept = {}
 const MAX_BODY = 8 * 1024
 
 const server = http.createServer((req, res) => {
@@ -136,6 +139,21 @@ const server = http.createServer((req, res) => {
         // Only the modes that list memories take a mark; the others answer as their reading does.
         const reading = coreFor(mode, marks)
         const answer = reading.body.ok === true ? applyCoreMark(marks, body) : reading
+        setTimeout(() => json(answer.status, answer.body), 300)
+      })
+    }
+    // The stored memories: POST only, the body is { action, ... } as the host half takes it; the answer is the mode's made-up one.
+    if (url.pathname === '/feiyu-memgate/memories') {
+      if (req.method !== 'POST') return json(405, { code: 'method-not-allowed' })
+      const mode = url.searchParams.get('memories') || 'some'
+      const kept = (memoriesKept[mode] = memoriesKept[mode] || { cues: {} })
+      const chunks = []
+      let size = 0
+      req.on('data', (chunk) => { size += chunk.length; if (size <= MAX_BODY) chunks.push(chunk) })
+      return void req.on('end', () => {
+        let body = null
+        try { body = size <= MAX_BODY ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : null } catch { body = null }
+        const answer = memoriesFor(mode, body, kept)
         setTimeout(() => json(answer.status, answer.body), 300)
       })
     }

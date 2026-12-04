@@ -8,7 +8,7 @@
 // One goes outside the host: sendFeedback posts a report to the project's feedback receiver, and only
 // when a person pressed Send. It carries no cookie, no credential and no referrer. No React, no DOM.
 
-const { STATUS_ROUTE, CHANGELOG_ROUTE, MODELS_ROUTE, TRY_ROUTE, CORE_ROUTE, FEEDBACK_TIMEOUT_MS } = require('./constants.cjs')
+const { STATUS_ROUTE, CHANGELOG_ROUTE, MODELS_ROUTE, TRY_ROUTE, CORE_ROUTE, MEMORIES_ROUTE, FEEDBACK_TIMEOUT_MS } = require('./constants.cjs')
 
 /** GET a route and read its JSON; `name` labels the Error of a failed answer. */
 async function getJson(fetchImpl, route, name) {
@@ -69,6 +69,21 @@ function postCore(fetchImpl, body) {
   return postJson(fetchImpl, CORE_ROUTE, 'core', body)
 }
 
+/** One page of the stored memories: body { query?, source?, offset, limit } -> { ok: true, memories, total, offset, stores } or { ok: false, code }. */
+function fetchMemories(fetchImpl, body) {
+  return postJson(fetchImpl, MEMORIES_ROUTE, 'memories', Object.assign({ action: 'list' }, body))
+}
+
+/** One stored memory whole: { source, id } -> { ok: true, memory } or { ok: false, code }. The id goes in the body, not the address. */
+function fetchMemory(fetchImpl, body) {
+  return postJson(fetchImpl, MEMORIES_ROUTE, 'memories', { action: 'get', source: body.source, id: body.id })
+}
+
+/** The recall cues of one memory replaced (an empty list removes them): { source, id, cues } -> { ok: true, cues } or { ok: false, code }. */
+function postCues(fetchImpl, body) {
+  return postJson(fetchImpl, MEMORIES_ROUTE, 'memories', { action: 'cues', source: body.source, id: body.id, cues: body.cues })
+}
+
 // Why a report was not sent, as an Error the page can tell from any other.
 function notSent(code) {
   const error = new Error('feedback')
@@ -108,4 +123,4 @@ async function sendFeedback(fetchImpl, endpoint, report) {
   }
 }
 
-module.exports = { getJson, postJson, fetchStatus, fetchChangelog, fetchModels, postModels, tryRecall, fetchCore, postCore, sendFeedback }
+module.exports = { getJson, postJson, fetchStatus, fetchChangelog, fetchModels, postModels, tryRecall, fetchCore, postCore, fetchMemories, fetchMemory, postCues, sendFeedback }

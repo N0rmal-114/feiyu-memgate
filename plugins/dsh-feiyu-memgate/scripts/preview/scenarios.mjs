@@ -241,3 +241,119 @@ export function applyCoreMark(marks, entry) {
   marks[entry.id] = entry.mark
   return { status: 200, body: { ok: true, changed: 1 } }
 }
+
+/**
+ * The stored memories modes of the preview (address option memories=): some (one store, a long list to page and search),
+ * several (a second store that keeps no cues), few (one page), empty, unsupported, unavailable and failed (the answer of
+ * every action is that code), and savefails (everything works but saving the cues).
+ */
+export const MEMORIES_MODES = ['some', 'several', 'few', 'empty', 'unsupported', 'unavailable', 'failed', 'savefails']
+
+// The stored memories of the preview: [text, date, fields, cues]. Invented, like all the others.
+const STORED = [
+  ['早上习惯喝一杯乌龙茶，不加糖。', '2026-11-01', { kind: 'preference' }, ['早饭', '茶']],
+  ['下午偶尔换成龙井，觉得清爽一些。', '2026-11-03', undefined, undefined],
+  ['上个月搬到了杭州，住在西湖附近。', '2026-10-20', { kind: 'event', event_date: '2026-10-20' }, ['新家', '搬家']],
+  ['每周六上午去游泳。', '2026-10-08', { kind: 'plan' }, undefined],
+  ['对花生过敏，吃东西要避开。', '2026-09-14', { kind: 'identity' }, ['过敏', '点菜']],
+  ['家里的黑猫叫煤球，喜欢睡在窗台上。', '2026-09-12', { kind: 'entity' }, ['猫', '宠物']],
+  ['煤球今年做了绝育手术，恢复得很好。', '2026-06-15', undefined, undefined],
+  ['杭州的春天比较潮湿，需要常带伞。', '2026-03-22', undefined, ['下雨天']],
+  ['I prefer short answers in English when I ask about code.', '2026-08-02', { kind: 'preference' }, ['code review']],
+  ['去年冬天在西湖边住了三个月，每天早上沿着苏堤走一圈。'.repeat(14), '2026-03-09', { kind: 'event', event_date: '2026-01-05' }, ['冬天', '苏堤']],
+  ['喜欢在周末下午去茶馆坐一会儿，带上正在读的书。', null, undefined, undefined],
+]
+// Thirty-five travel notes, a few of them long (cut in the list) and a few without a date.
+for (let day = 1; day <= 35; day += 1) {
+  const long = day % 4 === 0
+  STORED.push([`旅行记录第 ${day} 天：` + '早上出发，中午在路边小店吃面，下午在湖边走了很久。'.repeat(long ? 14 : 1), day % 11 === 0 ? null : `2026-04-${String(1 + (day % 28)).padStart(2, '0')}`, undefined, day % 6 === 0 ? ['旅行'] : undefined])
+}
+const ARCHIVED = [
+  ['以前的笔记：书架第二层放着旧杂志。', '2025-12-02'],
+  ['以前的笔记：门口的鞋柜里有备用钥匙。', '2025-11-18'],
+  ['以前的笔记：打印机的墨盒在抽屉里。', null],
+]
+const stamp = (n) => String(n).padStart(3, '0')
+const MEMORIES_SOURCE = 'memories'
+const MEMORIES_STORE = STORED.map(([text, date, fields, cues], at) => ({ source: MEMORIES_SOURCE, id: `m-${stamp(at + 1)}`, text, date, fields, cues }))
+const ARCHIVE_STORE = ARCHIVED.map(([text, date], at) => ({ source: 'archive', id: `a-${stamp(at + 1)}`, text, date, fields: undefined, cues: undefined }))
+const CUE_BREAK = new RegExp('[\\n\\r\\v\\f\\x1c-\\x1e\\x85' + String.fromCharCode(0x2028, 0x2029) + ']')
+const chars = (text) => Array.from(text)
+
+/** The cues the gateway would keep for a list, or null when it would refuse it: at most 6 strings, 1 to 60 characters, no line break; repeats dropped. */
+function cleanedCues(cues) {
+  if (!Array.isArray(cues) || cues.length > 6) return null
+  const out = []
+  for (const cue of cues) {
+    const text = typeof cue === 'string' ? cue.trim() : ''
+    if (!text || chars(text).length > 60 || CUE_BREAK.test(text)) return null
+    if (!out.includes(text)) out.push(text)
+  }
+  return out
+}
+
+/**
+ * What the memories route answers in a mode, as { status, body }, for one request body ({ action: 'list' | 'get' | 'cues', ... }).
+ * `kept` is { cues: { [id]: [...] } }: the cues the owner has saved so far, kept by the preview server per mode; a save puts
+ * them there and every later answer shows them (an emptied list is kept as an empty one). The memories are invented.
+ */
+export function memoriesFor(mode, body, kept = { cues: {} }) {
+  if (!body || typeof body !== 'object' || !['list', 'get', 'cues'].includes(body.action)) return { status: 400, body: { code: 'bad-request' } }
+  const bad = { status: 400, body: { code: 'bad-request' } }
+  const text = (key, max) => typeof body[key] === 'string' && body[key] !== '' && chars(body[key]).length <= max
+  if (body.action === 'list') {
+    if (body.query !== undefined && (typeof body.query !== 'string' || chars(body.query).length > 200)) return bad
+    if (body.offset !== undefined && !(Number.isInteger(body.offset) && body.offset >= 0 && body.offset <= 1000000)) return bad
+    if (body.limit !== undefined && !(Number.isInteger(body.limit) && body.limit >= 1 && body.limit <= 50)) return bad
+    if (body.source !== undefined && !text('source', 128)) return bad
+  } else {
+    if (!text('source', 128) || !text('id', 512)) return bad
+    if (body.action === 'cues' && cleanedCues(body.cues) === null) return bad
+  }
+  if (mode === 'unsupported' || mode === 'unavailable' || mode === 'failed') return { status: 200, body: { ok: false, code: mode } }
+  const stores = mode === 'empty' ? [] : mode === 'few' ? [MEMORIES_STORE.slice(0, 3)] : mode === 'several' ? [MEMORIES_STORE, ARCHIVE_STORE] : [MEMORIES_STORE]
+  const names = mode === 'several' ? [MEMORIES_SOURCE, 'archive'] : [MEMORIES_SOURCE]
+  const all = stores.flat()
+  const cuesOf = (entry) => (Object.prototype.hasOwnProperty.call(kept.cues, entry.id) ? kept.cues[entry.id] : entry.cues || [])
+  // The memory as the gateway gives it: the text is whole here and cut by the caller; date, fields and cues only when there are some.
+  const shaped = (entry) => {
+    const out = { source: entry.source, id: entry.id, text: entry.text, length: chars(entry.text).length }
+    if (entry.date) out.date = entry.date
+    if (entry.fields) out.fields = { ...entry.fields }
+    const cues = cuesOf(entry)
+    if (cues.length) out.cues = [...cues]
+    return out
+  }
+  if (body.action === 'list') {
+    const query = typeof body.query === 'string' ? body.query.trim().toLowerCase() : ''
+    if (body.source !== undefined && !names.includes(body.source)) return { status: 200, body: { ok: false, code: 'failed' } }
+    const matching = all
+      .filter((entry) => body.source === undefined || entry.source === body.source)
+      .filter((entry) => !query || entry.text.toLowerCase().includes(query) || cuesOf(entry).some((cue) => cue.toLowerCase().includes(query)))
+    // Newest first, no date last; the same day in the order of the stores, then by id.
+    const rank = (entry) => names.indexOf(entry.source)
+    matching.sort((a, b) => (a.date ? (b.date ? (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) : -1) : (b.date ? 1 : 0)) || rank(a) - rank(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    const offset = body.offset === undefined ? 0 : body.offset
+    const limit = body.limit === undefined ? 20 : body.limit
+    const memories = matching.slice(offset, offset + limit).map((entry) => {
+      const whole = shaped(entry)
+      const cut = whole.length > 300
+      return { ...whole, text: cut ? chars(whole.text).slice(0, 300).join('') : whole.text, ...(cut ? { cut: true } : {}) }
+    })
+    return {
+      status: 200,
+      body: {
+        ok: true, memories, total: matching.length, offset,
+        stores: stores.length === 0 ? [{ source: MEMORIES_SOURCE, count: 0, listable: true, cues: true }] : stores.map((store, at) => ({ source: names[at], count: store.length, listable: true, cues: names[at] === MEMORIES_SOURCE })),
+      },
+    }
+  }
+  const found = all.find((entry) => entry.source === body.source && entry.id === body.id)
+  if (body.action === 'get') return found ? { status: 200, body: { ok: true, memory: shaped(found) } } : { status: 200, body: { ok: false, code: 'unknown' } }
+  if (!found) return { status: 200, body: { ok: false, code: 'unknown' } }
+  if (found.source !== MEMORIES_SOURCE) return { status: 200, body: { ok: false, code: 'cannot' } }
+  if (mode === 'savefails') return { status: 200, body: { ok: false, code: 'failed' } }
+  const cues = cleanedCues(body.cues)
+  kept.cues[found.id] = cues
+  return { status: 200, body: { ok: true, cues: [...cues] } }
+}

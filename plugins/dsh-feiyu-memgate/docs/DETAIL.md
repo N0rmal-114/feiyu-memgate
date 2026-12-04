@@ -147,6 +147,17 @@ dsh plugin --profile <name> add dsh-feiyu-memgate
 - 列表有“每次对话开头交给模型的”几条（每条写明日期，和是“你加的”还是“自动选的”）、“加了但放不下”（总字数有上限，有空位时会补回来）和“你移出的”（原文已经不在的显示“这条记忆已经不在了”）。“移出”：你加的那条发 `none`，自动选的那条发 `remove`；“恢复”发 `none`。一行的请求在路上时，那一行的按钮不能点；失败时在那一行下面写一句，列表保持原样。
 - 日志里只有失败的种类，没有记忆原文、编号或账号。
 
+## 设置页面里的“记忆”标签页
+
+“记忆”标签页紧跟在“检索”后面，列出网关存着的记忆，可以搜索、读全文、改召回线索。内置网关的客户端写了 `manage = true`；外部网关要由管理者自己给这个客户端写（受众是所有者，`platforms` 里有 `dsh`，人员对照表里列着 `advanced.speakerAccount`）。没有它时标签页会说明需要 `manage = true`。
+
+- 一条只有所有者能访问的路由：`POST /feiyu-memgate/memories`，正文是 JSON（`content-type` 必须是 `application/json`，最多 8 KB），其他方法 405 `method-not-allowed`，415 `unsupported-media-type`，413 `too-large`，400 `bad-json`。搜索词、编号和线索只放在正文里，不放进地址。
+- 正文的 `action` 有三种。`list`：`query`（最多 200 个字符）、`source`、`offset`（整数，不小于 0）、`limit`（1 到 50）都可以省略，对应网关的 `POST /v1/memories/list`，答 `{ ok: true, memories, total, offset, stores }`。`get`：`source` 和 `id`，对应 `POST /v1/memories/get`，答 `{ ok: true, memory }`。`cues`：`source`、`id` 和 `cues`（最多 6 个字符串，每条 1 到 60 个字符、不含换行；空数组是清掉线索），对应 `POST /v1/memories/cues`，答 `{ ok: true, cues }`。正文不合格：400 `bad-request`。
+- 做不成的事仍答 200，是 `{ ok: false, code }`：`unavailable`（还没有网关：正在启动，或记忆功能没开）、`unsupported`（网关不允许：没有 `manage`、旧网关）、`unknown`（那条记忆已经不在了；`get` 和 `cues`）、`cannot`（这个存储记不了线索；`cues`）、`failed`。账号用 `advanced.speakerAccount`。
+- 页面一页二十条，新的在前（网关的顺序）；每行写原文的前 300 个字（被截断的带省略号）、日期、线索条数；有几个存储时还写存储名，并有“只看一个存储”的选择。点一行展开：读全文（读的时候先显示截断的原文）、类型和事情发生的日期、线索编辑（只在这个存储记线索时有；每条最多 60 个字符，最多 6 条，不重复添加；“保存”只在和已存的不一样时能点，“还原”回到已存的；保存失败时写一句，保留你输入的）。核心记忆打开时，展开的记忆有“加入核心记忆”，和“试一下召回”里的同一个按钮。
+- 列表在标签页第一次打开时读一次，之后在搜索、翻页、换存储时再读，不轮询。没有删除，也不能改记忆的正文：网关没有这样的路由。
+- 日志里只有失败的种类，没有记忆原文、线索、搜索词、编号或账号。这个标签页还没有在真实的 DSH 里试过。
+
 ## 限制
 
 - 关键词检索找不到换了说法的问题：在网关自己的基准测试里，55 个换了说法的问题里只有 2 个交出了正确的记忆。见[基准测试](https://github.com/N0rmal-114/feiyu-memgate#基准测试)。

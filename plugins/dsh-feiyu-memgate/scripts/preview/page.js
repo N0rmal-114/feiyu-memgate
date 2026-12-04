@@ -2,8 +2,8 @@
 // It gives the page script what the host would: a module loader with React in it, a translate
 // function from the page's own dictionaries, a settings form, and a fetch that reaches the preview
 // server's made-up routes. Everything is driven by the address:
-//   ?scenario=&theme=&lang=&form=&width=&feedback=&trial=&core=   what the toolbar sets
-//   &tab=features|retrieval|advanced|changelog   open that tab after loading
+//   ?scenario=&theme=&lang=&form=&width=&feedback=&trial=&core=&memories=   what the toolbar sets
+//   &tab=features|retrieval|memories|advanced|changelog   open that tab after loading
 //   &open=all                                    open every folding group of the tab
 // The last two exist so that one address shows one state (a screenshot, a link in a review).
 /* global React, ReactDOM */
@@ -18,6 +18,7 @@
   const feedbackMode = option('feedback', 'shipped') // shipped | link | direct | fails | busy
   const trialMode = option('trial', 'found') // found | empty | unsupported | norecall | fails | excerpt
   const coreMode = option('core', 'some') // off | empty | some | leftout | own | unsupported | failed
+  const memoriesMode = option('memories', 'some') // some | several | few | empty | unsupported | unavailable | failed | savefails
 
   if (option('theme', 'light') === 'dark') document.body.setAttribute('data-ds-dark-theme', '')
 
@@ -48,6 +49,7 @@
   control('feedback', 'Feedback', [['shipped', 'as shipped'], ['link', 'no receiver'], ['direct', 'made-up receiver takes it'], ['fails', 'made-up receiver fails'], ['busy', 'made-up receiver is busy']], feedbackMode)
   control('trial', 'Recall trial', [['found', 'finds memories'], ['empty', 'finds nothing'], ['unsupported', 'gateway too old'], ['norecall', 'no recall for the sentence'], ['fails', 'lookup fails'], ['excerpt', 'long memories as excerpts']], trialMode)
   control('core', 'Core memory', [['some', 'some, picked and added (rule on)'], ['leftout', 'some do not fit'], ['own', 'only the ones you added'], ['empty', 'nothing yet (rule off)'], ['off', 'switched off'], ['unsupported', 'gateway without it'], ['failed', 'read fails']], coreMode)
+  control('memories', 'Stored memories', [['some', 'one store, a long list'], ['several', 'two stores (one keeps no cues)'], ['few', 'three memories'], ['empty', 'nothing stored'], ['unavailable', 'memory not ready'], ['unsupported', 'gateway without it'], ['failed', 'read fails'], ['savefails', 'saving the cues fails']], memoriesMode)
   if (width) document.querySelector('.host-column').style.maxWidth = width + 'px'
 
   // ---- the page script, loaded the way the host loads it
@@ -86,7 +88,7 @@
   form.state.value = JSON.parse(JSON.stringify(window.PREVIEW_USER_SETTINGS))
   form.state.user = JSON.parse(JSON.stringify(window.PREVIEW_USER_SETTINGS))
 
-  const routed = (route, init) => fetch(route + '?scenario=' + encodeURIComponent(scenario) + '&trial=' + encodeURIComponent(trialMode) + '&core=' + encodeURIComponent(coreMode), init)
+  const routed = (route, init) => fetch(route + '?scenario=' + encodeURIComponent(scenario) + '&trial=' + encodeURIComponent(trialMode) + '&core=' + encodeURIComponent(coreMode) + '&memories=' + encodeURIComponent(memoriesMode), init)
   const root = ReactDOM.createRoot(document.getElementById('slot'))
   function render() {
     // "As shipped" leaves the address to the package (constants.cjs FEEDBACK_ENDPOINT): a real

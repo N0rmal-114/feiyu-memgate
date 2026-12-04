@@ -4,7 +4,8 @@
 // preview server is not started here.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { SCENARIOS, USER_SETTINGS, modelsFor } from '../scripts/preview/scenarios.mjs'
+import fs from 'node:fs'
+import { MEMORIES_MODES, SCENARIOS, USER_SETTINGS, memoriesFor, modelsFor } from '../scripts/preview/scenarios.mjs'
 import { expand, findAll, load, plain, textOf, translator, withClass } from './helpers/client-harness.js'
 
 const shared = load()
@@ -176,4 +177,151 @@ test('the preview’s starting settings show as changed rows and open the sub-ro
   if (USER_SETTINGS.advanced.afterthought) assert.equal(shown('advanced.afterthoughtMax'), true, 'a sub-row visible in the preview')
   assert.equal(shown('advanced.poolSize'), false, 'and one that is not')
   assert.equal(tabs.reduce((sum, tab) => sum + tab.invalid, 0), 0)
+})
+
+// ------------------------------------------------------------------ the Memories tab in the preview
+
+const listFor = (mode, body = {}, kept = { cues: {} }) => memoriesFor(mode, { action: 'list', ...body }, kept)
+
+test('the preview has the eight memories modes, and the three that cannot list answer a code for every action with HTTP 200', () => {
+  assert.deepEqual(MEMORIES_MODES, ['some', 'several', 'few', 'empty', 'unsupported', 'unavailable', 'failed', 'savefails'])
+  for (const mode of ['unsupported', 'unavailable', 'failed']) {
+    for (const body of [{ action: 'list' }, { action: 'get', source: 'memories', id: 'm-001' }, { action: 'cues', source: 'memories', id: 'm-001', cues: [] }]) {
+      assert.deepEqual(memoriesFor(mode, body, { cues: {} }), { status: 200, body: { ok: false, code: mode } }, `${mode} ${body.action}`)
+    }
+  }
+  assert.equal(listFor('anything else').body.ok, true, 'some is the default')
+  assert.deepEqual(memoriesFor('some', null, { cues: {} }).status, 400)
+  assert.deepEqual(memoriesFor('some', { action: 'delete' }, { cues: {} }), { status: 400, body: { code: 'bad-request' } })
+})
+
+test('the preview’s list pages like the gateway: twenty to a page, newest first, the whole count, and a text cut at 300 characters with its length', () => {
+  const first = listFor('some').body
+  assert.equal(first.ok, true)
+  assert.ok(first.total >= 45, String(first.total))
+  assert.equal(first.memories.length, 20)
+  assert.equal(first.offset, 0)
+  const dates = first.memories.map((m) => m.date).filter(Boolean)
+  assert.deepEqual(dates, [...dates].sort().reverse(), 'newest first')
+  const seen = new Set()
+  for (let offset = 0; offset < first.total; offset += 20) {
+    const page = listFor('some', { offset }).body
+    assert.equal(page.offset, offset)
+    assert.equal(page.memories.length, Math.min(20, first.total - offset))
+    for (const m of page.memories) { assert.ok(!seen.has(m.id), m.id); seen.add(m.id) }
+  }
+  assert.equal(seen.size, first.total)
+  assert.deepEqual(listFor('some', { limit: 5 }).body.memories.length, 5)
+  const all = [...seen].map((id) => memoriesFor('some', { action: 'get', source: 'memories', id }, { cues: {} }).body.memory)
+  const cutRows = [...seen].flatMap((id) => listFor('some', { limit: 50 }).body.memories.filter((m) => m.id === id))
+  assert.ok(cutRows.some((m) => m.cut === true), 'a cut memory to see')
+  for (const m of cutRows) {
+    const whole = all.find((w) => w.id === m.id)
+    assert.equal(m.length, Array.from(whole.text).length)
+    assert.equal(m.cut === true, m.length > 300)
+    assert.equal(m.text, Array.from(whole.text).slice(0, 300).join(''))
+    assert.ok(m.cut ? Array.from(whole.text).length > 300 : whole.text === m.text)
+    assert.ok(m.cut || !('cut' in m) || m.cut === false)
+  }
+  assert.ok(cutRows.some((m) => Array.isArray(m.cues) && m.cues.length > 0), 'a memory with cues to see')
+  assert.ok(cutRows.some((m) => m.fields && m.fields.kind && m.fields.event_date), 'a memory with a type and an event date to see')
+  assert.ok(cutRows.some((m) => !m.date), 'a memory with no date, last in the order')
+  assert.equal(first.stores.length, 1)
+  assert.deepEqual(first.stores[0], { source: 'memories', count: first.total, listable: true, cues: true })
+})
+
+test('the preview’s search is a case-folded substring of the text or a cue, and the count is of what matched', () => {
+  const found = listFor('some', { query: '  乌龙 ' }).body
+  assert.ok(found.total >= 1 && found.total < listFor('some').body.total)
+  for (const m of found.memories) assert.ok(m.text.includes('乌龙') || (m.cues || []).some((cue) => cue.includes('乌龙')), m.id)
+  const viaCue = listFor('some', { query: '煤球' }).body
+  assert.ok(viaCue.total >= 1)
+  assert.equal(listFor('some', { query: 'zzzz-nothing-like-this' }).body.total, 0)
+  assert.deepEqual(listFor('some', { query: 'zzzz-nothing-like-this' }).body.memories, [])
+  const upper = listFor('some', { query: 'TEA' }).body
+  const lower = listFor('some', { query: 'tea' }).body
+  assert.equal(upper.total, lower.total, 'case does not matter')
+  assert.equal(listFor('some', { query: found.memories[0].text.slice(0, 4), offset: 0 }).body.stores[0].count, listFor('some').body.total, 'the count of a store ignores the search')
+})
+
+test('the preview’s stores: several modes list two, the second keeps no cues and cannot be listed in full; a source choice narrows the list', () => {
+  const several = listFor('several').body
+  assert.equal(several.stores.length, 2)
+  assert.deepEqual(several.stores.map((s) => [s.source, s.listable, s.cues]), [['memories', true, true], ['archive', true, false]])
+  assert.equal(several.total, several.stores.reduce((sum, s) => sum + s.count, 0))
+  const archive = listFor('several', { source: 'archive' }).body
+  assert.ok(archive.total >= 1)
+  for (const m of archive.memories) assert.equal(m.source, 'archive')
+  assert.equal(archive.stores.length, 2, 'the stores are listed whatever the choice')
+  assert.deepEqual(memoriesFor('several', { action: 'list', source: 'nowhere' }, { cues: {} }), { status: 200, body: { ok: false, code: 'failed' } })
+  assert.equal(listFor('few').body.total, 3)
+  assert.equal(listFor('few').body.memories.length, 3)
+  assert.deepEqual(listFor('empty').body, { ok: true, memories: [], total: 0, offset: 0, stores: [{ source: 'memories', count: 0, listable: true, cues: true }] })
+})
+
+test('the preview’s get gives the whole text, and a memory that is not there is unknown', () => {
+  const kept = { cues: {} }
+  const long = listFor('some', { limit: 50 }).body.memories.find((m) => m.cut)
+  const got = memoriesFor('some', { action: 'get', source: 'memories', id: long.id }, kept)
+  assert.equal(got.status, 200)
+  assert.equal(got.body.ok, true)
+  assert.ok(Array.from(got.body.memory.text).length > 300)
+  assert.equal(got.body.memory.length, long.length)
+  assert.ok(!('cut' in got.body.memory))
+  assert.deepEqual(memoriesFor('some', { action: 'get', source: 'memories', id: 'nope' }, kept), { status: 200, body: { ok: false, code: 'unknown' } })
+  assert.deepEqual(memoriesFor('some', { action: 'get', source: 'memories' }, kept).status, 400)
+})
+
+test('the preview keeps the cues it is given while it runs: the list and the memory show them, an empty list removes them, a store without cues cannot, a bad list is refused', () => {
+  const kept = { cues: {} }
+  const row = listFor('some', { limit: 50 }, kept).body.memories.find((m) => !m.cues)
+  const set = (cues, extra = {}) => memoriesFor('some', { action: 'cues', source: 'memories', id: row.id, cues, ...extra }, kept)
+  assert.deepEqual(set(['  下雨天 ', '忘带伞', '下雨天']), { status: 200, body: { ok: true, cues: ['下雨天', '忘带伞'] } })
+  assert.deepEqual(listFor('some', { limit: 50 }, kept).body.memories.find((m) => m.id === row.id).cues, ['下雨天', '忘带伞'])
+  assert.deepEqual(memoriesFor('some', { action: 'get', source: 'memories', id: row.id }, kept).body.memory.cues, ['下雨天', '忘带伞'])
+  assert.equal(listFor('some', { query: '忘带伞' }, kept).body.total, 1, 'and a search finds it by them')
+  assert.deepEqual(set([]), { status: 200, body: { ok: true, cues: [] } })
+  assert.ok(!('cues' in listFor('some', { limit: 50 }, kept).body.memories.find((m) => m.id === row.id)))
+  assert.deepEqual(set(['a'], { id: 'nope' }), { status: 200, body: { ok: false, code: 'unknown' } })
+  const before = JSON.stringify(kept)
+  for (const bad of [null, 'a', ['a', 'b', 'c', 'd', 'e', 'f', 'g'], [5], [''], ['x'.repeat(61)], ['two\nlines']]) assert.equal(set(bad).status, 400, JSON.stringify(bad))
+  assert.equal(JSON.stringify(kept), before, 'a refused list changes nothing')
+  const archived = listFor('several', { source: 'archive' }).body.memories[0]
+  assert.deepEqual(memoriesFor('several', { action: 'cues', source: 'archive', id: archived.id, cues: ['a'] }, { cues: {} }), { status: 200, body: { ok: false, code: 'cannot' } })
+  assert.deepEqual(memoriesFor('savefails', { action: 'cues', source: 'memories', id: row.id, cues: ['a'] }, { cues: {} }), { status: 200, body: { ok: false, code: 'failed' } })
+  assert.equal(listFor('savefails').body.ok, true, 'savefails lists and reads as usual')
+  assert.deepEqual(kept.cues, { [row.id]: [] }, 'the cues belong to the caller: an emptied memory is kept as having none')
+})
+
+test('every memories mode’s answers can be drawn by the tab in both languages without a hole in the text', () => {
+  const done = (answer, extra = {}) => ({ phase: 'done', answer, code: null, text: '', query: '', source: null, offset: answer.offset, open: null, detail: { phase: 'idle', memory: null, code: null }, edit: { cues: [], input: '' }, save: { phase: 'idle', code: null }, ...extra })
+  const noop = () => {}
+  const handlers = { setText: noop, search: noop, clear: noop, setSource: noop, goTo: noop, reload: noop, toggle: noop, setInput: noop, add: noop, remove: noop, revert: noop, saveCues: noop }
+  for (const lang of LANGS) {
+    for (const mode of MEMORIES_MODES) {
+      const answer = listFor(mode).body
+      const state = answer.ok ? done(answer) : { ...done({ offset: 0 }), phase: 'failed', answer: null, code: answer.code }
+      const tree = expand(I.MemoriesTab({ t: tr(lang), memories: { ...state, ...handlers }, core: undefined }))
+      clean(textOf(tree), `${lang} ${mode}`)
+      if (answer.ok && answer.memories.length) {
+        assert.equal(withClass(tree, 'fmg-mem').length, answer.memories.length, `${lang} ${mode}`)
+        // And one memory opened with its whole text and its cues.
+        const row = I.memories.rows(answer)[0]
+        const whole = memoriesFor(mode, { action: 'get', source: row.source, id: row.id }, { cues: {} }).body.memory
+        const opened = done(answer, { open: { key: row.key, source: row.source, id: row.id }, detail: { phase: 'done', memory: whole, code: null }, edit: { cues: whole.cues || [], input: '' } })
+        clean(textOf(expand(I.MemoriesTab({ t: tr(lang), memories: { ...opened, ...handlers }, core: undefined }))), `${lang} ${mode} open`)
+      }
+    }
+  }
+})
+
+test('the preview page offers every memories mode in its toolbar, passes the choice on to the routes, and the server answers the route with canned data', () => {
+  const page = fs.readFileSync(new URL('../scripts/preview/page.js', import.meta.url), 'utf8')
+  const toolbar = page.split('\n').find((line) => line.includes("control('memories'"))
+  assert.ok(toolbar, 'a control named memories')
+  for (const mode of MEMORIES_MODES) assert.ok(toolbar.includes(`['${mode}',`), mode)
+  assert.ok(page.includes("'&memories=' + encodeURIComponent(memoriesMode)"))
+  const server = fs.readFileSync(new URL('../scripts/preview-client.mjs', import.meta.url), 'utf8')
+  assert.ok(server.includes("'/feiyu-memgate/memories'"))
+  assert.ok(server.includes('memoriesFor('))
 })

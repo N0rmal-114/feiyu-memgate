@@ -21,7 +21,7 @@
 //   - JSON.parse reads 3.0 as the integer 3 and rejects NaN/Infinity, which Python accepts or
 //     treats as a float; the gateway sends neither.
 import { codePointLength, pyStrip } from './query.js'
-import { cleanCues, cleanExcerpt } from './shared.js'
+import { MAX_CUES, cleanCues, cleanExcerpt } from './shared.js'
 
 const MAX_QUERY_CHARS = 500 // gateway limit for /v1/recall
 const MAX_REMEMBER_CHARS = 4000 // gateway limit per message for /v1/remember
@@ -178,6 +178,33 @@ function cleanCoreList(list, options) {
   return out
 }
 
+const MAX_LIST_QUERY_CHARS = 200 // gateway limit of the search text of /v1/memories/list, after trimming
+const MAX_LIST_OFFSET = 1000000 // gateway limit of its offset
+const MAX_LIST_LIMIT = 50 // gateway limit of its page size
+
+// One memory of the owner's view as the page may rely on it, or null: source, id and text are strings (source and id not
+// empty); only the documented keys pass. `length` is the gateway's count of the whole text (the text's own length when
+// the gateway gave none); the cues pass cleanCues; fields only holds the known keys, as strings.
+function cleanMemory(m) {
+  if (!isObject(m) || typeof m.source !== 'string' || !m.source || typeof m.id !== 'string' || !m.id || typeof m.text !== 'string') return null
+  const out = { source: m.source, id: m.id, text: m.text, length: Number.isInteger(m.length) && m.length >= 0 ? m.length : codePointLength(m.text) }
+  if (typeof m.date === 'string') out.date = m.date
+  if (isObject(m.fields)) {
+    const fields = {}
+    for (const key of FIELD_KEYS) if (typeof m.fields[key] === 'string') fields[key] = m.fields[key]
+    if (Object.keys(fields).length) out.fields = fields
+  }
+  const cues = cleanCues(m.cues)
+  if (cues.length > 0) out.cues = cues
+  return out
+}
+
+// One store of the owner's list: the count (null when the store could not be read), whether it lists records, whether it keeps cues.
+function cleanStore(s) {
+  if (!isObject(s) || typeof s.source !== 'string' || !s.source) return null
+  return { source: s.source, count: Number.isInteger(s.count) && s.count >= 0 ? s.count : null, listable: s.listable === true, cues: s.cues === true }
+}
+
 // One entry of an explained recall as the page may rely on it, or null when it is not well formed.
 function cleanCandidate(c) {
   if (!isObject(c) || typeof c.source !== 'string' || typeof c.id !== 'string') return null
@@ -283,6 +310,16 @@ export function createClient({ url, token, fetch: fetchImpl = globalThis.fetch, 
 
   // The optional "speaker" of a recall: a string of at most MAX_SPEAKER_CHARS characters goes into the body,
   // anything else is left out (a label never makes a call fail, as with the context).
+  const validSpeaker = (speaker) => typeof speaker === 'string' && speaker !== '' && codePointLength(speaker) <= MAX_SPEAKER_CHARS
+  const validAddress = (source, id) => typeof source === 'string' && source !== '' && codePointLength(source) <= MAX_SOURCE_CHARS
+    && typeof id === 'string' && id !== '' && codePointLength(id) <= MAX_ID_CHARS
+
+  // A request that is not sent: one plain warning naming the call and the kind of problem, never a value.
+  function notSent(what, why) {
+    warn(`memory ${what} not sent: ${why}`)
+    return { ok: false, code: 'failed' }
+  }
+
   function withSpeaker(body, speaker) {
     return typeof speaker === 'string' && speaker && codePointLength(speaker) <= MAX_SPEAKER_CHARS ? { ...body, speaker } : body
   }
@@ -536,6 +573,87 @@ export function createClient({ url, token, fetch: fetchImpl = globalThis.fetch, 
     }
   }
 
+  // POST /v1/memories/list: the owner pages through, or searches, the stored memories (the client needs the gateway's
+  // `manage`). { ok: true, memories: [{ source, id, text, length, cut, date?, fields?, cues? }], total, offset,
+  // stores: [{ source, count, listable, cues }] } or { ok: false, code }: 'unsupported' when the gateway answers 403, 404
+  // or 405 (an older gateway, no `manage`, or a speaker that is not the owner), 'failed' for anything else, a request the
+  // gateway would refuse included (nothing is sent then). Only the keys that were given go out: `query` is trimmed and an
+  // empty one is no key at all.
+  async function listMemories({ speaker, source, query, offset, limit, timeoutMs = 7000, signal } = {}) {
+    try {
+      if (!validSpeaker(speaker)) return notSent('list', 'bad speaker')
+      const body = { speaker }
+      if (source !== undefined && source !== null) {
+        if (typeof source !== 'string' || !source || codePointLength(source) > MAX_SOURCE_CHARS) return notSent('list', 'bad source')
+        body.source = source
+      }
+      if (query !== undefined && query !== null) {
+        if (typeof query !== 'string') return notSent('list', 'bad query')
+        const text = pyStrip(query)
+        if (codePointLength(text) > MAX_LIST_QUERY_CHARS) return notSent('list', 'bad query')
+        if (text) body.query = text
+      }
+      if (offset !== undefined && offset !== null) {
+        if (!Number.isInteger(offset) || offset < 0 || offset > MAX_LIST_OFFSET) return notSent('list', 'bad offset')
+        body.offset = offset
+      }
+      if (limit !== undefined && limit !== null) {
+        if (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIST_LIMIT) return notSent('list', 'bad limit')
+        body.limit = limit
+      }
+      const [data, , status] = await request('POST', '/v1/memories/list', body, timeoutMs, 'list', signal, true)
+      if (status === 403 || status === 404 || status === 405) return { ok: false, code: 'unsupported' }
+      if (!data || !Array.isArray(data.memories) || !Array.isArray(data.stores)) return { ok: false, code: 'failed' }
+      if (!Number.isInteger(data.total) || data.total < 0 || !Number.isInteger(data.offset) || data.offset < 0) return { ok: false, code: 'failed' }
+      const memories = []
+      for (const item of data.memories) {
+        const clean = cleanMemory(item)
+        if (clean) memories.push({ ...clean, cut: isObject(item) && item.cut === true })
+      }
+      return { ok: true, memories, total: data.total, offset: data.offset, stores: data.stores.map(cleanStore).filter((s) => s !== null) }
+    } catch {
+      return { ok: false, code: 'failed' }
+    }
+  }
+
+  // POST /v1/memories/get: one memory whole. { ok: true, memory: { source, id, text, length, date?, fields?, cues? } } or
+  // { ok: false, code }: 'unknown' (the gateway's 404 unknown_memory: not there, or not visible), 'unsupported' (403, 404
+  // or 405 of the route), 'failed'. A source or id the gateway would refuse is not sent.
+  async function getMemory({ speaker, source, id, timeoutMs = 7000, signal } = {}) {
+    try {
+      if (!validSpeaker(speaker)) return notSent('get', 'bad speaker')
+      if (!validAddress(source, id)) return notSent('get', 'bad source or id')
+      const [data, , status, code] = await request('POST', '/v1/memories/get', { speaker, source, id }, timeoutMs, 'get', signal, true)
+      if (status === 404 && code === 'unknown_memory') return { ok: false, code: 'unknown' }
+      if (status === 403 || status === 404 || status === 405) return { ok: false, code: 'unsupported' }
+      const memory = data ? cleanMemory(data.memory) : null
+      return memory ? { ok: true, memory } : { ok: false, code: 'failed' }
+    } catch {
+      return { ok: false, code: 'failed' }
+    }
+  }
+
+  // POST /v1/memories/cues: replaces the recall cues of one memory; an empty list removes them. { ok: true, cues } (what is
+  // stored now) or { ok: false, code }: 'unknown' (404 unknown_memory), 'cannot' (the gateway's 409 unsupported: a store
+  // that cannot keep cues), 'unsupported' (403, 404 or 405 of the route), 'failed'. A list the gateway would refuse is not
+  // sent, and neither is one with a cue that cleanCues would drop: leaving it out quietly could erase cues the caller meant
+  // to keep (a list of unusable cues must never turn into the empty list).
+  async function setCues({ speaker, source, id, cues, timeoutMs = 12000, signal } = {}) {
+    try {
+      if (!validSpeaker(speaker)) return notSent('cues', 'bad speaker')
+      if (!validAddress(source, id)) return notSent('cues', 'bad source or id')
+      if (!Array.isArray(cues) || cues.length > MAX_CUES || cues.some((cue) => cleanCues([cue]).length !== 1)) return notSent('cues', 'bad cues')
+      const [data, , status, code] = await request('POST', '/v1/memories/cues', { speaker, source, id, cues: cleanCues(cues) }, timeoutMs, 'cues', signal, true)
+      if (status === 404 && code === 'unknown_memory') return { ok: false, code: 'unknown' }
+      if (status === 409 && code === 'unsupported') return { ok: false, code: 'cannot' }
+      if (status === 403 || status === 404 || status === 405) return { ok: false, code: 'unsupported' }
+      if (!data || data.status !== 'ok' || !Array.isArray(data.cues)) return { ok: false, code: 'failed' }
+      return { ok: true, cues: cleanCues(data.cues) }
+    } catch {
+      return { ok: false, code: 'failed' }
+    }
+  }
+
   // GET /healthz needs no token and none is sent. null when the gateway does not answer 200.
   async function health({ deep = false, timeoutMs = 2000, signal } = {}) {
     try {
@@ -546,5 +664,5 @@ export function createClient({ url, token, fetch: fetchImpl = globalThis.fetch, 
     }
   }
 
-  return { configured, recallDetail, explainRecall, rememberStatus, rememberMessages, reportUsed, standing, markCore, health }
+  return { configured, recallDetail, explainRecall, rememberStatus, rememberMessages, reportUsed, standing, markCore, listMemories, getMemory, setCues, health }
 }

@@ -48,7 +48,7 @@ Ids are paths relative to `client/src`.
 | `fields.cjs` | **generated** by `npm run sync-client` from `src/config.js`: `FIELDS` and `INDEX` |
 | `layout.cjs` | where each setting sits: `TABS` → sections → setting keys, and `placedKeys()` |
 | `i18n.cjs` | the `UI` dictionary (en, zh) and `dictionaries()`, which adds the texts of the field table |
-| `net.cjs` | `fetchStatus`, `fetchChangelog`, `fetchModels`, `postModels`, `tryRecall`, `fetchCore`, `postCore`, over one `getJson` / `postJson` pair; and `sendFeedback`, the one call that leaves the host |
+| `net.cjs` | `fetchStatus`, `fetchChangelog`, `fetchModels`, `postModels`, `tryRecall`, `fetchCore`, `postCore`, `fetchMemories`, `fetchMemory`, `postCues`, over one `getJson` / `postJson` pair; and `sendFeedback`, the one call that leaves the host |
 | `clipboard.cjs` | `copyText`: the one place that touches the clipboard, and says whether the text arrived |
 
 **Logic, `model/`** (pure: no React, no DOM)
@@ -63,13 +63,14 @@ Ids are paths relative to `client/src`.
 | `model/changelog.cjs` | the changelog answer as a list of releases: `entryDate`, `releases` |
 | `model/feedback.cjs` | a feedback report and the address that hands it to GitHub: `KINDS`, `environment`, `safe`, `titleOf`, `bodyOf`, `compose`, `reportText`, with the limits `MAX_TEXT` and `MAX_URL`; and for the receiver `payload`, `usableEndpoint`. Also loaded by the host half (see below) |
 | `model/trial.cjs` | the answer of the try route as what the panel shows: `rows` (each keeps its `id` and `source`), `summary`, `score`, `usable`, `errorKey` |
+| `model/memories.cjs` | the answers of the memories route as what the Memories tab shows: `rows`, `stores`, `paging`, `listBody`, `detail`, the cue edits (`addCue`, `removeCue`, `canSave`, `sameCues`) and the error keys |
 | `model/core.cjs` | the answer of the core route as what the panel shows: `rows` (the core, what did not fit and what was taken out, each row with the mark its button sends), `summary`, `isEmpty`, `holds`, `canAdd`, `keyOf`, `errorKey`, `rowErrorKey`, `howKey` |
 
 **Hooks**
 
 | module | holds |
 |---|---|
-| `hooks.cjs` | `useStatus` (polled), `useChangelog` (read once), `useModels` (polled, and the clicks of the model list), `useCopy` (the clipboard, and what became of the last copy), `useTrial` (one trial recall at a time, and what became of the last), `useSend` (a report posted to the receiver, and what became of it), `useCore` (the core memory and the owner's marks: read when the Retrieval tab is shown and after each change, one mark per memory at a time; the page keeps it so that the core panel and the recall trial share it); they own the timers and the "still mounted" flag |
+| `hooks.cjs` | `useStatus` (polled), `useChangelog` (read once), `useModels` (polled, and the clicks of the model list), `useCopy` (the clipboard, and what became of the last copy), `useTrial` (one trial recall at a time, and what became of the last), `useSend` (a report posted to the receiver, and what became of it), `useMemories` (the Memories tab: one list read when it is first shown, searching, paging, the open memory and its cue edits; the hook may use the pure `model/memories.cjs`), `useCore` (the core memory and the owner's marks: read when the Retrieval tab is shown and after each change, one mark per memory at a time; the page keeps it so that the core panel and the recall trial share it); they own the timers and the "still mounted" flag |
 
 **Theme, `theme/`**
 
@@ -82,7 +83,7 @@ Ids are paths relative to `client/src`.
 
 | module | holds |
 |---|---|
-| `kit/controls.cjs` | `Button`, `Tag`, `Switch`, `TextInput`, `TextArea`, `Stepper`, `Choices` and `stepText` |
+| `kit/controls.cjs` | `Button`, `Tag`, `Switch`, `TextInput`, `TextArea`, `Stepper`, `Select`, `Choices` and `stepText` |
 | `kit/layout.cjs` | `Tabs`, `TabPanel`, `Reveal`, `Fold`, `Group`, `Facts`, `Notice`, `Progress` |
 | `kit/icons.cjs` | the few line icons: `Icon`, `ICON_NAMES` |
 
@@ -99,6 +100,7 @@ Ids are paths relative to `client/src`.
 | `view/models.cjs` | `ModelsPanel` and `ModelRow`: the local embedding models and their one button |
 | `view/core.cjs` | `CorePanel` and `CoreRow`: core memory on the Retrieval tab, under its switch: the summary line, the memories given at the start of every conversation, those that did not fit and those the owner took out, each with its one button; or the one line that says why there is nothing to list (off, not ready, not supported, failed) |
 | `view/trial.cjs` | `TrialPanel` and `TrialRow`: the recall trial of the Retrieval tab, one line to type a sentence and the memories the gateway looked at, each with its score and, if left out, the step that removed it, and, while the core memory has an answer, the button that adds it to core memory (or a tag when it is in there) |
+| `view/memories.cjs` | `MemoriesTab`, `MemoryRow`, `MemoryDetail` and `CueEditor`: the Memories tab, a searchable list of what the gateway holds, one row open at a time with its full text and its recall cues |
 | `view/markdown.cjs` | the changelog Markdown subset, text in and React elements out: `inlineMarkdown`, `joinLines`, `renderMarkdown` |
 
 ## The page
@@ -110,7 +112,7 @@ the row's settings namespace (`packages/client/ui-plugin-manager/src/client/slot
 `index.cjs` registers in that slot; `apply(ctx)` also registers the dictionaries and the stylesheet.
 
 `SettingsBody` draws, in order: the `Hero` (the state in one headline, one line and a few facts, with a
-mood that picks one of four drawings of the mascot), the `Tabs` (overview, features, retrieval, advanced,
+mood that picks one of four drawings of the mascot), the `Tabs` (overview, features, retrieval, memories, advanced,
 changelog, feedback), the one `TabPanel` of the selected tab, the `SaveBar` (only while edits are staged, or just
 after a save) and the `Footer`. The page keeps its shape whatever the settings form is doing: while the
 form is loading, unavailable or read-only, the summary, the model list, the changelog and the feedback tab

@@ -110,6 +110,13 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     // { source, id, mark } is the owner's choice for one memory (src/routes.js). Asked when the tab is shown and
     // after a change, not polled.
     const CORE_ROUTE = 'feiyu-memgate/core'
+    // The stored memories (Memories tab): POST { action: 'list' | 'get' | 'cues', ... } (src/routes.js). Everything goes in
+    // the body, never into the address. Twenty memories to a page; the search text and the cues have the gateway's limits.
+    const MEMORIES_ROUTE = 'feiyu-memgate/memories'
+    const MEMORIES_PAGE = 20
+    const MEMORIES_QUERY_MAX_CHARS = 200
+    const MAX_CUES = 6
+    const MAX_CUE_CHARS = 60
     // How long a sentence to try may be (the gateway's limit for a query).
     const TRIAL_MAX_CHARS = 500
     // The mascot's drawings: GET <ART_ROUTE><mood>.webp (src/plugin.js serves the files of client/art).
@@ -134,7 +141,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
 
     module.exports = {
       NS, ROW_KEY, STATUS_ROUTE, STATUS_POLL_MS, CHANGELOG_ROUTE, MODELS_ROUTE, MODELS_POLL_MS, MODELS_BUSY_POLL_MS, TRY_ROUTE, CORE_ROUTE, TRIAL_MAX_CHARS,
-      ART_ROUTE, SAVED_NOTE_MS, FEEDBACK_ENDPOINT, FEEDBACK_TIMEOUT_MS, ID_PREFIX, LINKS,
+      MEMORIES_ROUTE, MEMORIES_PAGE, MEMORIES_QUERY_MAX_CHARS, MAX_CUES, MAX_CUE_CHARS, ART_ROUTE, SAVED_NOTE_MS, FEEDBACK_ENDPOINT, FEEDBACK_TIMEOUT_MS, ID_PREFIX, LINKS,
     }
   })
 
@@ -1170,13 +1177,15 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     // The React hooks that talk to the host half: useStatus (polled), useChangelog (read once) and
     // useModels (polled, plus the clicks of the model list); useCopy, which talks to the clipboard;
     // useSend, which posts a feedback report to the project's receiver; useTrial, which asks for one
-    // recall to be explained; and useCore, which keeps the core memory and the owner's marks.
+    // recall to be explained; useCore, which keeps the core memory and the owner's marks; and useMemories, which keeps the
+    // memory list, the open memory and the cue edits of the Memories tab.
     // They own the timers and the "still mounted" flag; they know nothing about how the data is drawn.
 
     const { useEffect, useRef, useState } = require('./react.cjs')
     const { STATUS_POLL_MS, MODELS_POLL_MS, MODELS_BUSY_POLL_MS, SAVED_NOTE_MS } = require('./constants.cjs')
     const { copyText } = require('./clipboard.cjs')
-    const { fetchStatus, fetchChangelog, fetchModels, postModels, fetchCore, postCore, sendFeedback } = require('./net.cjs')
+    const { fetchStatus, fetchChangelog, fetchModels, postModels, fetchCore, postCore, fetchMemories, fetchMemory, postCues, sendFeedback } = require('./net.cjs')
+    const { addCue, canSave, keepsCues, listBody, removeCue, searchText, storedCues, withCues } = require('./model/memories.cjs')
 
     /** The changelog, read once when the page mounts: { loading, data }; data stays null when the read failed. */
     function useChangelog(fetchImpl) {
@@ -1465,7 +1474,167 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
       }
     }
 
-    module.exports = { useChangelog, useStatus, useModels, useCopy, useSend, useTrial, useCore }
+    const IDLE_DETAIL = { phase: 'idle', memory: null, code: null }
+    const IDLE_SAVE = { phase: 'idle', code: null }
+    const NO_DRAFT = { cues: [], input: '' }
+
+    /**
+     * The stored memories of the Memories tab: one page of the list, the one memory that is open and the draft of its cues.
+     *   phase    'idle' (nothing asked yet) | 'loading' | 'done' | 'failed'
+     *   answer   the list answer while `phase` is 'done'; kept on screen while the next page is read
+     *   code     why the last read failed ('unavailable', 'unsupported', 'failed'), or null
+     *   text     what is typed in the search box; query, source, offset are what the list shows now
+     *   open     null, or { key, source, id } of the memory that is open (one at a time)
+     *   detail   { phase: 'idle' | 'loading' | 'done' | 'failed', memory, code } of the open memory's whole text
+     *   edit     { cues, input }: the draft of the open memory's cues and the cue being typed
+     *   save     { phase: 'idle' | 'saving' | 'saved' | 'failed', code } of the last save of the cues
+     * Calls: setText, search, clear, setSource, goTo(offset), reload, toggle(row), setInput, add, remove(index), revert, saveCues.
+     * The list is read when `active` first becomes true and after a search, a page change, a store change or reload();
+     * it is not polled. An older answer never replaces a newer one. A new read of the list closes the open memory.
+     * `noteMs` is how long "saved" stays. The page keeps this state so that looking at another tab loses nothing.
+     */
+    function useMemories(fetchImpl, active, noteMs) {
+      const [state, setState] = useState(() => ({
+        phase: 'idle', answer: null, code: null, text: '', query: '', source: null, offset: 0, open: null, detail: IDLE_DETAIL, edit: NO_DRAFT, save: IDLE_SAVE,
+      }))
+      const alive = useRef(true)
+      const latest = useRef(null)
+      if (latest.current === null) latest.current = state
+      const listTicket = useRef(0)
+      const detailTicket = useRef(0)
+      const saving = useRef(false)
+      const started = useRef(false)
+      const note = useRef(null)
+      const load = useRef(null)
+      const patch = (changes) => {
+        latest.current = Object.assign({}, latest.current, typeof changes === 'function' ? changes(latest.current) : changes)
+        if (alive.current) setState(latest.current)
+      }
+      const failure = (answer) => (answer && typeof answer.code === 'string' ? answer.code : 'failed')
+      load.current = (next) => {
+        const mine = listTicket.current + 1
+        listTicket.current = mine
+        detailTicket.current += 1
+        const view = Object.assign({ query: latest.current.query, source: latest.current.source, offset: latest.current.offset }, next)
+        patch({ phase: 'loading', code: null, query: view.query, source: view.source, offset: view.offset, open: null, detail: IDLE_DETAIL, edit: NO_DRAFT, save: IDLE_SAVE })
+        return fetchMemories(fetchImpl, listBody(view)).then(
+          (answer) => (answer && answer.ok === true ? { phase: 'done', answer, code: null } : { phase: 'failed', answer: null, code: failure(answer) }),
+          () => ({ phase: 'failed', answer: null, code: 'failed' }),
+        ).then((result) => {
+          if (listTicket.current === mine) patch(result)
+        })
+      }
+      useEffect(() => {
+        alive.current = true
+        return () => {
+          alive.current = false
+          if (note.current !== null) clearTimeout(note.current)
+        }
+      }, [])
+      useEffect(() => {
+        if (active && !started.current) {
+          started.current = true
+          load.current({})
+        }
+      }, [active])
+
+      const editable = () => latest.current.open !== null && latest.current.detail.phase === 'done' && !saving.current
+      const edited = (draft) => {
+        patch({ edit: draft, save: IDLE_SAVE })
+        return true
+      }
+
+      const toggle = (row) => {
+        if (latest.current.open && latest.current.open.key === row.key) {
+          detailTicket.current += 1
+          patch({ open: null, detail: IDLE_DETAIL, edit: NO_DRAFT, save: IDLE_SAVE })
+          return
+        }
+        const mine = detailTicket.current + 1
+        detailTicket.current = mine
+        patch({ open: { key: row.key, source: row.source, id: row.id }, detail: { phase: 'loading', memory: null, code: null }, edit: { cues: row.cues.slice(), input: '' }, save: IDLE_SAVE })
+        fetchMemory(fetchImpl, { source: row.source, id: row.id }).then(
+          (answer) => (answer && answer.ok === true && answer.memory !== null && typeof answer.memory === 'object'
+            ? { phase: 'done', memory: answer.memory, code: null }
+            : { phase: 'failed', memory: null, code: failure(answer) }),
+          () => ({ phase: 'failed', memory: null, code: 'failed' }),
+        ).then((result) => {
+          if (detailTicket.current !== mine) return
+          patch((previous) => ({ detail: result, edit: result.phase === 'done' ? { cues: storedCues(result.memory), input: '' } : previous.edit }))
+        })
+      }
+
+      const save = () => {
+        const now = latest.current
+        if (!editable() || !keepsCues(now.answer, now.open.source) || !canSave(storedCues(now.detail.memory), now.edit.cues)) return Promise.resolve(false)
+        const target = now.open
+        saving.current = true
+        patch({ save: { phase: 'saving', code: null } })
+        const finish = (result) => {
+          saving.current = false
+          const here = latest.current.open !== null && latest.current.open.key === target.key
+          if (result.ok) {
+            const stored = result.cues
+            patch((previous) => Object.assign({ answer: withCues(previous.answer, target.key, stored) }, here ? {
+              detail: { phase: 'done', memory: Object.assign({}, previous.detail.memory, { cues: stored }), code: null },
+              edit: { cues: stored, input: previous.edit.input },
+              save: { phase: 'saved', code: null },
+            } : {}))
+            if (here) {
+              if (note.current !== null) clearTimeout(note.current)
+              note.current = setTimeout(() => { patch((previous) => (previous.save.phase === 'saved' ? { save: IDLE_SAVE } : {})) }, typeof noteMs === 'number' ? noteMs : SAVED_NOTE_MS)
+            }
+            return true
+          }
+          if (here) patch({ save: { phase: 'failed', code: result.code } })
+          return false
+        }
+        return postCues(fetchImpl, { source: target.source, id: target.id, cues: now.edit.cues }).then(
+          (answer) => finish(answer && answer.ok === true && Array.isArray(answer.cues) ? { ok: true, cues: storedCues(answer) } : { ok: false, code: failure(answer) }),
+          () => finish({ ok: false, code: 'failed' }),
+        )
+      }
+
+      return {
+        phase: state.phase,
+        answer: state.answer,
+        code: state.code,
+        text: state.text,
+        query: state.query,
+        source: state.source,
+        offset: state.offset,
+        open: state.open,
+        detail: state.detail,
+        edit: state.edit,
+        save: state.save,
+        setText: (text) => patch({ text }),
+        search: () => {
+          const query = searchText(latest.current.text)
+          if (query === null) return Promise.resolve(false)
+          return load.current({ query, offset: 0 }).then(() => true)
+        },
+        clear: () => {
+          patch({ text: '' })
+          return load.current({ query: '', offset: 0 })
+        },
+        setSource: (source) => load.current({ source: typeof source === 'string' && source !== '' ? source : null, offset: 0 }),
+        goTo: (offset) => (Number.isInteger(offset) && offset >= 0 ? load.current({ offset }) : Promise.resolve()),
+        reload: () => load.current({}),
+        toggle,
+        setInput: (input) => (editable() ? edited({ cues: latest.current.edit.cues, input }) : false),
+        add: () => {
+          if (!editable()) return false
+          const next = addCue(latest.current.edit.cues, latest.current.edit.input)
+          edited({ cues: next.cues, input: next.input })
+          return next.added
+        },
+        remove: (index) => (editable() ? edited({ cues: removeCue(latest.current.edit.cues, index), input: latest.current.edit.input }) : false),
+        revert: () => (editable() ? edited({ cues: storedCues(latest.current.detail.memory), input: '' }) : false),
+        saveCues: save,
+      }
+    }
+
+    module.exports = { useChangelog, useStatus, useModels, useCopy, useSend, useTrial, useCore, useMemories }
   })
 
   // i18n.cjs
@@ -1581,6 +1750,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         footSource: 'Source',
         footFeedback: 'Feedback',
         'tab.feedback': 'Feedback',
+        'tab.memories': 'Memories',
         'feedback.title': 'Tell me what you think',
         'feedback.intro': 'Suggest a feature or report a problem.',
         'feedback.kind': 'Type',
@@ -1709,6 +1879,48 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         'core.rowFailed': 'That did not work. Try again later.',
         'core.add': 'Add to core memory',
         'core.inCore': 'Already in core memory',
+        'memories.title': 'Stored memories',
+        'memories.intro': 'Everything the gateway has kept. Open one to read it whole, change its cues, or add it to core memory. Nothing here edits the text of a memory or deletes one.',
+        'memories.loading': 'Reading the memories…',
+        'memories.unavailable': 'Memory is not ready yet. Look again in a moment.',
+        'memories.unsupported': 'This gateway does not let this page list memories. If you run your own gateway, add manage = true to this client in its configuration.',
+        'memories.failed': 'The memories could not be read. Try again later.',
+        'memories.retry': 'Try again',
+        'memories.total': '{count} memories in all',
+        'memories.totalOne': '1 memory in all',
+        'memories.found': '{count} found',
+        'memories.foundOne': '1 found',
+        'memories.empty': 'There are no memories here yet.',
+        'memories.noMatch': 'Nothing found.',
+        'memories.searchLabel': 'Search the memories',
+        'memories.searchPlaceholder': 'A word in a memory or in one of its cues',
+        'memories.search': 'Search',
+        'memories.clear': 'Clear',
+        'memories.storeLabel': 'Show one store',
+        'memories.allStores': 'All stores',
+        'memories.prev': 'Previous',
+        'memories.next': 'Next',
+        'memories.range': 'Showing {from} to {to} of {total}',
+        'memories.cueCount': '{count} cues',
+        'memories.cueCountOne': '1 cue',
+        'memories.detailLoading': 'Reading the whole text…',
+        'memories.detailUnknown': 'This memory is no longer there.',
+        'memories.detailFailed': 'The whole text could not be read. Close it and open it again to try once more.',
+        'memories.cues.about': 'Cues are short phrases that name moments when this memory should come to mind, even if nobody mentions it, for example “hot weather” for “loves ice cream”. The gateway searches by them as well.',
+        'memories.cues.none': 'No cues yet.',
+        'memories.cues.notKept': 'This store does not keep cues.',
+        'memories.cues.addLabel': 'New cue',
+        'memories.cues.addPlaceholder': 'For example: hot weather',
+        'memories.cues.add': 'Add',
+        'memories.cues.remove': 'Remove the cue {cue}',
+        'memories.cues.full': 'A memory can have {max} cues at most.',
+        'memories.cues.save': 'Save',
+        'memories.cues.saving': 'Saving…',
+        'memories.cues.revert': 'Revert',
+        'memories.cues.saved': 'Saved',
+        'memories.cues.unknown': 'This memory is no longer there.',
+        'memories.cues.cannot': 'This store cannot keep cues.',
+        'memories.cues.failed': 'That did not work. Try again later.',
       },
       zh: {
         summary: '通过 feiyu-memgate 网关使用长期记忆：自动召回、记忆工具和多种检索方式。',
@@ -1812,6 +2024,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         footSource: '源代码',
         footFeedback: '意见反馈',
         'tab.feedback': '反馈',
+        'tab.memories': '记忆',
         'feedback.title': '说说你的想法',
         'feedback.intro': '欢迎提交功能建议或问题反馈。',
         'feedback.kind': '反馈类型',
@@ -1940,6 +2153,48 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         'core.rowFailed': '没有成功，稍后再试。',
         'core.add': '加入核心记忆',
         'core.inCore': '已在核心记忆里',
+        'memories.title': '存着的记忆',
+        'memories.intro': '网关存下来的全部记忆。点开一条可以读它的全文、改它的线索，或把它加入核心记忆。这里不会改记忆的正文，也不能删除记忆。',
+        'memories.loading': '正在读取记忆…',
+        'memories.unavailable': '记忆还没有准备好，稍后再看。',
+        'memories.unsupported': '这个网关不让这个页面查看记忆。用自己的网关时，要在它的配置里给这个客户端加上 manage = true。',
+        'memories.failed': '没有读到记忆，稍后再试。',
+        'memories.retry': '再试一次',
+        'memories.total': '共 {count} 条',
+        'memories.totalOne': '共 1 条',
+        'memories.found': '找到 {count} 条',
+        'memories.foundOne': '找到 1 条',
+        'memories.empty': '这里还没有记忆。',
+        'memories.noMatch': '没有找到。',
+        'memories.searchLabel': '搜索记忆',
+        'memories.searchPlaceholder': '记忆或线索里的字词',
+        'memories.search': '搜索',
+        'memories.clear': '清除',
+        'memories.storeLabel': '只看一个存储',
+        'memories.allStores': '全部存储',
+        'memories.prev': '上一页',
+        'memories.next': '下一页',
+        'memories.range': '第 {from} 到 {to} 条，共 {total} 条',
+        'memories.cueCount': '{count} 条线索',
+        'memories.cueCountOne': '1 条线索',
+        'memories.detailLoading': '正在读取全文…',
+        'memories.detailUnknown': '这条记忆已经不在了。',
+        'memories.detailFailed': '没有读到全文。合上再点开一次可以重试。',
+        'memories.cues.about': '线索是几个简短的词句，写的是什么时候该想起这条记忆，即使没有人提到它，例如“天气很热”之于“爱吃冰淇淋”。检索时也会按线索去找。',
+        'memories.cues.none': '还没有线索。',
+        'memories.cues.notKept': '这个存储不记录线索。',
+        'memories.cues.addLabel': '新线索',
+        'memories.cues.addPlaceholder': '例如：天气很热',
+        'memories.cues.add': '添加',
+        'memories.cues.remove': '删除线索：{cue}',
+        'memories.cues.full': '一条记忆最多 {max} 条线索。',
+        'memories.cues.save': '保存',
+        'memories.cues.saving': '正在保存…',
+        'memories.cues.revert': '还原',
+        'memories.cues.saved': '已保存',
+        'memories.cues.unknown': '这条记忆已经不在了。',
+        'memories.cues.cannot': '这个存储不能记录线索。',
+        'memories.cues.failed': '没有成功，稍后再试。',
       },
     }
 
@@ -1974,16 +2229,17 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     // the settings page in the Plugins page's row slot, and exposes `internals` for tests. Wiring only;
     // no page logic here.
 
-    const { NS, ROW_KEY, STATUS_ROUTE, MODELS_ROUTE, CHANGELOG_ROUTE, TRY_ROUTE, CORE_ROUTE, TRIAL_MAX_CHARS, ART_ROUTE } = require('./constants.cjs')
+    const { NS, ROW_KEY, STATUS_ROUTE, MODELS_ROUTE, CHANGELOG_ROUTE, TRY_ROUTE, CORE_ROUTE, MEMORIES_ROUTE, TRIAL_MAX_CHARS, ART_ROUTE } = require('./constants.cjs')
     const { FIELDS, INDEX } = require('./fields.cjs')
     const { dictionaries } = require('./i18n.cjs')
     const { TABS, placedKeys } = require('./layout.cjs')
-    const { fetchChangelog, fetchStatus, fetchModels, postModels, tryRecall, fetchCore, postCore, sendFeedback } = require('./net.cjs')
-    const { useCore } = require('./hooks.cjs')
+    const { fetchChangelog, fetchStatus, fetchModels, postModels, tryRecall, fetchCore, postCore, fetchMemories, fetchMemory, postCues, sendFeedback } = require('./net.cjs')
+    const { useCore, useMemories } = require('./hooks.cjs')
     const { copyText } = require('./clipboard.cjs')
     const { entryDate, releases } = require('./model/changelog.cjs')
     const feedback = require('./model/feedback.cjs')
     const coreModel = require('./model/core.cjs')
+    const memoriesModel = require('./model/memories.cjs')
     const trial = require('./model/trial.cjs')
     const { fieldView, buildOps, saveDraft, checkText } = require('./model/form.cjs')
     const { pickText, formatSize, memoryText, modelActions, chainLine, sameProblem } = require('./model/models.cjs')
@@ -1994,6 +2250,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     const { stepText } = require('./kit/controls.cjs')
     const { emptyFeedback, FeedbackTab, Nag } = require('./view/feedback.cjs')
     const { CorePanel, CoreRow } = require('./view/core.cjs')
+    const { CueEditor, MemoriesTab, MemoryDetail, MemoryRow } = require('./view/memories.cjs')
     const { FieldRow, fieldId } = require('./view/field-row.cjs')
     const { Hero, artUrl } = require('./view/hero.cjs')
     const { inlineMarkdown, renderMarkdown } = require('./view/markdown.cjs')
@@ -2026,19 +2283,20 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
       // For tests and the preview (scripts/preview-client.mjs): the page's pure parts and its components.
       internals: {
         // tables and names
-        FIELDS, INDEX, TABS, NS, ROW_KEY, STATUS_ROUTE, MODELS_ROUTE, CHANGELOG_ROUTE, TRY_ROUTE, CORE_ROUTE, TRIAL_MAX_CHARS, ART_ROUTE, STYLE_ID,
+        FIELDS, INDEX, TABS, NS, ROW_KEY, STATUS_ROUTE, MODELS_ROUTE, CHANGELOG_ROUTE, TRY_ROUTE, CORE_ROUTE, MEMORIES_ROUTE, TRIAL_MAX_CHARS, ART_ROUTE, STYLE_ID,
         dictionaries, placedKeys,
         // calls to the host half, and the hook that keeps the core memory
-        fetchStatus, fetchChangelog, fetchModels, postModels, tryRecall, fetchCore, postCore, sendFeedback, useCore,
+        fetchStatus, fetchChangelog, fetchModels, postModels, tryRecall, fetchCore, postCore, fetchMemories, fetchMemory, postCues, sendFeedback, useCore, useMemories,
         // logic
         fieldView, buildOps, saveDraft, checkText, splitOption, isMet, sectionView, pageView, savable,
         statusRows, summarise, formatCount, entryDate, releases,
         pickText, formatSize, memoryText, modelActions, chainLine, sameProblem, stepText, fieldId, artUrl,
         feedback, trial, emptyFeedback, copyText,
         core: coreModel,
+        memories: memoriesModel,
         // view
         installStyles, inlineMarkdown, renderMarkdown,
-        Hero, FieldRow, SettingsTab, OverviewTab, ChangelogTab, FeedbackTab, Nag, ModelRow, ModelsPanel, CorePanel, CoreRow, TrialPanel, TrialRow, SaveBar, Footer, SettingsBody, SettingsPage,
+        Hero, FieldRow, SettingsTab, OverviewTab, ChangelogTab, FeedbackTab, Nag, ModelRow, ModelsPanel, CorePanel, CoreRow, MemoriesTab, MemoryRow, MemoryDetail, CueEditor, TrialPanel, TrialRow, SaveBar, Footer, SettingsBody, SettingsPage,
       },
     }
   })
@@ -2046,7 +2304,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
   // kit/controls.cjs
   define("kit/controls.cjs", function (require, module, exports) {
     'use strict'
-    // The controls of the page: button, tag, switch, text input, text area, number stepper, list of choices.
+    // The controls of the page: button, tag, switch, text input, text area, number stepper, drop-down list, list of choices.
     //
     // They are the page's own (not the host's primitives) so that the page looks the same on every host
     // version it supports and can be drawn outside a host (scripts/preview-client.mjs). Their sizes
@@ -2121,6 +2379,23 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         'aria-describedby': props.describedBy,
         onChange: (event) => props.onChange(event.target.value),
       })
+    }
+
+    /**
+     * One of a few options in a native list. `onChange` gets the chosen value, not the event. `label` names it for a
+     * screen reader when no visible label points at it.
+     * @param {{ id: string, value: string, options: { value: string, label: string }[], disabled?: boolean,
+     *   label?: string, onChange: (value: string) => void }} props
+     */
+    function Select(props) {
+      return h('select', {
+        id: props.id,
+        className: 'fmg-input fmg-select',
+        value: props.value,
+        disabled: props.disabled || undefined,
+        'aria-label': props.label,
+        onChange: (event) => props.onChange(event.target.value),
+      }, props.options.map((option) => h('option', { key: option.value, value: option.value }, option.label)))
     }
 
     /**
@@ -2233,7 +2508,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
       }))
     }
 
-    module.exports = { Button, Tag, Switch, TextInput, TextArea, stepText, Stepper, Choices }
+    module.exports = { Button, Tag, Switch, TextInput, Select, TextArea, stepText, Stepper, Choices }
   })
 
   // kit/icons.cjs
@@ -2248,6 +2523,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     const PATHS = {
       chevron: 'M6 3.5 10.5 8 6 12.5',
       check: 'M3.5 8.5 6.5 11.5 12.5 4.5',
+      close: 'M4.5 4.5l7 7M11.5 4.5l-7 7',
       minus: 'M4 8h8',
       plus: 'M8 4v8M4 8h8',
       refresh: 'M13 8a5 5 0 1 1-1.5-3.6M13 3v2.5h-2.5',
@@ -2967,6 +3243,248 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     module.exports = { at, checkText, fieldView, buildOps, saveDraft }
   })
 
+  // model/memories.cjs
+  define("model/memories.cjs", function (require, module, exports) {
+    'use strict'
+    // The Memories tab: the answers of the host half's memories route turned into what the tab shows, and the rules of
+    // the cue editor. Pure. A list answer is { ok: true, memories, total, offset, stores } (src/routes.js): a memory is
+    // { source, id, text, length, cut, date?, fields?, cues? } (the text is the first 300 characters; `cut` says there is
+    // more) and a store { source, count, listable, cues }. Reading one memory gives the whole text. A cue is a short
+    // phrase that names a moment when the memory should come to mind; the limits are the gateway's (constants.cjs).
+
+    const { MAX_CUES, MAX_CUE_CHARS, MEMORIES_PAGE, MEMORIES_QUERY_MAX_CHARS } = require('../constants.cjs')
+    const { keyOf } = require('./core.cjs')
+
+    // The types of a memory the page has a word for (the keys are 'trial.kind.' plus the value, shared with the recall trial).
+    const KINDS = ['identity', 'preference', 'event', 'plan', 'entity']
+
+    // What the gateway refuses in a cue: a line break of any kind (the same set as Python's str.splitlines()).
+    const LINE_BREAK = new RegExp('[\\n\\r\\v\\f\\x1c-\\x1e\\x85' + String.fromCharCode(0x2028, 0x2029) + ']')
+
+    const count = (text) => Array.from(text).length
+    const isRow = (value) => value !== null && typeof value === 'object' && typeof value.source === 'string' && value.source !== '' && typeof value.id === 'string' && value.id !== '' && typeof value.text === 'string'
+    const strings = (value) => (Array.isArray(value) ? value.filter((item) => typeof item === 'string' && item !== '') : [])
+    const whole = (n) => (Number.isInteger(n) && n >= 0 ? n : 0)
+
+    /** The key of the message for a code of a failed read of the list; anything that is not known reads as a failure. */
+    function errorKey(code) {
+      return code === 'unavailable' ? 'memories.unavailable' : code === 'unsupported' ? 'memories.unsupported' : 'memories.failed'
+    }
+
+    /** The key of the line under the cue editor when a save did not go through. */
+    function cueErrorKey(code) {
+      return code === 'unknown' ? 'memories.cues.unknown' : code === 'cannot' ? 'memories.cues.cannot' : 'memories.cues.failed'
+    }
+
+    /** The key of the line under an open memory whose whole text could not be read. */
+    function detailErrorKey(code) {
+      return code === 'unknown' ? 'memories.detailUnknown' : 'memories.detailFailed'
+    }
+
+    /** The key of the tag that says how many cues a memory has (it is only drawn when there are some). */
+    function cueCountKey(n) {
+      return n === 1 ? 'memories.cueCountOne' : 'memories.cueCount'
+    }
+
+    /** The key of the text of a list with nothing in it: a search that matched nothing, or a store with no memory. */
+    function emptyKey(searching) {
+      return searching ? 'memories.noMatch' : 'memories.empty'
+    }
+
+    /** The type and the event date of a memory, as { key, values } of the page's texts; a value the page has no word for is left out. */
+    function factsOf(fields) {
+      if (fields === null || typeof fields !== 'object') return []
+      const facts = []
+      if (KINDS.includes(fields.kind)) facts.push({ key: 'trial.kind.' + fields.kind, values: {} })
+      if (typeof fields.event_date === 'string' && fields.event_date !== '') facts.push({ key: 'trial.field.eventDate', values: { date: fields.event_date } })
+      return facts
+    }
+
+    /** The memories of a list answer as the list draws them; `key` is what names one in the page's state (the same as core memory's). */
+    function rows(answer) {
+      const list = answer && Array.isArray(answer.memories) ? answer.memories : []
+      return list.filter(isRow).map((m) => {
+        const cues = strings(m.cues)
+        const fields = {}
+        if (m.fields !== null && typeof m.fields === 'object') {
+          if (typeof m.fields.kind === 'string') fields.kind = m.fields.kind
+          if (typeof m.fields.event_date === 'string') fields.event_date = m.fields.event_date
+        }
+        return {
+          key: keyOf(m.source, m.id),
+          source: m.source,
+          id: m.id,
+          text: m.text,
+          length: Number.isInteger(m.length) && m.length >= 0 ? m.length : count(m.text),
+          cut: m.cut === true,
+          date: typeof m.date === 'string' ? m.date : null,
+          cues,
+          cueCount: cues.length,
+          fields,
+        }
+      })
+    }
+
+    /** The stores of a list answer: { source, count (null when it could not be read), listable, cues }. */
+    function stores(answer) {
+      const list = answer && Array.isArray(answer.stores) ? answer.stores : []
+      return list.filter((s) => s !== null && typeof s === 'object' && typeof s.source === 'string' && s.source !== '').map((s) => ({
+        source: s.source,
+        count: Number.isInteger(s.count) && s.count >= 0 ? s.count : null,
+        listable: s.listable === true,
+        cues: s.cues === true,
+      }))
+    }
+
+    /** Whether there is more than one store, which is when the list names a memory's store and offers the choice of one. */
+    function multiStore(answer) {
+      return stores(answer).length > 1
+    }
+
+    /** What a store is called in the choice: its name and, when it is known, how many memories it holds. */
+    function storeLabel(store) {
+      return store.count === null || store.count === undefined ? store.source : store.source + ' · ' + store.count
+    }
+
+    /** Whether a store keeps cues (the editor is there only then); a store the list did not name is taken to keep none. */
+    function keepsCues(answer, source) {
+      return stores(answer).some((s) => s.source === source && s.cues)
+    }
+
+    /** The line above the list: how many memories there are, or how many a search found. */
+    function summaryOf(answer, searching) {
+      const total = whole(answer && answer.total)
+      const key = searching ? (total === 1 ? 'memories.foundOne' : 'memories.found') : (total === 1 ? 'memories.totalOne' : 'memories.total')
+      return { key, values: { count: total } }
+    }
+
+    /** The numbers of "a to b of N" and the offsets of the two buttons; both buttons are off at the ends and while loading. */
+    function paging(answer, loading) {
+      const offset = whole(answer && answer.offset)
+      const total = whole(answer && answer.total)
+      const shown = rows(answer).length
+      return {
+        from: shown > 0 ? offset + 1 : 0,
+        to: offset + shown,
+        total,
+        canPrev: !loading && offset > 0,
+        canNext: !loading && offset + MEMORIES_PAGE < total,
+        prev: Math.max(0, offset - MEMORIES_PAGE),
+        next: offset + MEMORIES_PAGE,
+      }
+    }
+
+    /** The search text as it is sent: trimmed; null when it is only white space or longer than the gateway takes. */
+    function searchText(text) {
+      if (typeof text !== 'string') return null
+      const trimmed = text.trim()
+      return trimmed !== '' && count(trimmed) <= MEMORIES_QUERY_MAX_CHARS ? trimmed : null
+    }
+
+    /** Whether a text can be searched for. */
+    function canSearch(text) {
+      return searchText(text) !== null
+    }
+
+    /** The body of a call for one page: only the keys that are set, and a page is twenty memories. */
+    function listBody(view) {
+      const v = view && typeof view === 'object' ? view : {}
+      const body = {}
+      const query = searchText(v.query)
+      if (query !== null) body.query = query
+      if (typeof v.source === 'string' && v.source !== '') body.source = v.source
+      body.offset = whole(v.offset)
+      body.limit = MEMORIES_PAGE
+      return body
+    }
+
+    /**
+     * What an open memory shows: the whole text once it is read (`memory`, the answer of the get call), else the cut text
+     * of its row; its date, its type and event date, and the cues that are stored. The stored memory is the truth, so
+     * the cues are the ones it came back with, not the row's.
+     */
+    function detail(row, memory) {
+      const got = memory !== null && memory !== undefined && typeof memory === 'object' && typeof memory.text === 'string'
+      if (!got) return { text: row.text, whole: false, cut: row.cut, date: row.date, facts: factsOf(row.fields), cues: row.cues.slice() }
+      return {
+        text: memory.text,
+        whole: true,
+        cut: false,
+        date: typeof memory.date === 'string' ? memory.date : row.date,
+        facts: factsOf(memory.fields !== undefined ? memory.fields : row.fields),
+        cues: strings(memory.cues),
+      }
+    }
+
+    /** The cues a read memory (the answer of the get call) came back with: its strings, or none. */
+    function storedCues(memory) {
+      return memory !== null && typeof memory === 'object' ? strings(memory.cues) : []
+    }
+
+    /** The answer with the cues of one row replaced (no cues is no key); the same answer when that row is not there. */
+    function withCues(answer, key, cues) {
+      if (!answer || !Array.isArray(answer.memories)) return answer
+      const at = answer.memories.findIndex((m) => isRow(m) && keyOf(m.source, m.id) === key)
+      if (at < 0) return answer
+      const next = Object.assign({}, answer.memories[at])
+      if (cues.length > 0) next.cues = cues.slice()
+      else delete next.cues
+      const memories = answer.memories.slice()
+      memories[at] = next
+      return Object.assign({}, answer, { memories })
+    }
+
+    /** A cue as it would be kept: trimmed; null when it is empty, too long or holds a line break. */
+    function cueText(input) {
+      if (typeof input !== 'string') return null
+      const text = input.trim()
+      return text !== '' && count(text) <= MAX_CUE_CHARS && !LINE_BREAK.test(text) ? text : null
+    }
+
+    /** Whether the cues are already the most a memory can have. */
+    function isFull(cues) {
+      return cues.length >= MAX_CUES
+    }
+
+    /** Whether what was typed can be added to the cues: a usable cue, and room for one more. */
+    function canAddCue(cues, input) {
+      return cueText(input) !== null && !isFull(cues)
+    }
+
+    /**
+     * What adding the typed cue does: { cues, input, added }. A cue that is already there is not added twice and the
+     * box is cleared; one the gateway would refuse, or one that finds the list full, changes nothing and the text stays.
+     */
+    function addCue(cues, input) {
+      const text = cueText(input)
+      if (text === null) return { cues, input, added: false }
+      if (cues.includes(text)) return { cues, input: '', added: false }
+      if (isFull(cues)) return { cues, input, added: false }
+      return { cues: cues.concat([text]), input: '', added: true }
+    }
+
+    /** The cues without the one at a position; the same cues when there is none there. */
+    function removeCue(cues, index) {
+      if (!Number.isInteger(index) || index < 0 || index >= cues.length) return cues
+      return cues.filter((cue, at) => at !== index)
+    }
+
+    /** Whether two lists of cues are the same, in the same order. */
+    function sameCues(a, b) {
+      return a.length === b.length && a.every((cue, at) => cue === b[at])
+    }
+
+    /** Whether Save does something: the list differs from what is stored (an empty list is a change when cues are stored). */
+    function canSave(stored, draft) {
+      return !sameCues(stored, draft)
+    }
+
+    module.exports = {
+      PAGE: MEMORIES_PAGE, MAX_CUES, keyOf, errorKey, cueErrorKey, detailErrorKey, cueCountKey, emptyKey, rows, stores, multiStore, storeLabel, keepsCues,
+      summaryOf, paging, searchText, canSearch, listBody, detail, storedCues, withCues, cueText, isFull, canAddCue, addCue, removeCue, sameCues, canSave,
+    }
+  })
+
   // model/models.cjs
   define("model/models.cjs", function (require, module, exports) {
     'use strict'
@@ -3482,7 +4000,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     // One goes outside the host: sendFeedback posts a report to the project's feedback receiver, and only
     // when a person pressed Send. It carries no cookie, no credential and no referrer. No React, no DOM.
 
-    const { STATUS_ROUTE, CHANGELOG_ROUTE, MODELS_ROUTE, TRY_ROUTE, CORE_ROUTE, FEEDBACK_TIMEOUT_MS } = require('./constants.cjs')
+    const { STATUS_ROUTE, CHANGELOG_ROUTE, MODELS_ROUTE, TRY_ROUTE, CORE_ROUTE, MEMORIES_ROUTE, FEEDBACK_TIMEOUT_MS } = require('./constants.cjs')
 
     /** GET a route and read its JSON; `name` labels the Error of a failed answer. */
     async function getJson(fetchImpl, route, name) {
@@ -3543,6 +4061,21 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
       return postJson(fetchImpl, CORE_ROUTE, 'core', body)
     }
 
+    /** One page of the stored memories: body { query?, source?, offset, limit } -> { ok: true, memories, total, offset, stores } or { ok: false, code }. */
+    function fetchMemories(fetchImpl, body) {
+      return postJson(fetchImpl, MEMORIES_ROUTE, 'memories', Object.assign({ action: 'list' }, body))
+    }
+
+    /** One stored memory whole: { source, id } -> { ok: true, memory } or { ok: false, code }. The id goes in the body, not the address. */
+    function fetchMemory(fetchImpl, body) {
+      return postJson(fetchImpl, MEMORIES_ROUTE, 'memories', { action: 'get', source: body.source, id: body.id })
+    }
+
+    /** The recall cues of one memory replaced (an empty list removes them): { source, id, cues } -> { ok: true, cues } or { ok: false, code }. */
+    function postCues(fetchImpl, body) {
+      return postJson(fetchImpl, MEMORIES_ROUTE, 'memories', { action: 'cues', source: body.source, id: body.id, cues: body.cues })
+    }
+
     // Why a report was not sent, as an Error the page can tell from any other.
     function notSent(code) {
       const error = new Error('feedback')
@@ -3582,7 +4115,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
       }
     }
 
-    module.exports = { getJson, postJson, fetchStatus, fetchChangelog, fetchModels, postModels, tryRecall, fetchCore, postCore, sendFeedback }
+    module.exports = { getJson, postJson, fetchStatus, fetchChangelog, fetchModels, postModels, tryRecall, fetchCore, postCore, fetchMemories, fetchMemory, postCues, sendFeedback }
   })
 
   // react.cjs
@@ -3602,7 +4135,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
 
   // theme/page.css
   define("theme/page.css", function (require, module) {
-    module.exports = "/*\n * The stylesheet of the settings page. Assembled into client/client.js as a string module and applied\n * once by theme/styles.cjs.\n *\n * How it is organised:\n *   1. Tokens. `.fmg-root` maps the host's style variables to the page's own (`--fmg-*`) and defines\n *      the few colours the page brings itself. Every rule below uses `--fmg-*` only, so this block is\n *      the single place that knows the host's names, and each mapping has a fallback for a host that\n *      does not define it.\n *   2. Parts, in the order they appear on the page: hero, tabs, sections and rows, controls, panels,\n *      save bar, changelog, footer.\n *\n * Conventions:\n *   - Every class starts with `fmg-`; modifiers are `--name`; state is carried by ARIA or data\n *     attributes the components set anyway (`aria-selected`, `aria-checked`, `data-open`), not by\n *     extra classes.\n *   - No rule reaches outside `.fmg-root`, so nothing leaks into the host's page.\n *   - Dark and light: there is no theme branch. The host's variables switch by themselves and the\n *     page's own colours are mixed from them (`color-mix`), so a third-party theme carries through.\n *   - Lines are hairlines (`--fmg-hair`, the host's device-pixel-aware width), like the host's own.\n *   - The host draws every corner as a superellipse; shapes that must be true circles or pills say\n *     `corner-shape: round`.\n *   - Hover rules sit under `@media (hover: hover)`, so a touch screen shows no stuck hover.\n *   - Spacing steps are 4, 8, 12, 16, 24, 32; text sizes are 12, 13, 14 and 18, on the host's line\n *     heights (18, 20, 20, 26).\n *   - Width: the root is a size container; the narrow rules are container queries, because the page\n *     sits in a column of the host whose width has little to do with the window's.\n */\n\n/* ------------------------------------------------------------------ 1. tokens */\n\n.fmg-root {\n  /* host → page. The host switches these between light and dark by itself (and a third-party theme\n     may override them), so nothing below has a theme branch. */\n  --fmg-ink: var(--dsw-alias-label-primary, #0f1115);\n  --fmg-ink-2: var(--dsw-alias-label-secondary, #61666b);\n  --fmg-ink-3: var(--dsw-alias-label-tertiary, #81858c);\n  --fmg-base: var(--dsw-alias-bg-base, #ffffff);\n  --fmg-surface: var(--dsw-alias-settings-card-fill, #ffffff);\n  --fmg-raised: var(--dsw-alias-bg-layer-3, #ffffff);\n  --fmg-sunk: var(--dsw-alias-bg-module-platform, #f5f6f7);\n  --fmg-hover: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));\n  --fmg-line: var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));\n  --fmg-line-strong: var(--dsw-alias-border-l4, rgba(0, 0, 0, 0.16));\n  --fmg-hair: var(--dsh-hairline-width, 1px);\n  --fmg-danger: var(--dsw-alias-state-error-primary, #ec1313);\n  --fmg-thumb: var(--dsw-alias-switch-thumb, #ffffff);\n  --fmg-radius-s: var(--dsw-radius-sm, 8px);    /* small buttons */\n  --fmg-radius-m: var(--dsw-radius-md, 12px);   /* inputs, choices, notices */\n  --fmg-radius-l: var(--dsw-radius-lg, 16px);   /* groups of rows */\n  --fmg-radius-xl: var(--dsw-radius-xl, 20px);  /* the hero */\n  --fmg-mono: var(--dsh-font-family-code-default, 'SF Mono', 'JetBrains Mono', Consolas, Menlo, monospace);\n  --fmg-ease: var(--ds-ease-in-out, cubic-bezier(0.4, 0, 0.2, 1));\n\n  /* The page's own colour is the sea the mascot lives in. It is the host's blue accent, so it already\n     has a light and a dark value; everything else is mixed from it and from the host's neutrals. */\n  --fmg-sea: var(--dsw-alias-state-business-primary, #4176e6);   /* switches that are on, the primary button, the selected tab */\n  --fmg-sea-ink: var(--dsw-alias-link, #4176e6);                 /* the same blue as text */\n  --fmg-on-sea: var(--dsw-alias-label-primary-foreground, #ffffff);\n  --fmg-sea-wash: color-mix(in srgb, var(--fmg-sea) 10%, transparent);\n  --fmg-sea-edge: color-mix(in srgb, var(--fmg-sea) 38%, transparent);\n  /* Her cheeks: the one warm colour, kept for \"experimental\". Mixed with the text colour so that it\n     is dark on a light page and light on a dark one. */\n  --fmg-blush: color-mix(in srgb, #e0528d 72%, var(--fmg-ink));\n  --fmg-blush-wash: color-mix(in srgb, #e0528d 12%, transparent);\n  /* Status colours as text: the host's are picked for dots and fills, too light to read on white. */\n  --fmg-ok-fill: var(--dsw-alias-state-success-primary, #22c55e);\n  --fmg-ok: color-mix(in srgb, var(--fmg-ok-fill) 68%, var(--fmg-ink));\n  --fmg-wait-fill: var(--dsw-alias-state-warn-primary, #f59e0b);\n  --fmg-wait: color-mix(in srgb, var(--dsw-alias-state-warn-label, #dd8629) 78%, var(--fmg-ink));\n  --fmg-warn-wash: color-mix(in srgb, var(--fmg-wait-fill) 14%, transparent);\n  --fmg-hero-a: color-mix(in srgb, var(--fmg-sea) 20%, var(--fmg-base));\n  --fmg-hero-b: color-mix(in srgb, var(--fmg-sea) 5%, var(--fmg-base));\n  --fmg-hero-edge: color-mix(in srgb, var(--fmg-sea) 24%, transparent);\n  --fmg-hero-chip: color-mix(in srgb, var(--fmg-base) 62%, transparent);\n  --fmg-bubble: color-mix(in srgb, var(--fmg-sea) 26%, transparent);\n  --fmg-shadow: var(--dsw-shadow-lv2, 0 6px 24px rgba(15, 17, 21, 0.14), 0 1px 3px rgba(15, 17, 21, 0.1));\n\n  container-type: inline-size;\n  display: flex;\n  flex-direction: column;\n  gap: 20px;\n  min-width: 0;\n  color: var(--fmg-ink);\n  font-size: 13px;\n  line-height: 20px;\n  text-align: left;\n}\n\n/* The resets are written with :where(), which adds no weight: any rule of a part further down wins\n   over them without having to out-rank them. */\n:where(.fmg-root) *,\n:where(.fmg-root) *::before,\n:where(.fmg-root) *::after {\n  box-sizing: border-box;\n}\n\n:where(.fmg-root) :is(p, h4, h5, dl, dd, ul) {\n  margin: 0;\n  padding: 0;\n  font: inherit;\n}\n\n:where(.fmg-root) ul {\n  list-style: none;\n}\n\n/* One focus ring for everything that takes the keyboard. */\n.fmg-root :focus-visible {\n  outline: 2px solid var(--fmg-sea);\n  outline-offset: 2px;\n}\n\n.fmg-note {\n  color: var(--fmg-ink-2);\n  font-size: 12px;\n}\n\n.fmg-quiet {\n  color: var(--fmg-ink-3);\n  font-size: 12px;\n}\n\n.fmg-link {\n  color: var(--fmg-sea-ink);\n  text-decoration: none;\n}\n\n@media (hover: hover) {\n  .fmg-link:hover {\n    text-decoration: underline;\n  }\n}\n\n.fmg-code {\n  padding: 0 4px;\n  border-radius: 4px;\n  background: var(--fmg-sunk);\n  font-family: var(--fmg-mono);\n  font-size: 0.92em;\n}\n\n/* ------------------------------------------------------------------ 2. hero */\n\n/* The margin on top is the room the mascot's head needs: she stands on the card's lower edge and is\n   taller than the card. */\n.fmg-hero {\n  position: relative;\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  align-items: end;\n  gap: 16px;\n  margin-top: 28px;\n  padding: 20px 8px 20px 24px;\n  min-height: 132px;\n  border: var(--fmg-hair) solid var(--fmg-hero-edge);\n  border-radius: var(--fmg-radius-xl);\n  background: linear-gradient(120deg, var(--fmg-hero-a) 0%, var(--fmg-hero-b) 62%);\n  color: var(--fmg-ink);\n}\n\n.fmg-hero__text {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  align-self: center;\n  min-width: 0;\n}\n\n.fmg-hero__head {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  font-size: 18px;\n  font-weight: 600;\n  line-height: 26px;\n}\n\n.fmg-hero__line {\n  max-width: 520px;\n  color: var(--fmg-ink-2);\n  font-size: 13px;\n}\n\n.fmg-hero__facts {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n  margin-top: 4px;\n}\n\n.fmg-fact {\n  padding: 2px 10px;\n  border: var(--fmg-hair) solid var(--fmg-hero-edge);\n  border-radius: 999px;\n  corner-shape: round;\n  background: var(--fmg-hero-chip);\n  color: var(--fmg-ink);\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n\n.fmg-fact--warn {\n  border-color: transparent;\n  background: var(--fmg-warn-wash);\n  color: var(--fmg-wait);\n}\n\n/* The state at a glance, for those who do not read the drawing: a dot in front of the headline. */\n.fmg-dot {\n  flex: none;\n  width: 8px;\n  height: 8px;\n  border-radius: 50%;\n  corner-shape: round;\n  background: var(--fmg-ink-3);\n}\n\n.fmg-dot[data-mood='ready'] {\n  background: var(--fmg-ok);\n  box-shadow: 0 0 0 4px color-mix(in srgb, var(--fmg-ok) 18%, transparent);\n}\n\n.fmg-dot[data-mood='busy'] {\n  background: var(--fmg-wait);\n  animation: fmg-pulse 1.6s ease-in-out infinite;\n}\n\n.fmg-dot[data-mood='trouble'] {\n  background: var(--fmg-danger);\n  box-shadow: 0 0 0 4px color-mix(in srgb, var(--fmg-danger) 18%, transparent);\n}\n\n.fmg-hero__art {\n  position: relative;\n  align-self: end;\n  width: 123px;\n  height: 172px;\n  margin: -48px 0 -20px;\n  pointer-events: none;\n}\n\n.fmg-hero__art img {\n  position: absolute;\n  inset: 0;\n  width: 100%;\n  height: 100%;\n  object-fit: contain;\n  object-position: bottom;\n  opacity: 0;\n  transition: opacity 0.35s ease;\n}\n\n.fmg-hero__art img[data-shown='true'] {\n  opacity: 1;\n  animation: fmg-bob 5s ease-in-out infinite;\n}\n\n/* Three bubbles drift up behind the text; decoration only. */\n.fmg-hero__sea {\n  position: absolute;\n  inset: 0;\n  overflow: hidden;\n  border-radius: inherit;\n  pointer-events: none;\n}\n\n.fmg-hero__sea i {\n  position: absolute;\n  bottom: -24px;\n  border: var(--fmg-hair) solid var(--fmg-bubble);\n  border-radius: 50%;\n  corner-shape: round;\n  background: radial-gradient(circle at 32% 30%, transparent 55%, var(--fmg-bubble) 100%);\n  animation: fmg-rise 14s linear infinite;\n}\n\n.fmg-hero__sea i:nth-child(1) { left: 58%; width: 14px; height: 14px; animation-delay: -2s; }\n.fmg-hero__sea i:nth-child(2) { left: 67%; width: 22px; height: 22px; animation-duration: 19s; animation-delay: -9s; }\n.fmg-hero__sea i:nth-child(3) { left: 44%; width: 9px; height: 9px; animation-duration: 11s; animation-delay: -5s; }\n\n@keyframes fmg-rise {\n  from { transform: translateY(0); opacity: 0; }\n  12% { opacity: 1; }\n  85% { opacity: 1; }\n  to { transform: translateY(-190px); opacity: 0; }\n}\n\n@keyframes fmg-bob {\n  0%, 100% { transform: translateY(0); }\n  50% { transform: translateY(-3px); }\n}\n\n@keyframes fmg-pulse {\n  0%, 100% { opacity: 1; }\n  50% { opacity: 0.35; }\n}\n\n/* ------------------------------------------------------------------ 3. tabs */\n\n.fmg-tabs {\n  display: flex;\n  gap: 4px;\n  overflow-x: auto;\n  border-bottom: var(--fmg-hair) solid var(--fmg-line);\n  scrollbar-width: none;\n}\n\n.fmg-tabs::-webkit-scrollbar {\n  display: none;\n}\n\n.fmg-tab {\n  position: relative;\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 8px 12px 10px;\n  border: 0;\n  background: none;\n  color: var(--fmg-ink-2);\n  font: inherit;\n  font-size: 13px;\n  cursor: pointer;\n  transition: color 0.15s ease;\n}\n\n@media (hover: hover) {\n  .fmg-tab:hover {\n    color: var(--fmg-ink);\n  }\n}\n\n.fmg-tab::after {\n  content: '';\n  position: absolute;\n  left: 12px;\n  right: 12px;\n  bottom: -1px;\n  height: 2px;\n  border-radius: 2px;\n  background: var(--fmg-sea);\n  transform: scaleX(0);\n  transition: transform 0.2s ease;\n}\n\n.fmg-tab[aria-selected='true'] {\n  color: var(--fmg-ink);\n  font-weight: 600;\n}\n\n.fmg-tab[aria-selected='true']::after {\n  transform: scaleX(1);\n}\n\n/* A tab that holds unsaved edits. */\n.fmg-mark {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  corner-shape: round;\n  background: var(--fmg-sea);\n}\n\n.fmg-mark--invalid {\n  background: var(--fmg-danger);\n}\n\n.fmg-panel {\n  display: flex;\n  flex-direction: column;\n  gap: 24px;\n  padding-top: 4px;\n}\n\n/* ------------------------------------------------------------------ 4. sections and rows */\n\n.fmg-section {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.fmg-section__head {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  padding: 0 4px;\n}\n\n.fmg-section__title {\n  font-size: 14px;\n  font-weight: 600;\n  line-height: 1.5;\n}\n\n/* A group is the bordered list the rows of a section sit in. `fmg-rows` draws the lines between\n   rows, for a group and for the body of a folding group alike. */\n.fmg-group {\n  border: var(--fmg-hair) solid var(--fmg-line);\n  border-radius: var(--fmg-radius-l);\n  background: var(--fmg-surface);\n  overflow: hidden;\n}\n\n.fmg-rows > * + * {\n  border-top: var(--fmg-hair) solid var(--fmg-line);\n}\n\n/* A closed part takes no room, so it draws no line either. */\n.fmg-rows > .fmg-reveal:not([data-open='true']) {\n  border-top-width: 0;\n}\n\n.fmg-row {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  align-items: start;\n  column-gap: 24px;\n  row-gap: 10px;\n  padding: 14px 16px;\n}\n\n/* A row whose control needs the full width (text, choices) puts it under the text. */\n.fmg-row--stack {\n  grid-template-columns: minmax(0, 1fr);\n}\n\n.fmg-row__text {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n.fmg-row__label {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 8px;\n  font-size: 13px;\n  font-weight: 500;\n}\n\n.fmg-row__help {\n  max-width: 640px;\n  color: var(--fmg-ink-2);\n  font-size: 12px;\n}\n\n.fmg-row__error {\n  color: var(--fmg-danger);\n  font-size: 12px;\n}\n\n.fmg-row__control {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-height: 22px;\n}\n\n/* A control with a line under it (the text area and its count). */\n.fmg-row__control--stack {\n  flex-direction: column;\n  align-items: stretch;\n  gap: 4px;\n}\n\n.fmg-row__control--stack > .fmg-quiet {\n  align-self: flex-end;\n}\n\n/* A setting that depends on the one above it: set in, with a rail down the left. */\n.fmg-row--sub {\n  padding-left: 32px;\n  background:\n    linear-gradient(var(--fmg-sea-edge), var(--fmg-sea-edge)) 16px 0 / 2px 100% no-repeat,\n    var(--fmg-sunk);\n}\n\n/* A part that opens and closes: the height animates through the grid row. While closed the content\n   is not visible, which also keeps the keyboard and a screen reader out of it; the switch to hidden\n   waits until the closing animation is over. */\n.fmg-reveal {\n  display: grid;\n  grid-template-rows: 0fr;\n  transition: grid-template-rows 0.22s var(--fmg-ease);\n}\n\n.fmg-reveal[data-open='true'] {\n  grid-template-rows: 1fr;\n}\n\n.fmg-reveal > div {\n  min-height: 0;\n  overflow: hidden;\n  visibility: hidden;\n  transition: visibility 0s linear 0.22s;\n}\n\n.fmg-reveal[data-open='true'] > div {\n  visibility: visible;\n  transition-delay: 0s;\n}\n\n/* ------------------------------------------------------------------ 5. controls */\n\n.fmg-tag {\n  display: inline-flex;\n  align-items: center;\n  padding: 0 7px;\n  border-radius: 999px;\n  corner-shape: round;\n  background: var(--fmg-sunk);\n  color: var(--fmg-ink-2);\n  font-size: 11px;\n  font-weight: 500;\n  line-height: 18px;\n  white-space: nowrap;\n}\n\n.fmg-tag--sea { background: var(--fmg-sea-wash); color: var(--fmg-sea-ink); }\n.fmg-tag--blush { background: var(--fmg-blush-wash); color: var(--fmg-blush); }\n.fmg-tag--warn { background: var(--fmg-warn-wash); color: var(--fmg-wait); }\n.fmg-tag--ok { background: color-mix(in srgb, var(--fmg-ok) 14%, transparent); color: var(--fmg-ok); }\n\n.fmg-button {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  height: 30px;\n  padding: 0 12px;\n  border: var(--fmg-hair) solid var(--fmg-line-strong);\n  border-radius: var(--fmg-radius-s);\n  background: var(--fmg-raised);\n  color: var(--fmg-ink);\n  font: inherit;\n  font-size: 13px;\n  /* A link may be drawn as a button (the way out to GitHub on the feedback tab). */\n  text-decoration: none;\n  white-space: nowrap;\n  cursor: pointer;\n  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;\n}\n\n@media (hover: hover) {\n  .fmg-button:hover:not(:disabled) {\n    background: color-mix(in srgb, var(--fmg-raised), var(--fmg-ink) 6%);\n  }\n}\n\n.fmg-button:disabled {\n  opacity: 0.5;\n  cursor: default;\n}\n\n.fmg-button--primary {\n  border-color: transparent;\n  background: var(--fmg-sea);\n  color: var(--fmg-on-sea);\n  font-weight: 500;\n}\n\n@media (hover: hover) {\n  .fmg-button--primary:hover:not(:disabled) {\n    background: color-mix(in srgb, var(--fmg-sea) 88%, #000);\n  }\n}\n\n/* A button that reads as text: \"Reset\", \"Clear\", \"Refresh\". */\n.fmg-button--text {\n  height: auto;\n  padding: 0;\n  border: 0;\n  background: none;\n  color: var(--fmg-sea-ink);\n  font-size: 12px;\n}\n\n@media (hover: hover) {\n  .fmg-button--text:hover:not(:disabled) {\n    background: none;\n    text-decoration: underline;\n  }\n}\n\n.fmg-switch {\n  position: relative;\n  flex: none;\n  width: 36px;\n  height: 20px;\n  padding: 0;\n  border: 0;\n  border-radius: 999px;\n  corner-shape: round;\n  background: var(--fmg-line-strong);\n  cursor: pointer;\n  transition: background-color 0.18s ease;\n}\n\n.fmg-switch::after {\n  content: '';\n  position: absolute;\n  top: 2px;\n  left: 2px;\n  width: 16px;\n  height: 16px;\n  border-radius: 50%;\n  corner-shape: round;\n  background: var(--fmg-thumb);\n  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);\n  transition: transform 0.18s ease;\n}\n\n.fmg-switch[aria-checked='true'] {\n  background: var(--fmg-sea);\n}\n\n.fmg-switch[aria-checked='true']::after {\n  background: var(--fmg-on-sea);\n  transform: translateX(16px);\n}\n\n.fmg-switch:disabled {\n  opacity: 0.5;\n  cursor: default;\n}\n\n.fmg-input {\n  width: 100%;\n  height: 34px;\n  padding: 0 12px;\n  border: var(--fmg-hair) solid var(--fmg-line-strong);\n  border-radius: var(--fmg-radius-m);\n  background: var(--fmg-raised);\n  color: var(--fmg-ink);\n  font: inherit;\n  font-size: 13px;\n  transition: border-color 0.15s ease, box-shadow 0.15s ease;\n}\n\n.fmg-input::placeholder {\n  color: var(--fmg-ink-3);\n}\n\n@media (hover: hover) {\n  .fmg-input:hover:not(:disabled) {\n    border-color: var(--fmg-sea-edge);\n  }\n}\n\n.fmg-input:focus-visible {\n  outline: none;\n  border-color: var(--fmg-sea);\n  box-shadow: 0 0 0 3px var(--fmg-sea-wash);\n}\n\n.fmg-input[aria-invalid='true'] {\n  border-color: var(--fmg-danger);\n}\n\n.fmg-input:disabled {\n  opacity: 0.6;\n}\n\n/* Several lines of text: the same box, as tall as its rows, and the person can drag it taller. */\n.fmg-input--area {\n  display: block;\n  height: auto;\n  min-height: 96px;\n  padding: 8px 12px;\n  line-height: 1.6;\n  resize: vertical;\n}\n\n.fmg-input-line {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  max-width: 460px;\n}\n\n/* A number with a minus and a plus: one bordered box, the unit after it. */\n.fmg-stepper {\n  display: inline-flex;\n  align-items: stretch;\n  height: 30px;\n  border: var(--fmg-hair) solid var(--fmg-line-strong);\n  border-radius: var(--fmg-radius-m);\n  background: var(--fmg-raised);\n  overflow: hidden;\n  transition: border-color 0.15s ease, box-shadow 0.15s ease;\n}\n\n.fmg-stepper:focus-within {\n  border-color: var(--fmg-sea);\n  box-shadow: 0 0 0 3px var(--fmg-sea-wash);\n}\n\n.fmg-stepper[data-invalid='true'] {\n  border-color: var(--fmg-danger);\n}\n\n.fmg-stepper input {\n  width: 56px;\n  padding: 0 4px;\n  border: 0;\n  background: none;\n  color: var(--fmg-ink);\n  font: inherit;\n  font-size: 13px;\n  font-variant-numeric: tabular-nums;\n  text-align: center;\n}\n\n.fmg-stepper input:focus-visible {\n  outline: none;\n}\n\n.fmg-stepper button {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 28px;\n  padding: 0;\n  border: 0;\n  background: none;\n  color: var(--fmg-ink-2);\n  cursor: pointer;\n}\n\n@media (hover: hover) {\n  .fmg-stepper button:hover:not(:disabled) {\n    background: var(--fmg-sunk);\n    color: var(--fmg-ink);\n  }\n}\n\n.fmg-stepper button:disabled {\n  opacity: 0.35;\n  cursor: default;\n}\n\n.fmg-stepper button:focus-visible {\n  outline-offset: -2px;\n}\n\n/* The options of a choice, each with what it means: a list of radio rows. */\n.fmg-choices {\n  width: 100%;\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));\n  gap: 8px;\n}\n\n/* Four options would wrap three and one: two by two reads better. */\n.fmg-choices[data-count='4'] {\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n}\n\n.fmg-choice {\n  display: grid;\n  grid-template-columns: auto minmax(0, 1fr);\n  align-items: start;\n  column-gap: 10px;\n  padding: 10px 12px;\n  border: var(--fmg-hair) solid var(--fmg-line);\n  border-radius: var(--fmg-radius-m);\n  background: var(--fmg-raised);\n  color: inherit;\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n  transition: border-color 0.15s ease, background-color 0.15s ease;\n}\n\n@media (hover: hover) {\n  .fmg-choice:hover:not(:disabled) {\n    border-color: var(--fmg-sea-edge);\n  }\n}\n\n.fmg-choice[aria-checked='true'] {\n  border-color: var(--fmg-sea);\n  background: var(--fmg-sea-wash);\n}\n\n.fmg-choice:disabled {\n  opacity: 0.6;\n  cursor: default;\n}\n\n.fmg-choice__dot {\n  width: 14px;\n  height: 14px;\n  margin-top: 3px;\n  border: 1.5px solid var(--fmg-line-strong);\n  border-radius: 50%;\n  corner-shape: round;\n  background: var(--fmg-raised);\n}\n\n.fmg-choice[aria-checked='true'] .fmg-choice__dot {\n  border: 4px solid var(--fmg-sea);\n  background: var(--fmg-on-sea);\n}\n\n.fmg-choice__name {\n  font-size: 13px;\n  font-weight: 500;\n}\n\n.fmg-choice__note {\n  display: block;\n  color: var(--fmg-ink-2);\n  font-size: 12px;\n  font-weight: 400;\n}\n\n/* ------------------------------------------------------------------ 6. disclosures, panels, notices */\n\n.fmg-fold {\n  border: var(--fmg-hair) solid var(--fmg-line);\n  border-radius: var(--fmg-radius-l);\n  background: var(--fmg-surface);\n  overflow: hidden;\n}\n\n.fmg-fold__head {\n  display: grid;\n  grid-template-columns: auto minmax(0, 1fr) auto;\n  align-items: center;\n  gap: 12px;\n  width: 100%;\n  padding: 14px 16px;\n  border: 0;\n  background: none;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n@media (hover: hover) {\n  .fmg-fold__head:hover {\n    background: var(--fmg-hover);\n  }\n}\n\n.fmg-fold__head:focus-visible {\n  outline-offset: -2px;\n}\n\n.fmg-fold__chevron {\n  color: var(--fmg-ink-3);\n  transition: transform 0.2s ease;\n}\n\n.fmg-root [aria-expanded='true'] > .fmg-fold__chevron {\n  transform: rotate(90deg);\n}\n\n.fmg-fold__title {\n  display: block;\n  font-size: 14px;\n  font-weight: 600;\n}\n\n.fmg-fold__help {\n  display: block;\n  color: var(--fmg-ink-2);\n  font-size: 12px;\n}\n\n.fmg-fold__body {\n  border-top: var(--fmg-hair) solid var(--fmg-line);\n}\n\n/* Label and value pairs: the details of the overview, the facts of a model. */\n.fmg-facts {\n  display: grid;\n  grid-template-columns: max-content minmax(0, 1fr);\n  gap: 6px 16px;\n  padding: 14px 16px;\n  font-size: 12px;\n}\n\n.fmg-facts dt {\n  color: var(--fmg-ink-2);\n}\n\n.fmg-facts dd {\n  overflow-wrap: anywhere;\n  font-variant-numeric: tabular-nums;\n}\n\n.fmg-notice {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 10px 14px;\n  border-radius: var(--fmg-radius-m);\n  background: var(--fmg-sunk);\n  font-size: 12px;\n}\n\n.fmg-notice--warn {\n  background: var(--fmg-warn-wash);\n}\n\n.fmg-actions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n/* The head of the Feedback tab: title and intro at the left, the small drawing at the right. The drawing\n   is decoration (clicks go through it); its bubble sits over the empty upper-right of the picture, with\n   the small corner at the bottom left, toward the mascot's mouth. */\n.fmg-feedback__head {\n  flex-direction: row;\n  align-items: flex-end;\n  justify-content: space-between;\n  gap: 16px;\n}\n\n.fmg-feedback__intro {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n  padding-bottom: 4px;\n}\n\n.fmg-nag {\n  position: relative;\n  flex: none;\n  width: 132px;\n  /* Room at the right for the part of the bubble that reaches past the drawing. */\n  margin: -6px 24px -6px 0;\n  pointer-events: none;\n}\n\n.fmg-nag img {\n  display: block;\n  width: 100%;\n  height: auto;\n  opacity: 0;\n  transition: opacity 0.35s ease;\n  /* A thin rim that follows the theme, so that the black cat stays readable on a dark background. */\n  filter: drop-shadow(0 0 1px color-mix(in srgb, var(--fmg-ink) 45%, transparent));\n}\n\n.fmg-nag img[data-shown='true'] {\n  opacity: 1;\n}\n\n.fmg-nag__bubble {\n  position: absolute;\n  /* Over the empty upper right of the drawing; it starts beside her head and grows to the right. */\n  top: 4%;\n  left: 56%;\n  padding: 3px 9px;\n  border: var(--fmg-hair) solid var(--fmg-line-strong);\n  border-radius: 12px 12px 12px 3px;\n  background: var(--fmg-raised);\n  color: var(--fmg-ink);\n  font-size: 12px;\n  font-weight: 600;\n  line-height: 1.5;\n  white-space: nowrap;\n  box-shadow: var(--fmg-shadow);\n  animation: fmg-up 0.22s ease;\n}\n\n/* The last thing of a line of actions, pushed to the far end (a link aside from the buttons). */\n.fmg-actions__end {\n  margin-left: auto;\n  font-size: 12px;\n}\n\n.fmg-model {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  align-items: start;\n  gap: 8px 16px;\n  padding: 14px 16px;\n}\n\n.fmg-model__text {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n}\n\n.fmg-model__name {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 8px;\n  font-size: 13px;\n  font-weight: 600;\n  overflow-wrap: anywhere;\n}\n\n.fmg-model__facts {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 2px 16px;\n  color: var(--fmg-ink-2);\n  font-size: 12px;\n}\n\n.fmg-model__wide {\n  grid-column: 1 / -1;\n}\n\n.fmg-check {\n  display: flex;\n  align-items: baseline;\n  flex-wrap: wrap;\n  gap: 6px;\n  font-size: 12px;\n}\n\n.fmg-check input {\n  accent-color: var(--fmg-sea);\n}\n\n.fmg-progress {\n  height: 4px;\n  border-radius: 2px;\n  background: var(--fmg-sunk);\n  overflow: hidden;\n}\n\n.fmg-progress i {\n  display: block;\n  height: 100%;\n  border-radius: inherit;\n  background: var(--fmg-sea);\n  transition: width 0.4s ease;\n}\n\n/* ------------------------------------------------------------------ 7. save bar */\n\n/* Sticks to the lower edge of whatever scrolls the page; takes no room while nothing is staged. */\n.fmg-savebar {\n  position: sticky;\n  bottom: 12px;\n  z-index: 2;\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px 16px;\n  padding: 10px 12px 10px 16px;\n  border: var(--fmg-hair) solid var(--fmg-line);\n  border-radius: var(--fmg-radius-l);\n  background: var(--fmg-raised);\n  box-shadow: var(--fmg-shadow);\n  animation: fmg-up 0.22s ease;\n}\n\n.fmg-savebar__text {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n  font-size: 13px;\n  font-weight: 500;\n}\n\n.fmg-savebar__text .fmg-row__error {\n  font-weight: 400;\n}\n\n.fmg-savebar--done {\n  justify-content: flex-start;\n  color: var(--fmg-ok);\n}\n\n@keyframes fmg-up {\n  from { transform: translateY(8px); opacity: 0; }\n  to { transform: none; opacity: 1; }\n}\n\n/* ------------------------------------------------------------------ 8. changelog */\n\n.fmg-release {\n  padding: 14px 16px;\n}\n\n.fmg-release__head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 10px;\n  width: 100%;\n  padding: 0;\n  border: 0;\n  background: none;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n.fmg-release__version {\n  font-size: 14px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n}\n\n.fmg-release__date {\n  color: var(--fmg-ink-3);\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n}\n\n.fmg-release__head .fmg-fold__chevron {\n  margin-left: auto;\n}\n\n.fmg-md {\n  padding-top: 10px;\n  color: var(--fmg-ink);\n  font-size: 12.5px;\n  line-height: 1.7;\n  overflow-wrap: anywhere;\n}\n\n.fmg-md p { margin: 0 0 6px; }\n.fmg-md h5 { margin: 12px 0 4px; font-size: 12.5px; font-weight: 600; }\n.fmg-md ul { margin: 0 0 6px; padding-left: 18px; list-style: disc; }\n.fmg-md li { margin: 2px 0; }\n.fmg-md li::marker { color: var(--fmg-ink-3); }\n\n/* ------------------------------------------------------------------ 9. footer */\n\n.fmg-foot {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 16px;\n  padding: 0 4px 4px;\n  color: var(--fmg-ink-3);\n  font-size: 12px;\n}\n\n.fmg-foot .fmg-link,\n.fmg-foot .fmg-button--text {\n  color: var(--fmg-ink-2);\n}\n\n/* The recall trial: one line to type a sentence, then the memories the gateway looked at. */\n.fmg-trial {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.fmg-trial__form {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.fmg-trial__form .fmg-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  width: auto;\n}\n\n.fmg-trial__form .fmg-button {\n  flex: none;\n}\n\n.fmg-trial__row {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  padding: 12px 16px;\n}\n\n.fmg-trial__text {\n  font-size: 13px;\n  line-height: 1.6;\n  overflow-wrap: anywhere;\n}\n\n.fmg-trial__row[data-left='true'] .fmg-trial__text {\n  color: var(--fmg-ink-2);\n}\n\n.fmg-trial__facts {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 12px;\n  color: var(--fmg-ink-2);\n  font-size: 12px;\n}\n\n.fmg-trial__reason {\n  overflow-wrap: anywhere;\n}\n\n/* Core memory: a summary line, then a bordered list of memories, each with its one button, and the two\n   shorter lists (did not fit, taken out) under a small heading. Rows are laid out like the model list's. */\n.fmg-core {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.fmg-core__part {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.fmg-core__heading {\n  padding: 0 4px;\n  font-size: 13px;\n  font-weight: 600;\n  line-height: 1.5;\n}\n\n.fmg-core__row {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  align-items: start;\n  gap: 8px 16px;\n  padding: 12px 16px;\n}\n\n.fmg-core__body {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n}\n\n.fmg-core__text {\n  font-size: 13px;\n  line-height: 1.6;\n  overflow-wrap: anywhere;\n}\n\n.fmg-core__facts {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 12px;\n  color: var(--fmg-ink-2);\n  font-size: 12px;\n}\n\n/* ------------------------------------------------------------------ narrow columns and calm motion */\n\n@container (max-width: 520px) {\n  .fmg-nag {\n    width: 104px;\n    margin-right: 36px;\n  }\n\n  .fmg-nag__bubble {\n    font-size: 11px;\n    padding: 2px 7px;\n  }\n\n  .fmg-hero {\n    padding: 16px 4px 16px 16px;\n    gap: 8px;\n  }\n\n  .fmg-hero__head {\n    font-size: 17px;\n  }\n\n  .fmg-hero__art {\n    width: 92px;\n    height: 129px;\n    margin-top: -36px;\n    margin-bottom: -16px;\n  }\n\n  .fmg-row,\n  .fmg-model {\n    column-gap: 12px;\n    padding: 12px;\n  }\n\n  .fmg-choices[data-count='4'] {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .fmg-row--sub {\n    padding-left: 24px;\n    background-position: 10px 0, 0 0;\n  }\n\n  .fmg-model {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .fmg-trial__form {\n    flex-direction: column;\n    align-items: stretch;\n  }\n\n  .fmg-trial__form .fmg-input {\n    flex: none;\n    width: 100%;\n  }\n\n  .fmg-trial__row {\n    padding: 12px;\n  }\n\n  .fmg-core__row {\n    grid-template-columns: minmax(0, 1fr);\n    padding: 12px;\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .fmg-root *,\n  .fmg-root *::before,\n  .fmg-root *::after {\n    animation: none !important;\n    transition: none !important;\n  }\n}\n"
+    module.exports = "/*\n * The stylesheet of the settings page. Assembled into client/client.js as a string module and applied\n * once by theme/styles.cjs.\n *\n * How it is organised:\n *   1. Tokens. `.fmg-root` maps the host's style variables to the page's own (`--fmg-*`) and defines\n *      the few colours the page brings itself. Every rule below uses `--fmg-*` only, so this block is\n *      the single place that knows the host's names, and each mapping has a fallback for a host that\n *      does not define it.\n *   2. Parts, in the order they appear on the page: hero, tabs, sections and rows, controls, panels,\n *      save bar, changelog, footer.\n *\n * Conventions:\n *   - Every class starts with `fmg-`; modifiers are `--name`; state is carried by ARIA or data\n *     attributes the components set anyway (`aria-selected`, `aria-checked`, `data-open`), not by\n *     extra classes.\n *   - No rule reaches outside `.fmg-root`, so nothing leaks into the host's page.\n *   - Dark and light: there is no theme branch. The host's variables switch by themselves and the\n *     page's own colours are mixed from them (`color-mix`), so a third-party theme carries through.\n *   - Lines are hairlines (`--fmg-hair`, the host's device-pixel-aware width), like the host's own.\n *   - The host draws every corner as a superellipse; shapes that must be true circles or pills say\n *     `corner-shape: round`.\n *   - Hover rules sit under `@media (hover: hover)`, so a touch screen shows no stuck hover.\n *   - Spacing steps are 4, 8, 12, 16, 24, 32; text sizes are 12, 13, 14 and 18, on the host's line\n *     heights (18, 20, 20, 26).\n *   - Width: the root is a size container; the narrow rules are container queries, because the page\n *     sits in a column of the host whose width has little to do with the window's.\n */\n\n/* ------------------------------------------------------------------ 1. tokens */\n\n.fmg-root {\n  /* host → page. The host switches these between light and dark by itself (and a third-party theme\n     may override them), so nothing below has a theme branch. */\n  --fmg-ink: var(--dsw-alias-label-primary, #0f1115);\n  --fmg-ink-2: var(--dsw-alias-label-secondary, #61666b);\n  --fmg-ink-3: var(--dsw-alias-label-tertiary, #81858c);\n  --fmg-base: var(--dsw-alias-bg-base, #ffffff);\n  --fmg-surface: var(--dsw-alias-settings-card-fill, #ffffff);\n  --fmg-raised: var(--dsw-alias-bg-layer-3, #ffffff);\n  --fmg-sunk: var(--dsw-alias-bg-module-platform, #f5f6f7);\n  --fmg-hover: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));\n  --fmg-line: var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));\n  --fmg-line-strong: var(--dsw-alias-border-l4, rgba(0, 0, 0, 0.16));\n  --fmg-hair: var(--dsh-hairline-width, 1px);\n  --fmg-danger: var(--dsw-alias-state-error-primary, #ec1313);\n  --fmg-thumb: var(--dsw-alias-switch-thumb, #ffffff);\n  --fmg-radius-s: var(--dsw-radius-sm, 8px);    /* small buttons */\n  --fmg-radius-m: var(--dsw-radius-md, 12px);   /* inputs, choices, notices */\n  --fmg-radius-l: var(--dsw-radius-lg, 16px);   /* groups of rows */\n  --fmg-radius-xl: var(--dsw-radius-xl, 20px);  /* the hero */\n  --fmg-mono: var(--dsh-font-family-code-default, 'SF Mono', 'JetBrains Mono', Consolas, Menlo, monospace);\n  --fmg-ease: var(--ds-ease-in-out, cubic-bezier(0.4, 0, 0.2, 1));\n\n  /* The page's own colour is the sea the mascot lives in. It is the host's blue accent, so it already\n     has a light and a dark value; everything else is mixed from it and from the host's neutrals. */\n  --fmg-sea: var(--dsw-alias-state-business-primary, #4176e6);   /* switches that are on, the primary button, the selected tab */\n  --fmg-sea-ink: var(--dsw-alias-link, #4176e6);                 /* the same blue as text */\n  --fmg-on-sea: var(--dsw-alias-label-primary-foreground, #ffffff);\n  --fmg-sea-wash: color-mix(in srgb, var(--fmg-sea) 10%, transparent);\n  --fmg-sea-edge: color-mix(in srgb, var(--fmg-sea) 38%, transparent);\n  /* Her cheeks: the one warm colour, kept for \"experimental\". Mixed with the text colour so that it\n     is dark on a light page and light on a dark one. */\n  --fmg-blush: color-mix(in srgb, #e0528d 72%, var(--fmg-ink));\n  --fmg-blush-wash: color-mix(in srgb, #e0528d 12%, transparent);\n  /* Status colours as text: the host's are picked for dots and fills, too light to read on white. */\n  --fmg-ok-fill: var(--dsw-alias-state-success-primary, #22c55e);\n  --fmg-ok: color-mix(in srgb, var(--fmg-ok-fill) 68%, var(--fmg-ink));\n  --fmg-wait-fill: var(--dsw-alias-state-warn-primary, #f59e0b);\n  --fmg-wait: color-mix(in srgb, var(--dsw-alias-state-warn-label, #dd8629) 78%, var(--fmg-ink));\n  --fmg-warn-wash: color-mix(in srgb, var(--fmg-wait-fill) 14%, transparent);\n  --fmg-hero-a: color-mix(in srgb, var(--fmg-sea) 20%, var(--fmg-base));\n  --fmg-hero-b: color-mix(in srgb, var(--fmg-sea) 5%, var(--fmg-base));\n  --fmg-hero-edge: color-mix(in srgb, var(--fmg-sea) 24%, transparent);\n  --fmg-hero-chip: color-mix(in srgb, var(--fmg-base) 62%, transparent);\n  --fmg-bubble: color-mix(in srgb, var(--fmg-sea) 26%, transparent);\n  --fmg-shadow: var(--dsw-shadow-lv2, 0 6px 24px rgba(15, 17, 21, 0.14), 0 1px 3px rgba(15, 17, 21, 0.1));\n\n  container-type: inline-size;\n  display: flex;\n  flex-direction: column;\n  gap: 20px;\n  min-width: 0;\n  color: var(--fmg-ink);\n  font-size: 13px;\n  line-height: 20px;\n  text-align: left;\n}\n\n/* The resets are written with :where(), which adds no weight: any rule of a part further down wins\n   over them without having to out-rank them. */\n:where(.fmg-root) *,\n:where(.fmg-root) *::before,\n:where(.fmg-root) *::after {\n  box-sizing: border-box;\n}\n\n:where(.fmg-root) :is(p, h4, h5, dl, dd, ul) {\n  margin: 0;\n  padding: 0;\n  font: inherit;\n}\n\n:where(.fmg-root) ul {\n  list-style: none;\n}\n\n/* One focus ring for everything that takes the keyboard. */\n.fmg-root :focus-visible {\n  outline: 2px solid var(--fmg-sea);\n  outline-offset: 2px;\n}\n\n.fmg-note {\n  color: var(--fmg-ink-2);\n  font-size: 12px;\n}\n\n.fmg-quiet {\n  color: var(--fmg-ink-3);\n  font-size: 12px;\n}\n\n.fmg-link {\n  color: var(--fmg-sea-ink);\n  text-decoration: none;\n}\n\n@media (hover: hover) {\n  .fmg-link:hover {\n    text-decoration: underline;\n  }\n}\n\n.fmg-code {\n  padding: 0 4px;\n  border-radius: 4px;\n  background: var(--fmg-sunk);\n  font-family: var(--fmg-mono);\n  font-size: 0.92em;\n}\n\n/* ------------------------------------------------------------------ 2. hero */\n\n/* The margin on top is the room the mascot's head needs: she stands on the card's lower edge and is\n   taller than the card. */\n.fmg-hero {\n  position: relative;\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  align-items: end;\n  gap: 16px;\n  margin-top: 28px;\n  padding: 20px 8px 20px 24px;\n  min-height: 132px;\n  border: var(--fmg-hair) solid var(--fmg-hero-edge);\n  border-radius: var(--fmg-radius-xl);\n  background: linear-gradient(120deg, var(--fmg-hero-a) 0%, var(--fmg-hero-b) 62%);\n  color: var(--fmg-ink);\n}\n\n.fmg-hero__text {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  align-self: center;\n  min-width: 0;\n}\n\n.fmg-hero__head {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  font-size: 18px;\n  font-weight: 600;\n  line-height: 26px;\n}\n\n.fmg-hero__line {\n  max-width: 520px;\n  color: var(--fmg-ink-2);\n  font-size: 13px;\n}\n\n.fmg-hero__facts {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n  margin-top: 4px;\n}\n\n.fmg-fact {\n  padding: 2px 10px;\n  border: var(--fmg-hair) solid var(--fmg-hero-edge);\n  border-radius: 999px;\n  corner-shape: round;\n  background: var(--fmg-hero-chip);\n  color: var(--fmg-ink);\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n  white-space: nowrap;\n}\n\n.fmg-fact--warn {\n  border-color: transparent;\n  background: var(--fmg-warn-wash);\n  color: var(--fmg-wait);\n}\n\n/* The state at a glance, for those who do not read the drawing: a dot in front of the headline. */\n.fmg-dot {\n  flex: none;\n  width: 8px;\n  height: 8px;\n  border-radius: 50%;\n  corner-shape: round;\n  background: var(--fmg-ink-3);\n}\n\n.fmg-dot[data-mood='ready'] {\n  background: var(--fmg-ok);\n  box-shadow: 0 0 0 4px color-mix(in srgb, var(--fmg-ok) 18%, transparent);\n}\n\n.fmg-dot[data-mood='busy'] {\n  background: var(--fmg-wait);\n  animation: fmg-pulse 1.6s ease-in-out infinite;\n}\n\n.fmg-dot[data-mood='trouble'] {\n  background: var(--fmg-danger);\n  box-shadow: 0 0 0 4px color-mix(in srgb, var(--fmg-danger) 18%, transparent);\n}\n\n.fmg-hero__art {\n  position: relative;\n  align-self: end;\n  width: 123px;\n  height: 172px;\n  margin: -48px 0 -20px;\n  pointer-events: none;\n}\n\n.fmg-hero__art img {\n  position: absolute;\n  inset: 0;\n  width: 100%;\n  height: 100%;\n  object-fit: contain;\n  object-position: bottom;\n  opacity: 0;\n  transition: opacity 0.35s ease;\n}\n\n.fmg-hero__art img[data-shown='true'] {\n  opacity: 1;\n  animation: fmg-bob 5s ease-in-out infinite;\n}\n\n/* Three bubbles drift up behind the text; decoration only. */\n.fmg-hero__sea {\n  position: absolute;\n  inset: 0;\n  overflow: hidden;\n  border-radius: inherit;\n  pointer-events: none;\n}\n\n.fmg-hero__sea i {\n  position: absolute;\n  bottom: -24px;\n  border: var(--fmg-hair) solid var(--fmg-bubble);\n  border-radius: 50%;\n  corner-shape: round;\n  background: radial-gradient(circle at 32% 30%, transparent 55%, var(--fmg-bubble) 100%);\n  animation: fmg-rise 14s linear infinite;\n}\n\n.fmg-hero__sea i:nth-child(1) { left: 58%; width: 14px; height: 14px; animation-delay: -2s; }\n.fmg-hero__sea i:nth-child(2) { left: 67%; width: 22px; height: 22px; animation-duration: 19s; animation-delay: -9s; }\n.fmg-hero__sea i:nth-child(3) { left: 44%; width: 9px; height: 9px; animation-duration: 11s; animation-delay: -5s; }\n\n@keyframes fmg-rise {\n  from { transform: translateY(0); opacity: 0; }\n  12% { opacity: 1; }\n  85% { opacity: 1; }\n  to { transform: translateY(-190px); opacity: 0; }\n}\n\n@keyframes fmg-bob {\n  0%, 100% { transform: translateY(0); }\n  50% { transform: translateY(-3px); }\n}\n\n@keyframes fmg-pulse {\n  0%, 100% { opacity: 1; }\n  50% { opacity: 0.35; }\n}\n\n/* ------------------------------------------------------------------ 3. tabs */\n\n.fmg-tabs {\n  display: flex;\n  gap: 4px;\n  overflow-x: auto;\n  border-bottom: var(--fmg-hair) solid var(--fmg-line);\n  scrollbar-width: none;\n}\n\n.fmg-tabs::-webkit-scrollbar {\n  display: none;\n}\n\n.fmg-tab {\n  position: relative;\n  flex: none;\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  padding: 8px 12px 10px;\n  border: 0;\n  background: none;\n  color: var(--fmg-ink-2);\n  font: inherit;\n  font-size: 13px;\n  cursor: pointer;\n  transition: color 0.15s ease;\n}\n\n@media (hover: hover) {\n  .fmg-tab:hover {\n    color: var(--fmg-ink);\n  }\n}\n\n.fmg-tab::after {\n  content: '';\n  position: absolute;\n  left: 12px;\n  right: 12px;\n  bottom: -1px;\n  height: 2px;\n  border-radius: 2px;\n  background: var(--fmg-sea);\n  transform: scaleX(0);\n  transition: transform 0.2s ease;\n}\n\n.fmg-tab[aria-selected='true'] {\n  color: var(--fmg-ink);\n  font-weight: 600;\n}\n\n.fmg-tab[aria-selected='true']::after {\n  transform: scaleX(1);\n}\n\n/* A tab that holds unsaved edits. */\n.fmg-mark {\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  corner-shape: round;\n  background: var(--fmg-sea);\n}\n\n.fmg-mark--invalid {\n  background: var(--fmg-danger);\n}\n\n.fmg-panel {\n  display: flex;\n  flex-direction: column;\n  gap: 24px;\n  padding-top: 4px;\n}\n\n/* ------------------------------------------------------------------ 4. sections and rows */\n\n.fmg-section {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.fmg-section__head {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  padding: 0 4px;\n}\n\n.fmg-section__title {\n  font-size: 14px;\n  font-weight: 600;\n  line-height: 1.5;\n}\n\n/* A group is the bordered list the rows of a section sit in. `fmg-rows` draws the lines between\n   rows, for a group and for the body of a folding group alike. */\n.fmg-group {\n  border: var(--fmg-hair) solid var(--fmg-line);\n  border-radius: var(--fmg-radius-l);\n  background: var(--fmg-surface);\n  overflow: hidden;\n}\n\n.fmg-rows > * + * {\n  border-top: var(--fmg-hair) solid var(--fmg-line);\n}\n\n/* A closed part takes no room, so it draws no line either. */\n.fmg-rows > .fmg-reveal:not([data-open='true']) {\n  border-top-width: 0;\n}\n\n.fmg-row {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  align-items: start;\n  column-gap: 24px;\n  row-gap: 10px;\n  padding: 14px 16px;\n}\n\n/* A row whose control needs the full width (text, choices) puts it under the text. */\n.fmg-row--stack {\n  grid-template-columns: minmax(0, 1fr);\n}\n\n.fmg-row__text {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n}\n\n.fmg-row__label {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 8px;\n  font-size: 13px;\n  font-weight: 500;\n}\n\n.fmg-row__help {\n  max-width: 640px;\n  color: var(--fmg-ink-2);\n  font-size: 12px;\n}\n\n.fmg-row__error {\n  color: var(--fmg-danger);\n  font-size: 12px;\n}\n\n.fmg-row__control {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  min-height: 22px;\n}\n\n/* A control with a line under it (the text area and its count). */\n.fmg-row__control--stack {\n  flex-direction: column;\n  align-items: stretch;\n  gap: 4px;\n}\n\n.fmg-row__control--stack > .fmg-quiet {\n  align-self: flex-end;\n}\n\n/* A setting that depends on the one above it: set in, with a rail down the left. */\n.fmg-row--sub {\n  padding-left: 32px;\n  background:\n    linear-gradient(var(--fmg-sea-edge), var(--fmg-sea-edge)) 16px 0 / 2px 100% no-repeat,\n    var(--fmg-sunk);\n}\n\n/* A part that opens and closes: the height animates through the grid row. While closed the content\n   is not visible, which also keeps the keyboard and a screen reader out of it; the switch to hidden\n   waits until the closing animation is over. */\n.fmg-reveal {\n  display: grid;\n  grid-template-rows: 0fr;\n  transition: grid-template-rows 0.22s var(--fmg-ease);\n}\n\n.fmg-reveal[data-open='true'] {\n  grid-template-rows: 1fr;\n}\n\n.fmg-reveal > div {\n  min-height: 0;\n  overflow: hidden;\n  visibility: hidden;\n  transition: visibility 0s linear 0.22s;\n}\n\n.fmg-reveal[data-open='true'] > div {\n  visibility: visible;\n  transition-delay: 0s;\n}\n\n/* ------------------------------------------------------------------ 5. controls */\n\n.fmg-tag {\n  display: inline-flex;\n  align-items: center;\n  padding: 0 7px;\n  border-radius: 999px;\n  corner-shape: round;\n  background: var(--fmg-sunk);\n  color: var(--fmg-ink-2);\n  font-size: 11px;\n  font-weight: 500;\n  line-height: 18px;\n  white-space: nowrap;\n}\n\n.fmg-tag--sea { background: var(--fmg-sea-wash); color: var(--fmg-sea-ink); }\n.fmg-tag--blush { background: var(--fmg-blush-wash); color: var(--fmg-blush); }\n.fmg-tag--warn { background: var(--fmg-warn-wash); color: var(--fmg-wait); }\n.fmg-tag--ok { background: color-mix(in srgb, var(--fmg-ok) 14%, transparent); color: var(--fmg-ok); }\n\n.fmg-button {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  height: 30px;\n  padding: 0 12px;\n  border: var(--fmg-hair) solid var(--fmg-line-strong);\n  border-radius: var(--fmg-radius-s);\n  background: var(--fmg-raised);\n  color: var(--fmg-ink);\n  font: inherit;\n  font-size: 13px;\n  /* A link may be drawn as a button (the way out to GitHub on the feedback tab). */\n  text-decoration: none;\n  white-space: nowrap;\n  cursor: pointer;\n  transition: background-color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;\n}\n\n@media (hover: hover) {\n  .fmg-button:hover:not(:disabled) {\n    background: color-mix(in srgb, var(--fmg-raised), var(--fmg-ink) 6%);\n  }\n}\n\n.fmg-button:disabled {\n  opacity: 0.5;\n  cursor: default;\n}\n\n.fmg-button--primary {\n  border-color: transparent;\n  background: var(--fmg-sea);\n  color: var(--fmg-on-sea);\n  font-weight: 500;\n}\n\n@media (hover: hover) {\n  .fmg-button--primary:hover:not(:disabled) {\n    background: color-mix(in srgb, var(--fmg-sea) 88%, #000);\n  }\n}\n\n/* A button that reads as text: \"Reset\", \"Clear\", \"Refresh\". */\n.fmg-button--text {\n  height: auto;\n  padding: 0;\n  border: 0;\n  background: none;\n  color: var(--fmg-sea-ink);\n  font-size: 12px;\n}\n\n@media (hover: hover) {\n  .fmg-button--text:hover:not(:disabled) {\n    background: none;\n    text-decoration: underline;\n  }\n}\n\n.fmg-switch {\n  position: relative;\n  flex: none;\n  width: 36px;\n  height: 20px;\n  padding: 0;\n  border: 0;\n  border-radius: 999px;\n  corner-shape: round;\n  background: var(--fmg-line-strong);\n  cursor: pointer;\n  transition: background-color 0.18s ease;\n}\n\n.fmg-switch::after {\n  content: '';\n  position: absolute;\n  top: 2px;\n  left: 2px;\n  width: 16px;\n  height: 16px;\n  border-radius: 50%;\n  corner-shape: round;\n  background: var(--fmg-thumb);\n  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);\n  transition: transform 0.18s ease;\n}\n\n.fmg-switch[aria-checked='true'] {\n  background: var(--fmg-sea);\n}\n\n.fmg-switch[aria-checked='true']::after {\n  background: var(--fmg-on-sea);\n  transform: translateX(16px);\n}\n\n.fmg-switch:disabled {\n  opacity: 0.5;\n  cursor: default;\n}\n\n.fmg-input {\n  width: 100%;\n  height: 34px;\n  padding: 0 12px;\n  border: var(--fmg-hair) solid var(--fmg-line-strong);\n  border-radius: var(--fmg-radius-m);\n  background: var(--fmg-raised);\n  color: var(--fmg-ink);\n  font: inherit;\n  font-size: 13px;\n  transition: border-color 0.15s ease, box-shadow 0.15s ease;\n}\n\n.fmg-input::placeholder {\n  color: var(--fmg-ink-3);\n}\n\n@media (hover: hover) {\n  .fmg-input:hover:not(:disabled) {\n    border-color: var(--fmg-sea-edge);\n  }\n}\n\n.fmg-input:focus-visible {\n  outline: none;\n  border-color: var(--fmg-sea);\n  box-shadow: 0 0 0 3px var(--fmg-sea-wash);\n}\n\n.fmg-input[aria-invalid='true'] {\n  border-color: var(--fmg-danger);\n}\n\n.fmg-input:disabled {\n  opacity: 0.6;\n}\n\n/* Several lines of text: the same box, as tall as its rows, and the person can drag it taller. */\n.fmg-input--area {\n  display: block;\n  height: auto;\n  min-height: 96px;\n  padding: 8px 12px;\n  line-height: 1.6;\n  resize: vertical;\n}\n\n.fmg-input-line {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  width: 100%;\n  max-width: 460px;\n}\n\n/* A number with a minus and a plus: one bordered box, the unit after it. */\n.fmg-stepper {\n  display: inline-flex;\n  align-items: stretch;\n  height: 30px;\n  border: var(--fmg-hair) solid var(--fmg-line-strong);\n  border-radius: var(--fmg-radius-m);\n  background: var(--fmg-raised);\n  overflow: hidden;\n  transition: border-color 0.15s ease, box-shadow 0.15s ease;\n}\n\n.fmg-stepper:focus-within {\n  border-color: var(--fmg-sea);\n  box-shadow: 0 0 0 3px var(--fmg-sea-wash);\n}\n\n.fmg-stepper[data-invalid='true'] {\n  border-color: var(--fmg-danger);\n}\n\n.fmg-stepper input {\n  width: 56px;\n  padding: 0 4px;\n  border: 0;\n  background: none;\n  color: var(--fmg-ink);\n  font: inherit;\n  font-size: 13px;\n  font-variant-numeric: tabular-nums;\n  text-align: center;\n}\n\n.fmg-stepper input:focus-visible {\n  outline: none;\n}\n\n.fmg-stepper button {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 28px;\n  padding: 0;\n  border: 0;\n  background: none;\n  color: var(--fmg-ink-2);\n  cursor: pointer;\n}\n\n@media (hover: hover) {\n  .fmg-stepper button:hover:not(:disabled) {\n    background: var(--fmg-sunk);\n    color: var(--fmg-ink);\n  }\n}\n\n.fmg-stepper button:disabled {\n  opacity: 0.35;\n  cursor: default;\n}\n\n.fmg-stepper button:focus-visible {\n  outline-offset: -2px;\n}\n\n/* The options of a choice, each with what it means: a list of radio rows. */\n.fmg-choices {\n  width: 100%;\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));\n  gap: 8px;\n}\n\n/* Four options would wrap three and one: two by two reads better. */\n.fmg-choices[data-count='4'] {\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n}\n\n.fmg-choice {\n  display: grid;\n  grid-template-columns: auto minmax(0, 1fr);\n  align-items: start;\n  column-gap: 10px;\n  padding: 10px 12px;\n  border: var(--fmg-hair) solid var(--fmg-line);\n  border-radius: var(--fmg-radius-m);\n  background: var(--fmg-raised);\n  color: inherit;\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n  transition: border-color 0.15s ease, background-color 0.15s ease;\n}\n\n@media (hover: hover) {\n  .fmg-choice:hover:not(:disabled) {\n    border-color: var(--fmg-sea-edge);\n  }\n}\n\n.fmg-choice[aria-checked='true'] {\n  border-color: var(--fmg-sea);\n  background: var(--fmg-sea-wash);\n}\n\n.fmg-choice:disabled {\n  opacity: 0.6;\n  cursor: default;\n}\n\n.fmg-choice__dot {\n  width: 14px;\n  height: 14px;\n  margin-top: 3px;\n  border: 1.5px solid var(--fmg-line-strong);\n  border-radius: 50%;\n  corner-shape: round;\n  background: var(--fmg-raised);\n}\n\n.fmg-choice[aria-checked='true'] .fmg-choice__dot {\n  border: 4px solid var(--fmg-sea);\n  background: var(--fmg-on-sea);\n}\n\n.fmg-choice__name {\n  font-size: 13px;\n  font-weight: 500;\n}\n\n.fmg-choice__note {\n  display: block;\n  color: var(--fmg-ink-2);\n  font-size: 12px;\n  font-weight: 400;\n}\n\n/* ------------------------------------------------------------------ 6. disclosures, panels, notices */\n\n.fmg-fold {\n  border: var(--fmg-hair) solid var(--fmg-line);\n  border-radius: var(--fmg-radius-l);\n  background: var(--fmg-surface);\n  overflow: hidden;\n}\n\n.fmg-fold__head {\n  display: grid;\n  grid-template-columns: auto minmax(0, 1fr) auto;\n  align-items: center;\n  gap: 12px;\n  width: 100%;\n  padding: 14px 16px;\n  border: 0;\n  background: none;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n@media (hover: hover) {\n  .fmg-fold__head:hover {\n    background: var(--fmg-hover);\n  }\n}\n\n.fmg-fold__head:focus-visible {\n  outline-offset: -2px;\n}\n\n.fmg-fold__chevron {\n  color: var(--fmg-ink-3);\n  transition: transform 0.2s ease;\n}\n\n.fmg-root [aria-expanded='true'] > .fmg-fold__chevron {\n  transform: rotate(90deg);\n}\n\n.fmg-fold__title {\n  display: block;\n  font-size: 14px;\n  font-weight: 600;\n}\n\n.fmg-fold__help {\n  display: block;\n  color: var(--fmg-ink-2);\n  font-size: 12px;\n}\n\n.fmg-fold__body {\n  border-top: var(--fmg-hair) solid var(--fmg-line);\n}\n\n/* Label and value pairs: the details of the overview, the facts of a model. */\n.fmg-facts {\n  display: grid;\n  grid-template-columns: max-content minmax(0, 1fr);\n  gap: 6px 16px;\n  padding: 14px 16px;\n  font-size: 12px;\n}\n\n.fmg-facts dt {\n  color: var(--fmg-ink-2);\n}\n\n.fmg-facts dd {\n  overflow-wrap: anywhere;\n  font-variant-numeric: tabular-nums;\n}\n\n.fmg-notice {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 10px 14px;\n  border-radius: var(--fmg-radius-m);\n  background: var(--fmg-sunk);\n  font-size: 12px;\n}\n\n.fmg-notice--warn {\n  background: var(--fmg-warn-wash);\n}\n\n.fmg-actions {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n/* The head of the Feedback tab: title and intro at the left, the small drawing at the right. The drawing\n   is decoration (clicks go through it); its bubble sits over the empty upper-right of the picture, with\n   the small corner at the bottom left, toward the mascot's mouth. */\n.fmg-feedback__head {\n  flex-direction: row;\n  align-items: flex-end;\n  justify-content: space-between;\n  gap: 16px;\n}\n\n.fmg-feedback__intro {\n  display: flex;\n  flex-direction: column;\n  gap: 2px;\n  min-width: 0;\n  padding-bottom: 4px;\n}\n\n.fmg-nag {\n  position: relative;\n  flex: none;\n  width: 132px;\n  /* Room at the right for the part of the bubble that reaches past the drawing. */\n  margin: -6px 24px -6px 0;\n  pointer-events: none;\n}\n\n.fmg-nag img {\n  display: block;\n  width: 100%;\n  height: auto;\n  opacity: 0;\n  transition: opacity 0.35s ease;\n  /* A thin rim that follows the theme, so that the black cat stays readable on a dark background. */\n  filter: drop-shadow(0 0 1px color-mix(in srgb, var(--fmg-ink) 45%, transparent));\n}\n\n.fmg-nag img[data-shown='true'] {\n  opacity: 1;\n}\n\n.fmg-nag__bubble {\n  position: absolute;\n  /* Over the empty upper right of the drawing; it starts beside her head and grows to the right. */\n  top: 4%;\n  left: 56%;\n  padding: 3px 9px;\n  border: var(--fmg-hair) solid var(--fmg-line-strong);\n  border-radius: 12px 12px 12px 3px;\n  background: var(--fmg-raised);\n  color: var(--fmg-ink);\n  font-size: 12px;\n  font-weight: 600;\n  line-height: 1.5;\n  white-space: nowrap;\n  box-shadow: var(--fmg-shadow);\n  animation: fmg-up 0.22s ease;\n}\n\n/* The last thing of a line of actions, pushed to the far end (a link aside from the buttons). */\n.fmg-actions__end {\n  margin-left: auto;\n  font-size: 12px;\n}\n\n.fmg-model {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  align-items: start;\n  gap: 8px 16px;\n  padding: 14px 16px;\n}\n\n.fmg-model__text {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n}\n\n.fmg-model__name {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 8px;\n  font-size: 13px;\n  font-weight: 600;\n  overflow-wrap: anywhere;\n}\n\n.fmg-model__facts {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 2px 16px;\n  color: var(--fmg-ink-2);\n  font-size: 12px;\n}\n\n.fmg-model__wide {\n  grid-column: 1 / -1;\n}\n\n.fmg-check {\n  display: flex;\n  align-items: baseline;\n  flex-wrap: wrap;\n  gap: 6px;\n  font-size: 12px;\n}\n\n.fmg-check input {\n  accent-color: var(--fmg-sea);\n}\n\n.fmg-progress {\n  height: 4px;\n  border-radius: 2px;\n  background: var(--fmg-sunk);\n  overflow: hidden;\n}\n\n.fmg-progress i {\n  display: block;\n  height: 100%;\n  border-radius: inherit;\n  background: var(--fmg-sea);\n  transition: width 0.4s ease;\n}\n\n/* ------------------------------------------------------------------ 7. save bar */\n\n/* Sticks to the lower edge of whatever scrolls the page; takes no room while nothing is staged. */\n.fmg-savebar {\n  position: sticky;\n  bottom: 12px;\n  z-index: 2;\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px 16px;\n  padding: 10px 12px 10px 16px;\n  border: var(--fmg-hair) solid var(--fmg-line);\n  border-radius: var(--fmg-radius-l);\n  background: var(--fmg-raised);\n  box-shadow: var(--fmg-shadow);\n  animation: fmg-up 0.22s ease;\n}\n\n.fmg-savebar__text {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n  font-size: 13px;\n  font-weight: 500;\n}\n\n.fmg-savebar__text .fmg-row__error {\n  font-weight: 400;\n}\n\n.fmg-savebar--done {\n  justify-content: flex-start;\n  color: var(--fmg-ok);\n}\n\n@keyframes fmg-up {\n  from { transform: translateY(8px); opacity: 0; }\n  to { transform: none; opacity: 1; }\n}\n\n/* ------------------------------------------------------------------ 8. changelog */\n\n.fmg-release {\n  padding: 14px 16px;\n}\n\n.fmg-release__head {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 10px;\n  width: 100%;\n  padding: 0;\n  border: 0;\n  background: none;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n.fmg-release__version {\n  font-size: 14px;\n  font-weight: 600;\n  font-variant-numeric: tabular-nums;\n}\n\n.fmg-release__date {\n  color: var(--fmg-ink-3);\n  font-size: 12px;\n  font-variant-numeric: tabular-nums;\n}\n\n.fmg-release__head .fmg-fold__chevron {\n  margin-left: auto;\n}\n\n.fmg-md {\n  padding-top: 10px;\n  color: var(--fmg-ink);\n  font-size: 12.5px;\n  line-height: 1.7;\n  overflow-wrap: anywhere;\n}\n\n.fmg-md p { margin: 0 0 6px; }\n.fmg-md h5 { margin: 12px 0 4px; font-size: 12.5px; font-weight: 600; }\n.fmg-md ul { margin: 0 0 6px; padding-left: 18px; list-style: disc; }\n.fmg-md li { margin: 2px 0; }\n.fmg-md li::marker { color: var(--fmg-ink-3); }\n\n/* ------------------------------------------------------------------ 9. footer */\n\n.fmg-foot {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 4px 16px;\n  padding: 0 4px 4px;\n  color: var(--fmg-ink-3);\n  font-size: 12px;\n}\n\n.fmg-foot .fmg-link,\n.fmg-foot .fmg-button--text {\n  color: var(--fmg-ink-2);\n}\n\n/* The recall trial: one line to type a sentence, then the memories the gateway looked at. */\n.fmg-trial {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.fmg-trial__form {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.fmg-trial__form .fmg-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  width: auto;\n}\n\n.fmg-trial__form .fmg-button {\n  flex: none;\n}\n\n.fmg-trial__row {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  padding: 12px 16px;\n}\n\n.fmg-trial__text {\n  font-size: 13px;\n  line-height: 1.6;\n  overflow-wrap: anywhere;\n}\n\n.fmg-trial__row[data-left='true'] .fmg-trial__text {\n  color: var(--fmg-ink-2);\n}\n\n.fmg-trial__facts {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 12px;\n  color: var(--fmg-ink-2);\n  font-size: 12px;\n}\n\n.fmg-trial__reason {\n  overflow-wrap: anywhere;\n}\n\n/* Core memory: a summary line, then a bordered list of memories, each with its one button, and the two\n   shorter lists (did not fit, taken out) under a small heading. Rows are laid out like the model list's. */\n.fmg-core {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.fmg-core__part {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.fmg-core__heading {\n  padding: 0 4px;\n  font-size: 13px;\n  font-weight: 600;\n  line-height: 1.5;\n}\n\n.fmg-core__row {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  align-items: start;\n  gap: 8px 16px;\n  padding: 12px 16px;\n}\n\n.fmg-core__body {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  min-width: 0;\n}\n\n.fmg-core__text {\n  font-size: 13px;\n  line-height: 1.6;\n  overflow-wrap: anywhere;\n}\n\n.fmg-core__facts {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 4px 12px;\n  color: var(--fmg-ink-2);\n  font-size: 12px;\n}\n\n/* Stored memories (Memories tab): the search line, a summary line with the choice of a store, the memories as rows\n   that open in place, and the pager. The text and the facts of a row are the core memory row's. */\n.fmg-mem__search,\n.fmg-mem__add {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.fmg-mem__search .fmg-input,\n.fmg-mem__add .fmg-input {\n  flex: 1 1 auto;\n  min-width: 0;\n  width: auto;\n}\n\n.fmg-mem__search .fmg-button,\n.fmg-mem__add .fmg-button {\n  flex: none;\n}\n\n.fmg-mem__summary,\n.fmg-mem__pager {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n}\n\n.fmg-select {\n  width: auto;\n  max-width: 100%;\n}\n\n.fmg-mem {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  padding: 12px 16px;\n}\n\n.fmg-mem__head {\n  display: flex;\n  flex-direction: column;\n  gap: 4px;\n  width: 100%;\n  padding: 0;\n  border: 0;\n  background: none;\n  color: inherit;\n  font: inherit;\n  text-align: left;\n  cursor: pointer;\n}\n\n/* A closed row shows at most three lines of its text; opening it shows the whole. */\n.fmg-mem__head[aria-expanded=\"false\"] .fmg-core__text {\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 3;\n  line-clamp: 3;\n  overflow: hidden;\n}\n\n.fmg-mem__detail,\n.fmg-cues {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n}\n\n.fmg-chips {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 6px;\n  margin: 0;\n  padding: 0;\n  list-style: none;\n}\n\n.fmg-chip {\n  display: inline-flex;\n  align-items: center;\n  gap: 2px;\n  padding: 0 2px 0 9px;\n  border-radius: 999px;\n  corner-shape: round;\n  background: var(--fmg-sea-wash);\n  color: var(--fmg-sea-ink);\n  font-size: 12px;\n  line-height: 22px;\n}\n\n.fmg-chip__text {\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n\n.fmg-chip__remove {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  width: 20px;\n  height: 20px;\n  padding: 0;\n  border: 0;\n  border-radius: 999px;\n  corner-shape: round;\n  background: none;\n  color: inherit;\n  cursor: pointer;\n}\n\n.fmg-chip__remove:disabled {\n  opacity: 0.5;\n  cursor: default;\n}\n\n@media (hover: hover) {\n  .fmg-chip__remove:hover:not(:disabled) {\n    background: var(--fmg-hover);\n  }\n}\n\n/* ------------------------------------------------------------------ narrow columns and calm motion */\n\n@container (max-width: 520px) {\n  .fmg-nag {\n    width: 104px;\n    margin-right: 36px;\n  }\n\n  .fmg-nag__bubble {\n    font-size: 11px;\n    padding: 2px 7px;\n  }\n\n  .fmg-hero {\n    padding: 16px 4px 16px 16px;\n    gap: 8px;\n  }\n\n  .fmg-hero__head {\n    font-size: 17px;\n  }\n\n  .fmg-hero__art {\n    width: 92px;\n    height: 129px;\n    margin-top: -36px;\n    margin-bottom: -16px;\n  }\n\n  .fmg-row,\n  .fmg-model {\n    column-gap: 12px;\n    padding: 12px;\n  }\n\n  .fmg-choices[data-count='4'] {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .fmg-row--sub {\n    padding-left: 24px;\n    background-position: 10px 0, 0 0;\n  }\n\n  .fmg-model {\n    grid-template-columns: minmax(0, 1fr);\n  }\n\n  .fmg-trial__form {\n    flex-direction: column;\n    align-items: stretch;\n  }\n\n  .fmg-trial__form .fmg-input {\n    flex: none;\n    width: 100%;\n  }\n\n  .fmg-trial__row {\n    padding: 12px;\n  }\n\n  .fmg-core__row {\n    grid-template-columns: minmax(0, 1fr);\n    padding: 12px;\n  }\n\n  .fmg-mem {\n    padding: 12px;\n  }\n\n  .fmg-mem__search,\n  .fmg-mem__add {\n    flex-direction: column;\n    align-items: stretch;\n  }\n\n  .fmg-mem__search .fmg-input,\n  .fmg-mem__add .fmg-input {\n    flex: none;\n    width: 100%;\n  }\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .fmg-root *,\n  .fmg-root *::before,\n  .fmg-root *::after {\n    animation: none !important;\n    transition: none !important;\n  }\n}\n"
   })
 
   // theme/styles.cjs
@@ -4180,6 +4713,173 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     module.exports = { inlineMarkdown, joinLines, renderMarkdown }
   })
 
+  // view/memories.cjs
+  define("view/memories.cjs", function (require, module, exports) {
+    'use strict'
+    // The Memories tab: what the gateway has stored, paged through twenty at a time, searchable. Pressing a row opens it
+    // in place (one at a time): the whole text, its type and event date, the editor of its recall cues and, when core
+    // memory is on, the button that adds it there. It changes nothing by itself: the state (the list, the open memory, the
+    // draft of its cues) is kept by the page (hooks.cjs useMemories, `memories` below) and this file only draws it and
+    // passes the presses on. Nothing here edits a memory's text or deletes one: the gateway has no way to.
+
+    const { h } = require('../react.cjs')
+    const { ID_PREFIX, MAX_CUE_CHARS, MAX_CUES, MEMORIES_QUERY_MAX_CHARS } = require('../constants.cjs')
+    const { canAdd, holds, keyOf, rowErrorKey } = require('../model/core.cjs')
+    const {
+      canAddCue, canSave, canSearch, cueCountKey, cueErrorKey, detail: detailOf, detailErrorKey, emptyKey, errorKey, isFull, keepsCues, multiStore,
+      paging, rows, storeLabel, stores, storedCues, summaryOf,
+    } = require('../model/memories.cjs')
+    const { Button, Select, Tag, TextInput } = require('../kit/controls.cjs')
+    const { Icon } = require('../kit/icons.cjs')
+    const { Group, Notice } = require('../kit/layout.cjs')
+
+    /**
+     * The editor of the recall cues of the open memory: the cues as chips that can be removed, a box to add one, Save and
+     * Revert. `memories.edit` is the draft; what is stored is the cues of the memory that was read. While a save is on its
+     * way every control is off; a failed one says why on one line and keeps the draft.
+     */
+    function CueEditor(props) {
+      const { t, memories } = props
+      const stored = storedCues(memories.detail.memory)
+      const draft = memories.edit.cues
+      const saving = memories.save.phase === 'saving'
+      const changed = canSave(stored, draft)
+      const add = () => memories.add()
+      return h('div', { className: 'fmg-cues' },
+        h('p', { className: 'fmg-note' }, t('memories.cues.about')),
+        draft.length
+          ? h('ul', { className: 'fmg-chips' }, draft.map((cue, index) => h('li', { key: index + '\n' + cue, className: 'fmg-chip' },
+            h('span', { className: 'fmg-chip__text' }, cue),
+            h('button', {
+              type: 'button', className: 'fmg-chip__remove', 'aria-label': t('memories.cues.remove', { cue }), disabled: saving || undefined,
+              onClick: () => memories.remove(index),
+            }, h(Icon, { name: 'close', size: 12 })))))
+          : h('p', { className: 'fmg-note' }, t('memories.cues.none')),
+        h('form', { className: 'fmg-mem__add', onSubmit: (event) => { if (event && event.preventDefault) event.preventDefault(); add() } },
+          h(TextInput, {
+            id: ID_PREFIX + '-memories-cue', value: memories.edit.input, maxLength: MAX_CUE_CHARS, label: t('memories.cues.addLabel'),
+            placeholder: t('memories.cues.addPlaceholder'), disabled: saving, onChange: memories.setInput,
+          }),
+          h(Button, { disabled: saving || !canAddCue(draft, memories.edit.input), onClick: add }, t('memories.cues.add'))),
+        isFull(draft) ? h('p', { className: 'fmg-note' }, t('memories.cues.full', { max: MAX_CUES })) : null,
+        h('div', { className: 'fmg-actions' },
+          h(Button, { variant: 'primary', disabled: saving || !changed, onClick: () => memories.saveCues() }, t(saving ? 'memories.cues.saving' : 'memories.cues.save')),
+          h(Button, { disabled: saving || !changed, onClick: () => memories.revert() }, t('memories.cues.revert')),
+          memories.save.phase === 'saved' ? h('span', { className: 'fmg-note', role: 'status' }, t('memories.cues.saved')) : null),
+        memories.save.phase === 'failed' ? h('p', { className: 'fmg-row__error', role: 'alert' }, t(cueErrorKey(memories.save.code))) : null)
+    }
+
+    /**
+     * What an open memory adds under its text: the reading of the whole text, its type and event date, the cue editor (or
+     * the sentence that this store keeps none) and the core memory button.
+     */
+    function MemoryDetail(props) {
+      const { t, row, memories, core, id } = props
+      const shown = detailOf(row, memories.detail.phase === 'done' ? memories.detail.memory : null)
+      const phase = memories.detail.phase
+      const key = keyOf(row.source, row.id)
+      let action = null
+      if (core && core.phase === 'done' && core.answer && canAdd(row) && !(phase === 'failed' && memories.detail.code === 'unknown')) {
+        action = holds(core.answer, row.source, row.id)
+          ? h(Tag, null, t('core.inCore'))
+          : h(Button, { disabled: core.busy[key] === true, onClick: () => core.mark(key, { source: row.source, id: row.id, mark: 'add' }) }, t('core.add'))
+      }
+      const coreError = action && core.errors ? core.errors[key] : undefined
+      let cues = null
+      if (phase === 'done') cues = keepsCues(memories.answer, row.source) ? h(CueEditor, { t, memories }) : h('p', { className: 'fmg-note' }, t('memories.cues.notKept'))
+      return h('div', { className: 'fmg-mem__detail', id },
+        phase === 'loading' ? h('p', { className: 'fmg-note', role: 'status' }, t('memories.detailLoading')) : null,
+        phase === 'failed' ? h('p', { className: 'fmg-row__error', role: 'alert' }, t(detailErrorKey(memories.detail.code))) : null,
+        shown.facts.length ? h('div', { className: 'fmg-core__facts' }, shown.facts.map((fact) => h('span', { key: fact.key }, t(fact.key, fact.values)))) : null,
+        cues,
+        action ? h('div', { className: 'fmg-actions' }, action) : null,
+        coreError ? h('p', { className: 'fmg-row__error', role: 'alert' }, t(rowErrorKey(coreError))) : null)
+    }
+
+    /**
+     * One stored memory, a button that opens and closes it. Closed it shows the text the list has (with an ellipsis when it
+     * is cut), the date, the number of its cues and, with several stores, its store. Open it shows the whole text as soon
+     * as it is read.
+     * @param {{ t: Function, row: object, index: number, several: boolean, memories: object, core?: object }} props `row` is one
+     *   of model/memories.cjs rows().
+     */
+    function MemoryRow(props) {
+      const { t, row, memories } = props
+      const open = memories.open !== null && memories.open.key === row.key
+      const id = ID_PREFIX + '-memory-' + props.index
+      const shown = open ? detailOf(row, memories.detail.phase === 'done' ? memories.detail.memory : null) : null
+      const text = shown ? shown.text + (shown.cut ? '…' : '') : row.text + (row.cut ? '…' : '')
+      return h('li', { className: 'fmg-mem' },
+        h('button', {
+          type: 'button', className: 'fmg-mem__head', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': open ? id : undefined,
+          onClick: () => memories.toggle(row),
+        },
+        h('span', { className: 'fmg-core__text' }, text),
+        h('span', { className: 'fmg-core__facts' },
+          row.date ? h('span', null, row.date) : null,
+          row.cueCount > 0 ? h(Tag, null, t(cueCountKey(row.cueCount), { count: row.cueCount })) : null,
+          props.several ? h(Tag, null, row.source) : null)),
+        open ? h(MemoryDetail, { t, row, memories, core: props.core, id }) : null)
+    }
+
+    /**
+     * @param {{ t: Function, memories: object, core?: object }} props `memories` is what the page's useMemories hands out;
+     *   `core` is the page's core memory state (hooks.cjs useCore): without a good answer of it there is no button to add
+     *   a memory to core memory.
+     */
+    function MemoriesTab(props) {
+      const { t, memories, core } = props
+      const retry = h('div', { key: 'retry', className: 'fmg-actions' }, h(Button, { onClick: () => memories.reload() }, t('memories.retry')))
+      let body
+      if (memories.phase !== 'failed' && !memories.answer) {
+        body = h('p', { className: 'fmg-note', role: 'status' }, t('memories.loading'))
+      } else if (memories.phase === 'failed') {
+        // News that can wait is a status; a failure is an alert. The ones that may pass by themselves have a retry.
+        if (memories.code === 'unavailable') body = [h('p', { key: 'say', className: 'fmg-note', role: 'status' }, t(errorKey('unavailable'))), retry]
+        else if (memories.code === 'unsupported') body = h(Notice, { role: 'status' }, h('p', null, t(errorKey('unsupported'))))
+        else body = h(Notice, { tone: 'warn', role: 'alert' }, h('p', null, t(errorKey('failed'))), retry)
+      } else {
+        const answer = memories.answer
+        const loading = memories.phase === 'loading'
+        const searching = memories.query !== ''
+        const list = rows(answer)
+        const summary = summaryOf(answer, searching)
+        const page = paging(answer, loading)
+        const go = () => { if (!loading && canSearch(memories.text)) memories.search() }
+        const several = multiStore(answer)
+        body = [
+          h('form', { key: 'search', className: 'fmg-mem__search', onSubmit: (event) => { if (event && event.preventDefault) event.preventDefault(); go() } },
+            h(TextInput, {
+              id: ID_PREFIX + '-memories-search', value: memories.text, maxLength: MEMORIES_QUERY_MAX_CHARS, label: t('memories.searchLabel'),
+              placeholder: t('memories.searchPlaceholder'), onChange: memories.setText,
+            }),
+            h(Button, { variant: 'primary', disabled: loading || !canSearch(memories.text), onClick: go }, t('memories.search')),
+            searching ? h(Button, { variant: 'text', onClick: () => memories.clear() }, t('memories.clear')) : null),
+          h('div', { key: 'summary', className: 'fmg-mem__summary' },
+            page.total > 0 ? h('p', { className: 'fmg-note', role: 'status' }, t(summary.key, summary.values)) : null,
+            several ? h(Select, {
+              id: ID_PREFIX + '-memories-store', value: memories.source || '', label: t('memories.storeLabel'), disabled: loading,
+              options: [{ value: '', label: t('memories.allStores') }].concat(stores(answer).map((store) => ({ value: store.source, label: storeLabel(store) }))),
+              onChange: (value) => memories.setSource(value),
+            }) : null),
+          page.total === 0 ? h('p', { key: 'empty', className: 'fmg-note', role: 'status' }, t(emptyKey(searching))) : null,
+          list.length ? h(Group, { key: 'list' }, h('ul', { className: 'fmg-rows' }, list.map((row, index) => h(MemoryRow, { key: row.key, t, row, index, several, memories, core })))) : null,
+          page.total > 0 ? h('div', { key: 'pager', className: 'fmg-mem__pager' },
+            h(Button, { disabled: !page.canPrev, onClick: () => memories.goTo(page.prev) }, t('memories.prev')),
+            h('span', { className: 'fmg-note' }, t('memories.range', { from: page.from, to: page.to, total: page.total })),
+            h(Button, { disabled: !page.canNext, onClick: () => memories.goTo(page.next) }, t('memories.next'))) : null,
+        ]
+      }
+      return h('section', { className: 'fmg-section', 'aria-label': t('memories.title') },
+        h('div', { className: 'fmg-section__head' },
+          h('h4', { className: 'fmg-section__title' }, t('memories.title')),
+          h('p', { className: 'fmg-note' }, t('memories.intro'))),
+        body)
+    }
+
+    module.exports = { CueEditor, MemoryDetail, MemoryRow, MemoriesTab }
+  })
+
   // view/models.cjs
   define("view/models.cjs", function (require, module, exports) {
     'use strict'
@@ -4350,8 +5050,10 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     //   open    which folding groups of the Advanced tab are open
     //   report  the feedback a person is writing (view/feedback.cjs), kept while they look at other tabs
     //   trial   the sentence being tried and the last answer (view/trial.cjs), kept the same way
-    //   core    the core memory and the owner's marks (hooks.cjs useCore), read while the Retrieval tab is shown;
-    //           the panel of core memory and the recall trial both use it
+    //   core    the core memory and the owner's marks (hooks.cjs useCore), read while the Retrieval tab or the
+    //           Memories tab is shown; the panel of core memory, the recall trial and the Memories tab all use it
+    //   memories  the stored memories (hooks.cjs useMemories): the page of the list, the open memory and the draft of
+    //           its cues, kept while a person looks at other tabs; read when the Memories tab is first shown
     //
     // The page keeps its shape whatever the settings form is doing. While the form is loading,
     // unavailable (the host serves no settings for this row) or read-only, the summary, the model list,
@@ -4361,7 +5063,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     const { h, useEffect, useState } = require('../react.cjs')
     const { ID_PREFIX, LINKS, SAVED_NOTE_MS } = require('../constants.cjs')
     const { TABS } = require('../layout.cjs')
-    const { useChangelog, useCore, useStatus } = require('../hooks.cjs')
+    const { useChangelog, useCore, useMemories, useStatus } = require('../hooks.cjs')
     const { buildOps, saveDraft } = require('../model/form.cjs')
     const { summarise } = require('../model/overview.cjs')
     const { pageView, savable } = require('../model/page.cjs')
@@ -4371,6 +5073,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     const { emptyFeedback, FeedbackTab } = require('./feedback.cjs')
     const { CorePanel } = require('./core.cjs')
     const { Hero } = require('./hero.cjs')
+    const { MemoriesTab } = require('./memories.cjs')
     const { ModelsPanel } = require('./models.cjs')
     const { SettingsTab } = require('./settings-tab.cjs')
     const { TrialPanel } = require('./trial.cjs')
@@ -4432,8 +5135,11 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
       const [trial, setTrial] = useState(() => ({ text: '', result: null }))
       const status = useStatus(fetchImpl)
       const changelog = useChangelog(fetchImpl)
-      // The core memory is read when the Retrieval tab is shown; the panel of core memory and the recall trial share it.
-      const core = useCore(fetchImpl, tab === 'retrieval')
+      // The core memory is read when the Retrieval tab or the Memories tab is shown; the panel of core memory, the recall
+      // trial and the Memories tab (its button "add to core memory") share it.
+      const core = useCore(fetchImpl, tab === 'retrieval' || tab === 'memories')
+      // The stored memories are read when the Memories tab is first shown, and after a search, a page or a store choice.
+      const memories = useMemories(fetchImpl, tab === 'memories')
 
       // The "Saved" confirmation goes away by itself.
       useEffect(() => {
@@ -4482,6 +5188,8 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         const view = tabViews.find((tabView) => tabView.tab.id === entry.id)
         const mark = view && view.invalid > 0 ? 'invalid' : view && view.staged > 0 ? 'edited' : null
         tabs.push({ id: entry.id, label: entry.label[lang] || entry.label.en, mark, markLabel: mark ? t(mark === 'invalid' ? 'fixFirst' : 'tabEdited') : undefined })
+        // The tab of the stored memories holds no settings: it comes right after the retrieval tab.
+        if (entry.id === 'retrieval') tabs.push({ id: 'memories', label: t('tab.memories') })
       }
       tabs.push({ id: 'changelog', label: t('tab.changelog') })
       tabs.push({ id: 'feedback', label: t('tab.feedback') })
@@ -4505,6 +5213,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
       let content
       if (tab === 'overview') content = h(OverviewTab, { t, status })
       else if (tab === 'changelog') content = h(ChangelogTab, { t, state: changelog })
+      else if (tab === 'memories') content = h(MemoriesTab, { t, memories, core })
       else if (tab === 'feedback') {
         // `feedback` replaces the receiver's address, its fetch and the clipboard in tests and in the preview.
         const io = props.feedback || {}

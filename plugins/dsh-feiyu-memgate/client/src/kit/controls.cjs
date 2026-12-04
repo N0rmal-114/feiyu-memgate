@@ -1,5 +1,5 @@
 'use strict'
-// The controls of the page: button, tag, switch, text input, text area, number stepper, list of choices.
+// The controls of the page: button, tag, switch, text input, text area, number stepper, drop-down list, list of choices.
 //
 // They are the page's own (not the host's primitives) so that the page looks the same on every host
 // version it supports and can be drawn outside a host (scripts/preview-client.mjs). Their sizes
@@ -74,6 +74,23 @@ function TextInput(props) {
     'aria-describedby': props.describedBy,
     onChange: (event) => props.onChange(event.target.value),
   })
+}
+
+/**
+ * One of a few options in a native list. `onChange` gets the chosen value, not the event. `label` names it for a
+ * screen reader when no visible label points at it.
+ * @param {{ id: string, value: string, options: { value: string, label: string }[], disabled?: boolean,
+ *   label?: string, onChange: (value: string) => void }} props
+ */
+function Select(props) {
+  return h('select', {
+    id: props.id,
+    className: 'fmg-input fmg-select',
+    value: props.value,
+    disabled: props.disabled || undefined,
+    'aria-label': props.label,
+    onChange: (event) => props.onChange(event.target.value),
+  }, props.options.map((option) => h('option', { key: option.value, value: option.value }, option.label)))
 }
 
 /**
@@ -186,4 +203,4 @@ function Choices(props) {
   }))
 }
 
-module.exports = { Button, Tag, Switch, TextInput, TextArea, stepText, Stepper, Choices }
+module.exports = { Button, Tag, Switch, TextInput, Select, TextArea, stepText, Stepper, Choices }

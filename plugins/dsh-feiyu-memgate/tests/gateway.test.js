@@ -219,6 +219,16 @@ test('the managed client may explain recalls (the trial bench)', { skip }, async
   assert.ok(lines.includes('explain = true'), text)
 })
 
+test('the managed client may list, read and re-cue memories (the Memories tab): manage = true, with or without core memory', () => {
+  for (const advanced of [{}, { coreMemory: true }, { dailyWrites: 0 }, { coreMemory: true, coreAutoPick: true }]) {
+    const { text } = gatewayConfig({ port: 4321, dataDir: path.join(os.tmpdir(), 'dsh-memgate-manage'), settings: readConfig({ advanced }) })
+    const client = sectionOf(text, 'clients.dsh')
+    assert.ok(client.includes('manage = true'), client.join('\n'))
+    assert.ok(client.includes('only_for = ["owner"]') && client.includes('platforms = ["dsh"]'), 'the owner level stays')
+    assert.equal(client.filter((line) => line.startsWith('manage')).length, 1)
+  }
+})
+
 test('a hybrid store is written as a children array of inline tables, backslash paths included', { skip }, async () => {
   const dataDir = String.raw`D:\data\feiyu data\store`
   const settings = readConfig({ retrieval: { tier: 'endpoint', hybrid: true, url: 'http://127.0.0.1:9/v1', model: 'bge-m3', apiKey: 'fake-embeddings-key' } })
@@ -589,7 +599,7 @@ test('core memory off: the generated configuration is exactly what it was before
     '[identity]', 'type = "table"', `hash_key_env = "${IDENTITY_KEY_ENV}"`, '',
     '[identity.people.owner]', 'owner = true', 'accounts = ["dsh:local"]', '',
     '[stores.memories]', 'type = "sqlite"', `path = ${tomlString(path.join(CORE_DIR, 'memories.db'))}`, '',
-    '[clients.dsh]', `token_env = "${TOKEN_ENV}"`, 'recall = ["memories"]', 'write = "memories"', 'explain = true', 'platforms = ["dsh"]', 'only_for = ["owner"]', 'daily_writes = 50', '',
+    '[clients.dsh]', `token_env = "${TOKEN_ENV}"`, 'recall = ["memories"]', 'write = "memories"', 'explain = true', 'manage = true', 'platforms = ["dsh"]', 'only_for = ["owner"]', 'daily_writes = 50', '',
     '[recall]', 'profile = "broad"',
     'stages = ["min_score", "relative_score", "newer_first", "linked", "record_audience", "fill_text", "drop_oversize", "redact", "dedupe", "budget"]', '',
     '[write]', 'guards = ["redact", { type = "daily_cap", utc_offset_hours = 8 }]', '',

@@ -601,7 +601,7 @@ test('the page: the section of core memory holds the switch and then the panel, 
 
 test('the page: the panel and the trial are given the one core state that the page keeps, and the layout names the panel', () => {
   const page = fs.readFileSync(new URL('../client/src/view/page.cjs', import.meta.url), 'utf8')
-  assert.ok(page.includes("useCore(fetchImpl, tab === 'retrieval')"), 'read when the tab is shown')
+  assert.ok(page.includes("useCore(fetchImpl, tab === 'retrieval' || tab === 'memories')"), 'read when the Retrieval or the Memories tab is shown')
   assert.ok(page.includes('core: h(CorePanel, { t, core })'))
   assert.ok(page.includes('fetch: fetchImpl, text: trial.text, result: trial.result, core,'))
   assert.ok(page.includes('core.refreshSoon()'), 'read again after a save, which restarts the gateway')

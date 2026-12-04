@@ -1546,7 +1546,7 @@ feiyu-memgate mcp --url URL [--token-env ENVVAR] [--tenant ID | --tenant-bound]
 
 ## DSH 插件的接口
 
-这一节说的是插件 `dsh-feiyu-memgate`（`plugins/dsh-feiyu-memgate/`）。设置项和 `/memgate` 命令在插件的 [README.zh.md](../plugins/dsh-feiyu-memgate/README.zh.md) 里，每个版本改了什么在它的 [CHANGELOG.md](../plugins/dsh-feiyu-memgate/CHANGELOG.md) 里。下面是别的程序会碰到的三样东西：给模型的工具、插件加进对话的消息、设置页面用的五条 HTTP 路由。
+这一节说的是插件 `dsh-feiyu-memgate`（`plugins/dsh-feiyu-memgate/`）。设置项和 `/memgate` 命令在插件的 [README.zh.md](../plugins/dsh-feiyu-memgate/README.zh.md) 里，每个版本改了什么在它的 [CHANGELOG.md](../plugins/dsh-feiyu-memgate/CHANGELOG.md) 里。下面是别的程序会碰到的三样东西：给模型的工具、插件加进对话的消息、设置页面用的七条 HTTP 路由。
 
 ### 给模型的工具
 
@@ -1570,13 +1570,15 @@ feiyu-memgate mcp --url URL [--token-env ENVVAR] [--tenant ID | --tenant-bound]
 
 ### HTTP 路由
 
-五条路由挂在宿主的网页服务上，只回应所有者的会话：先过宿主的 Host、Origin 检查和登录校验，再要求身份是所有者。没有登录是 401，不是所有者或被宿主的检查拒绝是 403，宿主的连接服务不可用是 503。回答是 JSON，带 `cache-control: no-store`；出错时是 `{ "code": "..." }`。只有图片路由例外：它回图片，出错时只有状态码，没有正文。
+七条路由挂在宿主的网页服务上，只回应所有者的会话：先过宿主的 Host、Origin 检查和登录校验，再要求身份是所有者。没有登录是 401，不是所有者或被宿主的检查拒绝是 403，宿主的连接服务不可用是 503。回答是 JSON，带 `cache-control: no-store`；出错时是 `{ "code": "..." }`。只有图片路由例外：它回图片，出错时只有状态码，没有正文。
 
 | 路由 | 方法 | 作用 |
 |---|---|---|
 | `/feiyu-memgate/status` | `GET`、`HEAD` | 插件的状态。其他方法 405 `method-not-allowed`；读不出状态 500 `status-unavailable` |
 | `/feiyu-memgate/models` | `GET`、`HEAD`、`POST` | 本地向量模型的列表和操作。其他方法 405 `method-not-allowed` |
 | `/feiyu-memgate/try` | `POST` | 设置页面的试查：请求体 `{ "query": "..." }`，回答这句话的召回解释，不改任何东西。其他方法 405 `method-not-allowed`；415 `unsupported-media-type`，413 `too-large`，400 `bad-json`、`bad-query`（`query` 不是字符串、是空白或超过 500 个字符）。查不了时仍回 200，是 `{ "ok": false, "code": ... }`，`code` 为 `no-recall`、`unavailable`、`unsupported` 或 `failed` |
+| `/feiyu-memgate/core` | `GET`、`HEAD`、`POST` | 设置页面的核心记忆。`GET`（和 `HEAD`）读网关的管理视图，回 `{ "ok": true, "day", "core", "leftOut", "removed", "characters", "budget", "rule" }`；`POST` 的请求体 `{ "source", "id", "mark" }`（`mark` 是 `add`、`remove` 或 `none`）是主人对一条记忆的选择，回 `{ "ok": true, "changed" }`。其他方法 405 `method-not-allowed`；415 `unsupported-media-type`，413 `too-large`，400 `bad-json`、`bad-mark`。做不成时仍回 200，是 `{ "ok": false, "code": ... }`，`code` 为 `off`（设置或自动召回没开）、`unavailable`、`unsupported`、`failed`，`POST` 另有 `unknown`（那条记忆已经不在了） |
+| `/feiyu-memgate/memories` | `POST` | 设置页面的“记忆”标签页：翻看、读全文、改一条记忆的召回线索，对应网关的 `POST /v1/memories/list`、`/get`、`/cues`（要客户端有 `manage`）。请求体是 JSON，`action` 为 `list`（可选 `query`，最多 200 个字符；`source`；`offset`，整数，不小于 0；`limit`，1 到 50）、`get`（`source`、`id`）或 `cues`（`source`、`id`、`cues`：最多 6 个字符串，每条 1 到 60 个字符、不含换行，空数组是清掉线索）。回 `{ "ok": true, "memories", "total", "offset", "stores" }`、`{ "ok": true, "memory" }` 或 `{ "ok": true, "cues" }`。其他方法 405 `method-not-allowed`；415 `unsupported-media-type`，413 `too-large`，400 `bad-json`、`bad-request`（请求体不合格）。做不成时仍回 200，是 `{ "ok": false, "code": ... }`，`code` 为 `unavailable`（还没有网关）、`unsupported`、`unknown`（`get`、`cues`）、`cannot`（`cues`：这个存储记不了线索）、`failed`。搜索词、编号和线索只在请求体里，不进地址，也不写日志 |
 | `/feiyu-memgate/changelog` | `GET`、`HEAD` | 插件自己 CHANGELOG.md 里已发布的版本，回 `{ "version", "entries" }`。其他方法 405 `method-not-allowed`；500 `changelog-unavailable` |
 | `/feiyu-memgate/art/<名字>` | `GET`、`HEAD` | 设置页面里吉祥物的图，`image/webp`；名字只有 `mascot-ready.webp`、`mascot-busy.webp`、`mascot-asleep.webp`、`mascot-trouble.webp`、`mascot-nag.webp` 五个，别的路径不是这条路由。带 `If-None-Match` 且没变时回 304。其他方法 405；文件缺失或不是图的大小 404；读不出 500。这几种出错回答没有正文，401、403、503 也是 |
 

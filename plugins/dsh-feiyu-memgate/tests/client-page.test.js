@@ -26,7 +26,7 @@ const MOODS = ['ready', 'busy', 'asleep', 'trouble']
 const ALL_FIELDS = FIELDS.flatMap((group) => group.fields.map((field) => ({ ...field, group: group.group, k: `${group.group}.${field.key}` })))
 const SETTINGS_TABS = ['features', 'retrieval', 'advanced']
 // Every tab of the page, in the order of the tab bar.
-const PAGE_TABS = ['overview', 'features', 'retrieval', 'advanced', 'changelog', 'feedback']
+const PAGE_TABS = ['overview', 'features', 'retrieval', 'memories', 'advanced', 'changelog', 'feedback']
 const ALL_OPEN = Object.fromEntries(I.TABS.flatMap((tab) => tab.sections.map((section) => [section.id, true])))
 
 const formState = (overrides = {}) => ({
@@ -448,11 +448,11 @@ test('the summary view is the one-line text, in the page language', () => {
   assert.equal(I.SettingsPage({ view: 'summary', t: tr('en') }), DICT.en.summary, 'the slot may pass t or translate')
 })
 
-test('the page view is the root div.fmg-root with the hero, six tabs in order, one tabpanel and the footer, and no save bar while nothing is staged', () => {
+test('the page view is the root div.fmg-root with the hero, seven tabs in order, one tabpanel and the footer, and no save bar while nothing is staged', () => {
   const expectedIds = PAGE_TABS
   const labels = {
-    en: ['Overview', 'Features', 'Retrieval', 'Advanced', 'Changelog', 'Feedback'],
-    zh: ['概览', '功能', '检索', '高级', '更新日志', '反馈'],
+    en: ['Overview', 'Features', 'Retrieval', 'Memories', 'Advanced', 'Changelog', 'Feedback'],
+    zh: ['概览', '功能', '检索', '记忆', '高级', '更新日志', '反馈'],
   }
   for (const lang of LANGS) {
     const { tree } = renderBody({ lang })
@@ -465,13 +465,13 @@ test('the page view is the root div.fmg-root with the hero, six tabs in order, o
     const tabs = withRole(tablist, 'tab')
     assert.deepEqual(tabs.map((tab) => tab.props.id), expectedIds.map((id) => `feiyu-memgate-tab-${id}`))
     assert.deepEqual(tabs.map((tab) => textOf(tab)), labels[lang])
-    assert.deepEqual(tabs.map((tab) => tab.props['aria-selected']), ['true', 'false', 'false', 'false', 'false', 'false'])
-    assert.deepEqual(tabs.map((tab) => tab.props.tabIndex), [0, -1, -1, -1, -1, -1], 'roving focus')
+    assert.deepEqual(tabs.map((tab) => tab.props['aria-selected']), ['true', 'false', 'false', 'false', 'false', 'false', 'false'])
+    assert.deepEqual(tabs.map((tab) => tab.props.tabIndex), [0, -1, -1, -1, -1, -1, -1], 'roving focus')
     const panels = withRole(tree, 'tabpanel')
     assert.equal(panels.length, 1)
     assert.equal(panels[0].props['aria-labelledby'], 'feiyu-memgate-tab-overview')
     assert.equal(tabs[0].props['aria-controls'], panels[0].props.id)
-    assert.deepEqual(tabs.slice(1).map((tab) => tab.props['aria-controls']), [undefined, undefined, undefined, undefined, undefined], 'a tab whose panel is not in the document points at nothing')
+    assert.deepEqual(tabs.slice(1).map((tab) => tab.props['aria-controls']), [undefined, undefined, undefined, undefined, undefined, undefined], 'a tab whose panel is not in the document points at nothing')
     assert.equal(withClass(tree, 'fmg-savebar').length, 0)
   }
 })
@@ -497,7 +497,7 @@ test('the tab bar moves with the arrow keys, Home and End, and selects at once',
   assert.equal(press('End').prevented, true)
   assert.equal(press('Home').prevented, true)
   assert.equal(press('x').prevented, undefined)
-  assert.deepEqual(focused, [1, 5, 5, 0])
+  assert.deepEqual(focused, [1, 6, 6, 0])
   assert.ok(t('tabsLabel'))
   assert.deepEqual(picked, [])
 })
@@ -975,9 +975,9 @@ test('the Retrieval tab places the model list after the rows of its section, the
 test('the tab bar marks a tab that holds unsaved edits or one that cannot be saved, and names the mark for a screen reader', () => {
   const t = tr('en')
   const marks = (draft) => withRole(renderBody({ draft }).tree, 'tab').map((tab) => withRole(tab, 'img').map((m) => [m.props['aria-label'], m.props.className.includes('invalid')]))
-  assert.deepEqual(marks({}), [[], [], [], [], [], []])
-  assert.deepEqual(marks({ 'modules.autoRecall': { value: false } }), [[], [[t('tabEdited'), false]], [], [], [], []], 'only the Features tab')
-  assert.deepEqual(marks({ 'advanced.recallLimit': { value: '99' }, 'modules.autoRecall': { value: false } }), [[], [[t('tabEdited'), false]], [], [[t('fixFirst'), true]], [], []])
+  assert.deepEqual(marks({}), [[], [], [], [], [], [], []])
+  assert.deepEqual(marks({ 'modules.autoRecall': { value: false } }), [[], [[t('tabEdited'), false]], [], [], [], [], []], 'only the Features tab')
+  assert.deepEqual(marks({ 'advanced.recallLimit': { value: '99' }, 'modules.autoRecall': { value: false } }), [[], [[t('tabEdited'), false]], [], [], [[t('fixFirst'), true]], [], []])
 })
 
 // ------------------------------------------------------------------ the save bar
