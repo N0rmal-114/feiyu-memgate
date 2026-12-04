@@ -70,6 +70,19 @@ DATED = [
 ]
 
 
+def partial(pid, old, new_text, date, said="跟你说个事，有一样不一样了", changed="其中一样变了", kept="另一样还照旧",
+            ask="现在还是照旧吗", why="只有一半不成立"):
+    return {"id": pid, "old": old, "said": said, "new": {"text": new_text, "date": date},
+            "changed": changed, "kept": kept, "ask": ask, "why": why}
+
+
+# Memories m002 and m004 are not the old of any update above.
+PARTIALS = [
+    partial("p01", "m002", "主人从那以后不去公园吃冰淇淋了", "2026-10-20"),
+    partial("p02", "m004", "主人的橘猫年糕后来不挑食了", "2026-10-21"),
+]
+
+
 def base_world():
     with open(os.path.join(FIXTURES, "fixture-world.json"), encoding="utf-8") as handle:
         return json.load(handle)
@@ -84,6 +97,12 @@ def updates_world():
 def dated_world():
     world = base_world()
     world["dated"] = copy.deepcopy(DATED)
+    return world
+
+
+def partials_world(with_updates=False):
+    world = updates_world() if with_updates else base_world()
+    world["partials"] = copy.deepcopy(PARTIALS)
     return world
 
 
@@ -465,6 +484,164 @@ class DatedValidatorTest(unittest.TestCase):
         self.assertEqual([line for path in files for line in validate.problems_of(path)], [])
 
 
+class PartialsValidatorTest(unittest.TestCase):
+    def test_constants(self):
+        self.assertEqual(validate.PARTIALS, 2)
+
+    def test_a_valid_partials_list_passes_with_and_without_updates(self):
+        self.assertEqual(problems_of_world(partials_world()), [])
+        self.assertEqual(problems_of_world(partials_world(with_updates=True)), [])
+
+    def test_a_problem_names_the_item(self):
+        world = partials_world()
+        world["partials"][1]["why"] = ""
+        self.assertEqual(problems_of_world(world), ["w.json: partials p02: needs its reason in 'why'"])
+
+    def test_each_rule_rejects_what_it_is_for(self):
+        def p(w, ident):
+            return item(w, "partials", ident)
+
+        def not_a_list(w):
+            w["partials"] = {"p01": 1}
+
+        def one(w):
+            del w["partials"][1]
+
+        def three(w):
+            w["partials"].append(partial("p03", "m005", "主人后来不再画画了呢", "2026-10-22"))
+
+        def not_an_object(w):
+            w["partials"][1] = "p02"
+
+        def extra_key(w):
+            p(w, "p01")["type"] = "change"
+
+        def missing_key(w):
+            del p(w, "p01")["kept"]
+
+        def id_outside(w):
+            p(w, "p02")["id"] = "p03"
+
+        def id_twice(w):
+            p(w, "p02")["id"] = "p01"
+
+        def ids_swapped(w):
+            w["partials"].reverse()
+
+        def old_unknown(w):
+            p(w, "p01")["old"] = "m999"
+
+        def old_not_a_string(w):
+            p(w, "p01")["old"] = ["m002"]
+
+        def old_twice(w):
+            p(w, "p02")["old"] = "m002"
+
+        def old_used_by_an_update(w):
+            w["updates"] = copy.deepcopy(UPDATES)
+            p(w, "p01")["old"] = "m001"
+
+        def said_short(w):
+            p(w, "p01")["said"] = "嗯"
+
+        def said_long(w):
+            p(w, "p01")["said"] = "好" * 41
+
+        def said_not_a_string(w):
+            p(w, "p01")["said"] = 12
+
+        def ask_short(w):
+            p(w, "p01")["ask"] = "嗯"
+
+        def ask_long(w):
+            p(w, "p01")["ask"] = "好" * 31
+
+        def ask_equals_said(w):
+            p(w, "p01")["ask"] = p(w, "p01")["said"]
+
+        def changed_empty(w):
+            p(w, "p01")["changed"] = " "
+
+        def kept_missing_value(w):
+            p(w, "p01")["kept"] = ""
+
+        def why_not_a_string(w):
+            p(w, "p01")["why"] = 3
+
+        def new_not_an_object(w):
+            p(w, "p01")["new"] = "主人搬家了"
+
+        def new_extra_key(w):
+            p(w, "p01")["new"]["kind"] = "event"
+
+        def new_missing_date(w):
+            del p(w, "p01")["new"]["date"]
+
+        def text_short(w):
+            p(w, "p01")["new"]["text"] = "不吃了"
+
+        def text_long(w):
+            p(w, "p01")["new"]["text"] = "好" * 81
+
+        def text_repeats_a_memory(w):
+            p(w, "p01")["new"]["text"] = w["memories"]["m012"]["text"]
+
+        def text_repeats_the_other(w):
+            p(w, "p02")["new"]["text"] = p(w, "p01")["new"]["text"]
+
+        def text_repeats_an_update(w):
+            w["updates"] = copy.deepcopy(UPDATES)
+            p(w, "p01")["new"]["text"] = UPDATES[0]["new"]["text"]
+
+        def date_not_real(w):
+            p(w, "p01")["new"]["date"] = "2026-11-31"
+
+        def date_not_later(w):
+            p(w, "p01")["new"]["date"] = "2026-10-12"
+
+        def second_date_not_later(w):
+            p(w, "p02")["new"]["date"] = "2026-09-01"
+
+        rules = [
+            (not_a_list, "partials must be a list"), (one, "exactly 2"), (three, "exactly 2"),
+            (not_an_object, "partials #2: is not an object"), (extra_key, "exactly the keys"),
+            (missing_key, "exactly the keys"), (id_outside, "partials p03: id is not one of p01, p02"),
+            (id_twice, "id is used twice"), (ids_swapped, "id is not"), (old_unknown, "old names an unknown memory"),
+            (old_not_a_string, "old must be"), (old_twice, "memory m002 is also the old of"),
+            (old_used_by_an_update, "old memory m001 is already the old of update u01"),
+            (said_short, "said must have 4 to 40"), (said_long, "said must have 4 to 40"),
+            (said_not_a_string, "said must have 4 to 40"), (ask_short, "ask must have 4 to 30"),
+            (ask_long, "ask must have 4 to 30"), (ask_equals_said, "ask equals said"),
+            (changed_empty, "changed must be a non-empty"), (kept_missing_value, "kept must be a non-empty"),
+            (why_not_a_string, "needs its reason"), (new_not_an_object, "new must be an object"),
+            (new_extra_key, "new must hold exactly"), (new_missing_date, "new must hold exactly"),
+            (text_short, "new text must have 8 to 80"), (text_long, "new text must have 8 to 80"),
+            (text_repeats_a_memory, "repeats the text of memory m012"),
+            (text_repeats_the_other, "repeats the new text of p01"),
+            (text_repeats_an_update, "repeats the new text of update u01"),
+            (date_not_real, "new date must be a real date"), (date_not_later, "later than every memory"),
+            (second_date_not_later, "partials p02: new date must be later than every memory"),
+        ]
+        for mutate, expected in rules:
+            with self.subTest(rule=mutate.__name__):
+                world = partials_world()
+                mutate(world)
+                found = problems_of_world(world)
+                self.assertTrue(any(expected in line for line in found), (expected, found))
+
+    def test_the_new_date_is_compared_with_every_memory_even_an_event_date(self):
+        world = partials_world()
+        world["memories"]["m012"]["event_date"] = "2026-10-21"
+        found = problems_of_world(world)
+        self.assertEqual(sum("later than every memory" in line for line in found), 2)
+
+    def test_one_problem_does_not_hide_the_others(self):
+        world = partials_world()
+        item(world, "partials", "p01")["said"] = "嗯"
+        item(world, "partials", "p02")["ask"] = "a"
+        self.assertEqual(len(problems_of_world(world)), 2)
+
+
 class DayHelperTest(unittest.TestCase):
     def test_the_day_of_a_memory(self):
         self.assertEqual(validate.memory_day({"date": "2026-01-02"}).isoformat(), "2026-01-02")
@@ -694,9 +871,86 @@ class TimeToolTest(unittest.TestCase):
                 self.assertEqual(code, 2, (start, end))
                 self.assertNotIn("m0", printed)
 
+    # ---- set-partials and the memories already taken
+
+    def test_set_partials_success_prints_one_line_and_puts_the_key_last(self):
+        world = self.full_world()
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write(folder, "w.json", world, indent=1)
+            before = self.raw(path)
+            given = self.write(folder, "p.json", PARTIALS)
+            code, printed = self.run_tool("set-partials", path, given)
+            raw = self.raw(path)
+            document = json.loads(raw.decode("utf-8"))
+        self.assertEqual((code, printed), (0, "fixture-demo: 2 partials, 0 problem(s)\n"))
+        self.assertEqual(list(document)[-3:], ["updates", "dated", "partials"])
+        self.assertEqual(document["partials"], PARTIALS)
+        self.assertTrue(raw.endswith(b"}\n") and not raw.endswith(b"\n\n"))
+        self.assertTrue(raw.startswith(before[:-3]))  # everything up to the closing of the old last key is the same
+        self.assertNotIn(b"\r", raw)
+        self.assertNotIn(b"\\u", raw)
+
+    def test_set_partials_replaces_the_list_and_keeps_every_other_byte(self):
+        world = self.full_world()
+        world["partials"] = [{"id": "old"}]
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write(folder, "w.json", world, indent=1)
+            given = self.write(folder, "p.json", PARTIALS)
+            self.run_tool("set-partials", path, given)
+            replaced = self.raw(path)
+            self.run_tool("set-partials", path, given)
+            self.assertEqual(self.raw(path), replaced)
+            expected = dict(world)
+            expected.pop("partials")
+            expected["partials"] = PARTIALS
+            self.assertEqual(replaced.decode("utf-8"), json.dumps(expected, ensure_ascii=False, indent=1) + "\n")
+
+    def test_set_partials_prints_problems_exits_1_and_writes_all_the_same(self):
+        partials = copy.deepcopy(PARTIALS)
+        partials[1]["said"] = "嗯"
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write(folder, "w.json", base_world(), indent=1)
+            given = self.write(folder, "p.json", partials)
+            code, printed = self.run_tool("set-partials", path, given)
+            written = json.loads(self.raw(path).decode("utf-8"))
+        self.assertEqual(code, 1)
+        self.assertIn("w.json: partials p02: said must have 4 to 40 characters", printed)
+        self.assertTrue(printed.strip().split("\n")[-1].endswith("1 problem(s)"))
+        self.assertEqual(written["partials"], partials)
+
+    def test_set_partials_refuses_a_file_that_is_not_a_list(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write(folder, "w.json", base_world(), indent=1)
+            before = self.raw(path)
+            given = self.write(folder, "x.json", {"id": "p01"})
+            code, printed = self.run_tool("set-partials", path, given)
+            self.assertEqual(code, 2)
+            self.assertIn("JSON list", printed)
+            self.assertEqual(self.raw(path), before)
+
+    def test_show_names_the_memories_the_updates_use_on_the_last_but_one_line(self):
+        world = self.full_world()
+        world["partials"] = copy.deepcopy(PARTIALS)
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write(folder, "w.json", world, indent=1)
+            code, printed = self.run_tool("show", path)
+        lines = printed.rstrip("\n").split("\n")
+        self.assertEqual(lines[-2], "memories already used by updates: m001, m003, m006, m008, m010, m011")
+        self.assertEqual(lines[-1], "earliest 2026-06-03  latest 2026-10-12")
+        for entry in PARTIALS:
+            for text in (entry["said"], entry["ask"], entry["changed"], entry["kept"], entry["new"]["text"]):
+                self.assertNotIn(text, printed)
+
+    def test_show_has_no_such_line_when_the_world_has_no_updates(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = self.write(folder, "w.json", base_world(), indent=1)
+            code, printed = self.run_tool("show", path)
+        self.assertNotIn("already used", printed)
+        self.assertTrue(printed.rstrip("\n").split("\n")[-1].startswith("earliest "))
+
     def test_a_bad_command_line_prints_the_usage(self):
         for arguments in ((), ("show",), ("set-updates", "a"), ("set-dated", "a", "b", "c"), ("ranges", "a", "b"),
-                          ("nope", "a")):
+                          ("set-partials", "a"), ("nope", "a")):
             code, printed = self.run_tool(*arguments)
             self.assertEqual(code, 2, arguments)
             self.assertIn("usage:", printed)

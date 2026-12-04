@@ -44,6 +44,10 @@ DATED = 6
 DATED_TYPES = {"date-only": 2, "date-topic": 2, "empty-range": 1, "aside": 1}
 DATED_MESSAGE = (4, 30)
 DATED_DAYS_AFTER = 400  # `today` is at most this many days after the latest memory
+# Partials (optional): a world that has them has exactly PARTIALS. One memory holds two lasting facts, one of
+# them stops being true later. Strings are limited like those of an update (UPDATE_SAID, UPDATE_TEXT, UPDATE_ASK).
+PARTIALS = 2
+PARTIAL_KEYS = {"id", "old", "said", "new", "changed", "kept", "ask", "why"}
 ALLOWED_PAIRS = ("一个", "什么", "时候", "自己", "可以", "没有", "还是", "已经", "因为", "所以", "但是", "就是", "这个", "那个",
                  "一直", "最近", "每次", "每天", "我们", "怎么")
 
@@ -186,6 +190,8 @@ def problems_of(path):
         updates_problems(world["updates"], memories, bad)
     if "dated" in world:
         dated_problems(world["dated"], clusters, memories, bad)
+    if "partials" in world:
+        partials_problems(world["partials"], world.get("updates"), memories, bad)
     return out
 
 
@@ -475,6 +481,15 @@ def _string_in(value, limits):
     return isinstance(value, str) and limits[0] <= len(value) <= limits[1]
 
 
+def _latest_day(memories):
+    """The newest day any memory has, counting both its `date` and its `event_date`; None when there is none.
+    A `new` date must lie after it."""
+    days = [d for memory in memories.values() if isinstance(memory, dict)
+            for d in (memory_day({"date": memory.get("date")}),
+                      memory_day({"date": memory["event_date"]}) if "event_date" in memory else None) if d]
+    return max(days) if days else None
+
+
 def updates_problems(updates, memories, bad):
     """The rules of the `updates` of a world; every violation goes to bad() as one line."""
     if not isinstance(updates, list):
@@ -484,11 +499,7 @@ def updates_problems(updates, memories, bad):
     if len(updates) != total:
         bad("a world with updates has exactly %d of them, found %d" % (total, len(updates)))
     wanted = ["u%02d" % n for n in range(1, total + 1)]
-    # the newest `new` date must lie after every memory, whether it is dated by `date` or `event_date`
-    days = [d for memory in memories.values() if isinstance(memory, dict)
-            for d in (memory_day({"date": memory.get("date")}),
-                      memory_day({"date": memory["event_date"]}) if "event_date" in memory else None) if d]
-    latest = max(days) if days else None
+    latest = _latest_day(memories)
     texts = {m.get("text"): mid for mid, m in memories.items() if isinstance(m, dict)}
     seen = set()
     counts = dict.fromkeys(UPDATE_TYPES, 0)
@@ -564,6 +575,97 @@ def updates_problems(updates, memories, bad):
     for kind, wanted_count in UPDATE_TYPES.items():
         if counts[kind] != wanted_count:
             bad("updates: %d of type %s, need %d" % (counts[kind], kind, wanted_count))
+
+
+def partials_problems(partials, updates, memories, bad):
+    """The rules of the `partials` of a world (`updates` is the world's list of updates, or None); every violation
+    goes to bad() as one line."""
+    if not isinstance(partials, list):
+        bad("partials must be a list")
+        return
+    if len(partials) != PARTIALS:
+        bad("a world with partials has exactly %d of them, found %d" % (PARTIALS, len(partials)))
+    wanted = ["p%02d" % n for n in range(1, PARTIALS + 1)]
+    latest = _latest_day(memories)
+    update_old = {}  # memory -> the first update that has it as `old`
+    for number, entry in enumerate(updates if isinstance(updates, list) else [], 1):
+        if isinstance(entry, dict) and isinstance(entry.get("old"), str):
+            update_old.setdefault(entry["old"], entry["id"] if isinstance(entry.get("id"), str) else "#%d" % number)
+    update_texts = {}
+    for number, entry in enumerate(updates if isinstance(updates, list) else [], 1):
+        new = entry.get("new") if isinstance(entry, dict) else None
+        if isinstance(new, dict) and isinstance(new.get("text"), str):
+            update_texts.setdefault(new["text"], entry["id"] if isinstance(entry.get("id"), str) else "#%d" % number)
+    texts = {m.get("text"): mid for mid, m in memories.items() if isinstance(m, dict)}
+    seen = set()
+    old_of = {}  # memory -> the first partial that has it as `old`
+    new_texts = {}  # new text -> the first partial that has it
+    for number, entry in enumerate(partials, 1):
+        pid = entry.get("id") if isinstance(entry, dict) else None
+        name = pid if isinstance(pid, str) and pid else "#%d" % number
+
+        def flag(message, name=name):
+            bad("partials %s: %s" % (name, message))
+
+        if not isinstance(entry, dict):
+            flag("is not an object")
+            continue
+        if set(entry) != PARTIAL_KEYS:
+            flag("must hold exactly the keys %s" % ", ".join(sorted(PARTIAL_KEYS)))
+        if pid not in wanted:
+            flag("id is not one of %s" % ", ".join(wanted))
+        elif pid in seen:
+            flag("id is used twice")
+        elif number <= len(wanted) and pid != wanted[number - 1]:
+            flag("id is not in order, it should be %s" % wanted[number - 1])
+        seen.add(pid)
+        old = entry.get("old")
+        if not isinstance(old, str):
+            flag("old must be a memory id")
+        elif old not in memories:
+            flag("old names an unknown memory")
+        else:
+            if old in update_old:
+                flag("old memory %s is already the old of update %s" % (old, update_old[old]))
+            if old in old_of:
+                flag("memory %s is also the old of %s" % (old, old_of[old]))
+            else:
+                old_of[old] = name
+        if not _string_in(entry.get("said"), UPDATE_SAID):
+            flag("said must have %d to %d characters" % UPDATE_SAID)
+        ask = entry.get("ask")
+        if not _string_in(ask, UPDATE_ASK):
+            flag("ask must have %d to %d characters" % UPDATE_ASK)
+        elif ask == entry.get("said"):
+            flag("ask equals said")
+        for key in ("changed", "kept"):
+            if not isinstance(entry.get(key), str) or not entry[key].strip():
+                flag("%s must be a non-empty string" % key)
+        why = entry.get("why")
+        if not isinstance(why, str) or not why.strip():
+            flag("needs its reason in 'why'")
+        new = entry.get("new")
+        if not isinstance(new, dict):
+            flag("new must be an object")
+            continue
+        if set(new) != {"text", "date"}:
+            flag("new must hold exactly text and date")
+        text = new.get("text")
+        if "text" in new and not _string_in(text, UPDATE_TEXT):
+            flag("new text must have %d to %d characters" % UPDATE_TEXT)
+        elif "text" in new:
+            if text in texts:
+                flag("new text repeats the text of memory %s" % texts[text])
+            if text in update_texts:
+                flag("new text repeats the new text of update %s" % update_texts[text])
+            if text in new_texts:
+                flag("new text repeats the new text of %s" % new_texts[text])
+            new_texts.setdefault(text, name)
+        if "date" in new:
+            if not _is_date(new["date"]):
+                flag("new date must be a real date, YYYY-MM-DD")
+            elif latest is not None and datetime.date.fromisoformat(new["date"]) <= latest:
+                flag("new date must be later than every memory (the latest is %s)" % latest.isoformat())
 
 
 def dated_problems(dated, clusters, memories, bad):

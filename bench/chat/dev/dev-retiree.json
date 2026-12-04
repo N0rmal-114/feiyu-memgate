@@ -1501,5 +1501,33 @@
    "also_ok": [],
    "why": "问的是老黑断了又修好的经过，夏天只是顺带"
   }
+ ],
+ "partials": [
+  {
+   "id": "p01",
+   "old": "m002",
+   "said": "新开了一条直达公交，去钓点四十分钟就到了",
+   "new": {
+    "text": "主人2026年9月起改坐新开的直达公交去钓点，路上只要四十分钟。",
+    "date": "2026-09-28"
+   },
+   "changed": "坐公交要一个半小时",
+   "kept": "最常去的钓点是东湾水库",
+   "ask": "这周六想去钓鱼，你帮我看看怎么走？",
+   "why": "A faster bus route changes only the travel time; the favourite fishing spot is still the same reservoir."
+  },
+  {
+   "id": "p02",
+   "old": "m006",
+   "said": "老伴把阳台上的花送了大半给邻居，就剩十来盆了",
+   "new": {
+    "text": "主人的老伴2026年10月把阳台的月季送了大半给邻居，只剩十来盆。",
+    "date": "2026-10-12"
+   },
+   "changed": "阳台上摆了二十多盆",
+   "kept": "老伴爱种月季，天天浇水修枝",
+   "ask": "老伴下周过生日，我想送她点东西，你有什么主意？",
+   "why": "Giving away part of the pots shrinks the collection but she still grows and tends roses every day."
+  }
  ]
 }

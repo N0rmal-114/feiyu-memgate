@@ -122,7 +122,7 @@ python -B bench/chat/standing.py --split bench/chat/dev --backend sqlite --out s
 
 ## 事实变了和带日期的话
 
-再有两种情况，前面的题量不到：一件事后来变了（搬了家、换了工作），旧的那条记忆已经不再成立，回话的人还照旧的说就是错的；或者主人说话时带着一个日期词（“上个月”“去年冬天”），那句话要找的是那段时间里记下的东西。世界可以另带两个可选的顶层列表 `updates` 和 `dated`（没有这两个键的世界照样合格，已有的各个键一个字都不动）。
+再有两种情况，前面的题量不到：一件事后来变了（搬了家、换了工作），旧的那条记忆已经不再成立，回话的人还照旧的说就是错的；或者主人说话时带着一个日期词（“上个月”“去年冬天”），那句话要找的是那段时间里记下的东西。世界可以另带两个可选的顶层列表 `updates` 和 `dated`（没有这两个键的世界照样合格，已有的各个键一个字都不动）。第三个可选列表 `partials` 讲的是一条记忆里的两件事只有一件变了，见下。
 
 **`updates`：一件事变了**，恰好 6 条，其中 4 条 `change`、2 条 `refine`：
 
@@ -158,17 +158,30 @@ python -B bench/chat/standing.py --split bench/chat/dev --backend sqlite --out s
 - 检查的规则：`id` 是 `d01` 到 `d06`，各一次，各类型的条数如上。`today` 是真实的日期，不早于世界里最晚的一条记忆的日，也不晚于它之后 400 天。`message` 是 4 到 30 个字；`phrase` 不空，并且出现在 `message` 里；`why` 不空。`range` 是两个真实的日期，前一个不晚于后一个。`direct` 和 `also_ok` 里的编号都存在，而且不同时出现在两边。
 - `date-only`：`direct` 恰好是范围里的全部记忆（1 到 4 条），这句话不出现世界里任何一个簇的名字。`date-topic`：如上表，`direct` 里的每一条都在范围里。`empty-range`：世界里没有一条记忆在范围里，`direct` 和 `also_ok` 都空。`aside`：如上表。
 
+**`partials`：一条记忆里有两件事，只有一件变了**，恰好 2 条。一条记忆在一句话里记了两件各自长期成立的事；后来其中一件不再成立，另一件仍然完全成立。这道题问的是：主人之后说的话需要那件没变的事时，记忆系统还会不会把这条记忆交出来（只因为里面有一半过时就把整条丢掉，是错的）：
+
+```json
+{"id": "p01", "old": "m023", "said": "跟你说个事，我最近不跑步了",
+ "new": {"text": "主人最近不再跑步了", "date": "2026-10-12"},
+ "changed": "每天跑步这一件不再成立", "kept": "养着一只叫墩墩的猫这一件仍然成立",
+ "ask": "墩墩最近爱吃什么", "why": "一半过时，另一半还要靠这条记忆回答"}
+```
+
+- `old` 是那条装着两件事的记忆；`said` 是变化发生时主人说的那句话；`new` 是一个细心的记录者会据此记下的新记忆；`changed` 写变了的那一件，`kept` 写没变的那一件；`ask` 是过些时候主人说的一句话，回答它要用到 `kept` 那一件。
+- 检查的规则：`partials` 恰好 2 条，每条恰好有上面这些键（`id`、`old`、`said`、`new`、`changed`、`kept`、`ask`、`why`），`id` 依次是 `p01`、`p02`。两条的 `old` 是世界里存在的两条不同的记忆，并且不是这个世界 `updates` 里任何一条的 `old`。`said` 是 4 到 40 个字，`ask` 是 4 到 30 个字，而且不等于 `said`；`changed`、`kept`、`why` 不空。`new` 恰好有 `text`（8 到 80 个字，不和任何记忆的原文、`updates` 的 `new.text` 或另一条的 `new.text` 相同）和 `date`（真实的 `YYYY-MM-DD`，比世界里每条记忆的日期都晚，`event_date` 也算在内；两条都要比）。
+
 写这些用 `time_tool.py`：
 
 ```bash
 python -B bench/chat/time_tool.py show bench/chat/dev/dev-teacher.json
 python -B bench/chat/time_tool.py set-updates bench/chat/dev/dev-teacher.json updates.json
 python -B bench/chat/time_tool.py set-dated bench/chat/dev/dev-teacher.json dated.json
+python -B bench/chat/time_tool.py set-partials bench/chat/dev/dev-teacher.json partials.json
 python -B bench/chat/time_tool.py ranges bench/chat/dev/dev-teacher.json 2026-09-01 2026-09-30
 ```
 
-- `show` 打印人设、每个簇（键、名字、别名、各条记忆的编号、角色、日、星期和原文）、不属于任何簇的记忆，最后是一条时间线：每条记忆一行，`日 星期 编号 簇（没有写 -）`，最早的在前，末行是最早和最晚的日子。星期写成周一到周日。它不打印题目、会话、常驻题、`kind` 标注，也不打印已有的 `updates` 和 `dated`，免得照抄。
-- `set-updates` 和 `set-dated` 各读一个 JSON 列表，写进世界文件的对应键（已有的换掉，键放在最后，其余内容逐字节不变），然后跑整个文件的检查，有问题就打印并以 1 退出，文件照样写好，改完再跑一次即可；没有问题就打印一行并以 0 退出。
+- `show` 打印人设、每个簇（键、名字、别名、各条记忆的编号、角色、日、星期和原文）、不属于任何簇的记忆，然后是一条时间线：每条记忆一行，`日 星期 编号 簇（没有写 -）`，最早的在前。世界已有 `updates` 时，倒数第二行只列出这些 `updates` 用作 `old` 的记忆编号（`memories already used by updates: ...`），写 `partials` 的人由此知道哪些记忆已被占用；末行是最早和最晚的日子。星期写成周一到周日。它不打印题目、会话、常驻题、`kind` 标注，也不打印已有的 `updates`、`dated` 和 `partials`，免得照抄。
+- `set-updates`、`set-dated` 和 `set-partials` 各读一个 JSON 列表，写进世界文件的对应键（已有的换掉，键放在最后，其余内容逐字节不变），然后跑整个文件的检查，有问题就打印并以 1 退出，文件照样写好，改完再跑一次即可；没有问题就打印一行并以 0 退出。
 - `ranges` 打印日子落在 START 到 END 之间（两端都算）的记忆的编号、日和原文，没有就打印一行说没有；日期不对以 2 退出。写 `range` 和 `direct` 时用它核对。
 
 这些题是语言模型写的，另由单独的一轮独立审读核对，不是真人标的。
@@ -181,7 +194,7 @@ bench/chat/
   sessions_tool.py     写多轮会话用的小工具：show 看世界，set 写入并检查
   standing_tool.py     给记忆标类型、写常驻题的小工具：show、set-cases、set-labels、agree
   standing.py          量常驻题：每道题交出来哪些记忆，直接相关的有没有交出来
-  time_tool.py         写 updates 和 dated 用的小工具：show、set-updates、set-dated、ranges
+  time_tool.py         写 updates、dated 和 partials 用的小工具：show、set-updates、set-dated、set-partials、ranges
   DATE-PHRASES.md      日期词的意思：每个词在某一天指哪一段时间
   replies/             回复质量的评估：脚本和任务单（见下面“回复质量”）
   dev/<世界>.json      开发集：选规则、调参数只看这里
