@@ -1,0 +1,34 @@
+name: 建议 / Suggestion
+description: 新的拼图、新的设置、新的接入方式，或者改进现有的 / A new piece, setting or integration, or an improvement to an existing one
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        最受欢迎的贡献是新的拼图（存储后端、召回步骤、写入守卫、接入示例），怎么写见 [docs/pieces.md](https://github.com/N0rmal-114/feiyu-memgate/blob/main/docs/pieces.md)。还没做的方向在 [docs/roadmap.md](https://github.com/N0rmal-114/feiyu-memgate/blob/main/docs/roadmap.md)。
+
+        The most welcome contributions are new pieces (a backend, a recall stage, a write guard, an integration example); [docs/pieces.md](https://github.com/N0rmal-114/feiyu-memgate/blob/main/docs/pieces.md) says how to write one, and [docs/roadmap.md](https://github.com/N0rmal-114/feiyu-memgate/blob/main/docs/roadmap.md) lists what is not done yet (both in Chinese).
+  - type: textarea
+    id: problem
+    attributes:
+      label: 遇到的情况 / The situation
+      description: 你在做什么，现在卡在哪里。先说问题，再说方案。 / What you are doing and where it gets stuck. The problem first, the solution after.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 希望怎样 / What you would like
+      description: 能想到的配置、接口或行为。 / The configuration, interface or behaviour you have in mind.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 现在的绕法 / What you do now instead
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: 项目的约定 / The project's rules
+      description: 不满足也可以提，说明原因即可。 / A suggestion that does not meet them is still welcome; say why.
+      options:
+        - label: 网关和内置拼图只用 Python 标准库；需要第三方库的做成单独的包。 / The gateway and built-in pieces use only the Python standard library; something that needs a third-party library is a separate package.
+        - label: 我愿意为它写代码或测试。 / I am willing to write code or tests for it.

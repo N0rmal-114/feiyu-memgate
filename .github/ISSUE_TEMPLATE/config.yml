@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 安全问题 / Security problem
+    url: https://github.com/N0rmal-114/feiyu-memgate/security/policy
+    about: 请不要在公开的 issue 里写漏洞细节。 / Please do not describe a vulnerability in a public issue.
+  - name: 文档 / Documentation
+    url: https://github.com/N0rmal-114/feiyu-memgate#文档
+    about: 配置、接口、部署和二次开发的说明。 / Configuration, API, deployment and extension guides.

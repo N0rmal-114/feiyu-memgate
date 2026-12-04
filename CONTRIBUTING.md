@@ -1,6 +1,6 @@
 # 参与贡献
 
-欢迎提 issue 和 PR。最受欢迎的贡献是**新的拼图**：新的存储后端、新的召回步骤、新的写入守卫、新的接入示例。怎么写一块拼图见 [docs/pieces.md](docs/pieces.md)，还没做的方向见 [docs/roadmap.md](docs/roadmap.md)。
+欢迎提 issue 和 PR。最受欢迎的贡献是**新的拼图**：新的存储后端、新的召回步骤、新的写入守卫、新的接入示例。怎么写一块拼图见 [docs/pieces.md](docs/pieces.md)，还没做的方向见 [docs/roadmap.md](docs/roadmap.md)。参与之前请读一下[行为准则](CODE_OF_CONDUCT.md)。
 
 ## 开发
 
@@ -31,6 +31,7 @@ python -m unittest discover -s tests -t .
 - 全部测试通过。
 - 新的行为有测试；修 bug 先写一个能复现它的测试。
 - 新的拼图在 `docs/pieces.md` 的表格里加一行，新的设置在 `docs/configuration.md` 里加一行。
+- 用户能看到的改动，在 `CHANGELOG.md` 最上面的“未发布”一节加一条；没有这一节就在第一个版本号前面新建。
 
 ## 安全问题
 

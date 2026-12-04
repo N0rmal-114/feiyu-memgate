@@ -1,0 +1,60 @@
+name: 报告问题 / Bug report
+description: 网关、插件或文档里不对的地方 / Something in the gateway, a plugin or the documents is wrong
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **提交前请删掉令牌、密钥、记忆的正文和任何个人信息。** 配置里的密钥写成 `<已删除>` 即可；日志里网关自己不会写这些内容，但宿主程序的日志可能有。安全漏洞请不要在这里写细节，见[安全说明](https://github.com/N0rmal-114/feiyu-memgate/security/policy)。
+
+        **Before you submit, remove tokens, keys, memory text and any personal information.** Write `<removed>` where a configuration holds a secret. The gateway's own log does not contain them, but the log of the host program may. Do not describe a security vulnerability here: see the [security policy](https://github.com/N0rmal-114/feiyu-memgate/security/policy).
+  - type: dropdown
+    id: part
+    attributes:
+      label: 哪一部分 / Which part
+      options:
+        - 网关（Python 包、命令行、HTTP 接口） / Gateway (Python package, command line, HTTP API)
+        - DSH 插件 dsh-feiyu-memgate / DSH plugin dsh-feiyu-memgate
+        - 向量附加包 dsh-feiyu-memgate-embed / Embedding add-on dsh-feiyu-memgate-embed
+        - AstrBot 接入示例 / AstrBot integration example
+        - 文档或示例 / Documents or examples
+        - 基准测试 / Benchmark
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么，本来应该怎样 / What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 怎么复现 / Steps to reproduce
+      description: 最小的配置和调用。能用 `examples/` 里的配置复现最好。 / The smallest configuration and calls. One of the configurations in `examples/` is best.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本 / Version
+      description: "`feiyu-memgate --version` 的输出，或者插件的版本号，或者提交号。 / The output of `feiyu-memgate --version`, or the plugin's version, or a commit."
+    validations:
+      required: true
+  - type: input
+    id: backend
+    attributes:
+      label: 存储后端 / Backend
+      description: "`sqlite`、`embedding`（哪个模型）、`hybrid`、`openviking`，或者自己写的。 / `sqlite`, `embedding` (which model), `hybrid`, `openviking`, or your own."
+  - type: input
+    id: environment
+    attributes:
+      label: 系统和运行时 / System and runtime
+      description: 操作系统、Python 版本；插件的问题再加上 Node.js 和 DSH 的版本。 / Operating system and Python version; for a plugin, also the Node.js and DSH versions.
+  - type: textarea
+    id: output
+    attributes:
+      label: 报错和日志 / Errors and logs
+      description: "`feiyu-memgate check --config <文件>` 的输出通常有用。 / The output of `feiyu-memgate check --config <file>` usually helps."
+      render: text
