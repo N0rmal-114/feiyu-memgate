@@ -328,6 +328,6 @@
 <rect x="867.0" y="565.0" width="86.0" height="26.0" rx="3" fill="#f3f6f9"/>
 <text x="910.0" y="582.5" class="l" text-anchor="middle" style="fill:#0b0b0b">4.3%</text>
 <text x="24.0" y="620.0" class="s">颜色表示 Hit@5，0% 到 100% 用同一条色阶；行的顺序与排名图相同。每个类型下面是该类型的可答问题数。</text>
-<text x="24.0" y="638.0" class="s">未列入：dsh-fish-memory（PerLTQA、LoCoMo）；lingshu（LoCoMo）。它们在该数据集上存下的记忆比发去的少 5% 以上，见 README 的写入对账表。</text>
+<text x="24.0" y="638.0" class="s">未列入：dsh-fish-memory（PerLTQA、LoCoMo）；lingshu（LoCoMo）。它们在该数据集上存下的记忆比发去的少 5% 以上，见基准测试页的写入对账表。</text>
 <text x="24.0" y="656.0" class="s">bench/external/results/summary.md · PerLTQA 32 个库、8,588 个问题，LoCoMo 10 个库、1,535 个问题 · 2026-11-27</text>
 </svg>

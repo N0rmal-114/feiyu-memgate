@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Render docs/assets/charts/*.svg to PNG for the README (GitHub shows PNGs the same everywhere).
+# Render docs/assets/charts/*.svg to PNG for the README and docs/benchmarks.md (GitHub shows PNGs the same everywhere).
 # The image fmg-bench-svg renders with resvg and the Windows fonts mounted read-only, so the CJK glyphs
 # do not depend on the viewer. No network is given to the container.
 #

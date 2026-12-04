@@ -4,7 +4,7 @@
 
 Reads bench/external/results/summary.json (written by report.py), bench/results/summary.json (this project's own
 question set), and bench/systems.json, and writes docs/assets/charts/ext-<name>.<lang>.<theme>.svg for every chart,
-language (zh, en) and theme (light, dark). The PNGs the READMEs embed are rendered from these files by
+language (zh, en) and theme (light, dark). The PNGs that docs/benchmarks.md and its English page embed are rendered from these files by
 bench/render_charts.sh.
 
 The building blocks and the visual conventions are those of bench/charts.py (it is loaded as a module): the same
@@ -349,9 +349,9 @@ def source_text(ext, lang):
     return fmt % (args + ((date,) if date else ()))
 
 
-LEFT_OUT = {"zh": ("未列入：%s。它们在该数据集上存下的记忆比发去的少 5% 以上，见 README 的写入对账表。", "（%s）", "、", "；"),
+LEFT_OUT = {"zh": ("未列入：%s。它们在该数据集上存下的记忆比发去的少 5% 以上，见基准测试页的写入对账表。", "（%s）", "、", "；"),
             "en": ("Left out: %s. On that dataset they stored over 5% fewer memories than they were sent; see the write "
-                   "audit in the README.", " (%s)", ", ", "; ")}
+                   "audit on the benchmark page.", " (%s)", ", ", "; ")}
 
 
 def left_out_note(ext, lang, systems, keep=None):

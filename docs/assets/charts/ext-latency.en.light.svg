@@ -231,7 +231,7 @@
 <text x="877.2" y="669.0" class="s">1800</text>
 <text x="24.0" y="730.0" class="s">One store per dataset, the one with the median number of memories; questions asked one at a time on an idle machine; a configuration that uses vectors makes a real request</text>
 <text x="24.0" y="748.0" class="s">to the embedding model on every recall.</text>
-<text x="24.0" y="766.0" class="s">Left out: dsh-fish-memory (PerLTQA, LoCoMo); lingshu (LoCoMo). On that dataset they stored over 5% fewer memories than they were sent; see the write audit in the</text>
-<text x="24.0" y="784.0" class="s">README.</text>
+<text x="24.0" y="766.0" class="s">Left out: dsh-fish-memory (PerLTQA, LoCoMo); lingshu (LoCoMo). On that dataset they stored over 5% fewer memories than they were sent; see the write audit on the</text>
+<text x="24.0" y="784.0" class="s">benchmark page.</text>
 <text x="24.0" y="802.0" class="s">bench/external/results/summary.md · PerLTQA 32 stores, 8,588 questions; LoCoMo 10 stores, 1,535 questions · 2026-11-27</text>
 </svg>

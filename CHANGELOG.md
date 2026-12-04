@@ -1,6 +1,12 @@
 # 更新记录
 
-## 未发布
+网关的版本记录。DSH 插件有自己的一份：[plugins/dsh-feiyu-memgate/CHANGELOG.md](plugins/dsh-feiyu-memgate/CHANGELOG.md)，里面每一版都写着它内置的是网关的哪个提交。还没有进版本的改动，写在最上面的“未发布”一节里（现在没有）。
+
+## 0.5.1
+
+日期：2026-12-04。
+
+0.1.0 之后第一个带版本号的网关版本，包含 2026-11-15 以来的全部改动。这段时间网关没有单独定过版本，各阶段的代码是随 DSH 插件 0.2.0 到 0.5.0 一起发出去的。版本号从 0.1.0 直接到 0.5.1，是为了和内置它的插件对上（插件 0.5.1 内置的就是这一版）；0.2 到 0.5.0 这些号码网关没有用过。
 
 这一版改了 HTTP 接口、配置和 Python 接口，有不兼容的地方，升级前请看“要改的地方”。
 
@@ -50,6 +56,9 @@
 
 ### 新增
 
+- **`feiyu-memgate --version` 打印版本号。** 版本号在 `pyproject.toml`、`feiyu_memgate.__version__`、这份更新记录和两份 README 里现在是同一个，由 `tests/test_version.py` 检查。
+- **文档：README 重排，“快速开始”提到前面。** 基准测试的完整结果和各项目的特点与取舍，从 README 挪到了 [docs/benchmarks.md](docs/benchmarks.md)（英文是 [docs/benchmarks.en.md](docs/benchmarks.en.md)），内容没有改，README 里留一张结论表。以前指向 README 这两节的链接（比如 `README.md#公开数据集perltqa-与-locomo`）要换成新页面的。仓库里 Markdown 文件之间的链接现在由 `tests/test_docs_links.py` 检查。
+- **新增行为准则、issue 表单和 pull request 模板**：`CODE_OF_CONDUCT.md`、`.github/ISSUE_TEMPLATE/`、`.github/PULL_REQUEST_TEMPLATE.md`。
 - **向量存储可以用 numpy 把扫描加快两个数量级，结果不变（新选项 `fast_scan`，默认关）。** numpy 仍然不是依赖。存储的选项里写
   `fast_scan = true`、机器上又装了 numpy 时，`embedding`
   的 `find` 和 `neighbours` 先用一次矩阵乘法粗筛，再把可能进前几名的少数几条交给原来的代码精确重算，所以排名和分数与以前逐位相同

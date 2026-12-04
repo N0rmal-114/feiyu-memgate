@@ -142,7 +142,7 @@
 <text x="510.0" y="1050.0" class="s" text-anchor="middle">items delivered per question (log scale)</text>
 <text x="24.0" y="1074.0" class="s">The nearer the upper left, the fewer items delivered and the higher the hit. Filled: the default (broad) profile; hollow: the same configuration pinned to the precise profile; the</text>
 <text x="24.0" y="1092.0" class="s">arrow points to the default.</text>
-<text x="24.0" y="1110.0" class="s">Left out: dsh-fish-memory (PerLTQA, LoCoMo); lingshu (LoCoMo). On that dataset they stored over 5% fewer memories than they were sent; see the write audit in the</text>
-<text x="24.0" y="1128.0" class="s">README.</text>
+<text x="24.0" y="1110.0" class="s">Left out: dsh-fish-memory (PerLTQA, LoCoMo); lingshu (LoCoMo). On that dataset they stored over 5% fewer memories than they were sent; see the write audit on the</text>
+<text x="24.0" y="1128.0" class="s">benchmark page.</text>
 <text x="24.0" y="1146.0" class="s">bench/external/results/summary.md · PerLTQA 32 stores, 8,588 questions; LoCoMo 10 stores, 1,535 questions · 2026-11-27</text>
 </svg>

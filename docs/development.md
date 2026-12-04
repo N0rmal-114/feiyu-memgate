@@ -87,6 +87,7 @@ curl -s http://127.0.0.1:8080/healthz                                          #
 |---|---|
 | `src/feiyu_memgate/` | 网关和客户端的 Python 包，只用标准库，下面分包说明 |
 | `tests/` | 网关的测试，`unittest`；`test_<模块>.py` 对应源码里的模块，`test_bench_*.py` 测 `bench/` 里的脚本，`test_examples.py` 保证 `examples/` 里的示例一直能用 |
+| `tests/test_version.py`、`tests/test_docs_links.py` | 两个管仓库本身的测试：版本号在各处是同一个；Markdown 文件之间的链接都指向仓库里有的文件和标题 |
 | `plugins/` | 两个 DSH 聊天宿主的插件（Node.js），见下面 |
 | `integrations/astrbot/` | AstrBot 的接入示例（Python 插件），测试在 `tests/test_integration_astrbot.py`，用模拟的 AstrBot 接口 |
 | `examples/` | 配置示例和可以运行的小例子：`quickstart`、`hybrid`、`openviking`、`multi-tenant`、`two-hosts`（两个宿主共用一个网关）、`embedded`（进程内）、`custom-stage`（自己写召回步骤）、`custom-backend`（自己写存储后端）、`chat-loop`（一轮对话的完整流程）、`eval`（评测用的假数据） |
@@ -94,8 +95,9 @@ curl -s http://127.0.0.1:8080/healthz                                          #
 | `bench/` | 记忆检索基准：数据、各系统的适配器、打分脚本和结果，见 `bench/README.md` |
 | `research/` | 对同类记忆项目的调研报告 |
 | `.github/workflows/ci.yml` | 自动检查，见 [CI](#ci) |
+| `.github/ISSUE_TEMPLATE/`、`.github/PULL_REQUEST_TEMPLATE.md` | 提 issue 时的表单（报告问题、建议）和 pull request 的模板 |
 | `.gitleaks.toml` | gitleaks（密钥扫描工具）的配置，只放行 `tests/` 里的虚构密钥；CI 里没有运行它 |
-| `pyproject.toml`、`LICENSE`、`CHANGELOG.md`、`CONTRIBUTING.md`、`README*.md` | 包的元数据、许可证、更新记录、贡献说明、说明 |
+| `pyproject.toml`、`LICENSE`、`CHANGELOG.md`、`CONTRIBUTING.md`、`CODE_OF_CONDUCT.md`、`README*.md` | 包的元数据、许可证、更新记录、贡献说明、行为准则、说明 |
 
 在仓库根目录运行本地的网关，数据会落到根目录的 `data/`（被 `.gitignore` 排除）；`.venv/` 也被排除。
 
@@ -306,12 +308,21 @@ CI 不做的事：不运行 `sync-gateway`（它没有检查模式），不重�
 
 ## 发版
 
-仓库里能看到的，只有这些：
+网关和主插件各有自己的版本号和更新记录。打标签、建 Release、`npm publish` 都由维护者手工做，CI 里没有发布任务。
 
-- **网关的版本号写在两处**：`pyproject.toml` 的 `[project] version` 和 `src/feiyu_memgate/__init__.py` 的 `__version__`。没有测试检查两处一致，改版本号要两处都改。
-- **`CHANGELOG.md`** 现在有“未发布”和“0.1.0”两节；条目先写在“未发布”下面。
-- **插件的版本号**在各自的 `package.json`（主插件 0.3.2，附加包 0.1.0）。两个插件的 `tests/package.test.js` 都把自己的版本号写死了（主插件是 `assert.equal(pkg.version, '0.3.2')`），所以改版本号时测试也要一起改。主插件的 [CHANGELOG.md](../plugins/dsh-feiyu-memgate/CHANGELOG.md) 每个版本一节，写着日期和打包进去的网关对应的提交。`engines.dsh` 的范围也由 `package.test.js` 检查。
+### 网关
+
+1. **版本号**写在 `pyproject.toml` 的 `[project] version` 和 `src/feiyu_memgate/__init__.py` 的 `__version__`；两份 README 的徽章和“现状与限制”里各有一处。`tests/test_version.py` 检查这几处和 `CHANGELOG.md` 里最上面一个带号码的小节是同一个版本，漏改一处测试就失败。`feiyu-memgate --version` 打印的就是 `__version__`。
+2. **`CHANGELOG.md`**：平时的条目写在最上面的“未发布”一节（没有就新建）。发版时把这一节的标题改成版本号，在下面写上日期。
+3. 提交之后重新生成插件里打包的网关（见下面“主插件”），全部测试通过再推送。
+4. 推送后 CI 通过，在那个提交上打标签 `v<版本号>`，在 GitHub 上建同名的 Release，说明用更新记录里那一节。
+5. 网关没有发布到 PyPI。安装方式是克隆仓库后 `pip install -e .`；有了标签以后也可以 `pip install "git+https://github.com/N0rmal-114/feiyu-memgate@v<版本号>"`。
+
+网关的号码从 0.1.0 直接到了 0.5.1：中间各阶段没有单独定过版本，是随主插件 0.2.0 到 0.5.0 发出去的；0.5.1 起号码和内置它的主插件对上。两边不必每次同步涨：只改插件时网关的号码不动，主插件的更新记录里写着它内置的是网关的哪个版本、哪个提交。
+
+### 主插件和附加包
+
+- **版本号**在各自的 `package.json`。两个插件的 `tests/package.test.js` 都把自己的版本号写死了，所以改版本号时测试也要一起改。主插件的 [CHANGELOG.md](../plugins/dsh-feiyu-memgate/CHANGELOG.md) 每个版本一节，写着日期和打包进去的网关对应的提交；`README.md`、`README.zh.md`、`docs/DETAIL.md`、`docs/DETAIL.en.md` 里各有一处写着内置网关的版本和提交，要一起改。`engines.dsh` 的范围也由 `package.test.js` 检查。
 - **打包的网关**：`plugins/dsh-feiyu-memgate/python/` 和 `python/GATEWAY_VERSION.json` 由 `npm run sync-gateway` 生成（见上面）。测试要求记录里的 `dirty` 是 `false`，所以顺序是：先提交网关的改动，再运行 `sync-gateway`，再跑测试。
 - npm 包里放什么由 `package.json` 的 `files` 决定（主插件：`index.js`、`src/`、`client/`、`python/`、`locale/`、`docs/`、`cordis.patch.yml`、`icon.png`、`LICENSE`），`package.test.js` 检查列出的每个路径都存在。
-
-仓库里没有写的（所以这里也不写）：Python 包怎么构建和上传、两个 npm 包怎么发布、有没有打标签、谁来改版本号、“未发布”一节在发布时怎么改成版本号、网关和插件的发布先后。CI 里没有发布任务。
+- 发布的顺序：推送，等 CI 通过，再 `npm publish`。npm 上的版本落后于仓库是正常的：仓库里的小版本不一定都发布。

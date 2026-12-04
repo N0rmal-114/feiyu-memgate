@@ -329,7 +329,7 @@
 <rect x="867.0" y="565.0" width="86.0" height="26.0" rx="3" fill="#f3f6f9"/>
 <text x="910.0" y="582.5" class="l" text-anchor="middle" style="fill:#0b0b0b">4.3%</text>
 <text x="24.0" y="620.0" class="s">Colour shows Hit@5, one ramp from 0% to 100%; rows are in the order of the ranking chart. Under each type: its number of answerable questions.</text>
-<text x="24.0" y="638.0" class="s">Left out: dsh-fish-memory (PerLTQA, LoCoMo); lingshu (LoCoMo). On that dataset they stored over 5% fewer memories than they were sent; see the write audit in the</text>
-<text x="24.0" y="656.0" class="s">README.</text>
+<text x="24.0" y="638.0" class="s">Left out: dsh-fish-memory (PerLTQA, LoCoMo); lingshu (LoCoMo). On that dataset they stored over 5% fewer memories than they were sent; see the write audit on the</text>
+<text x="24.0" y="656.0" class="s">benchmark page.</text>
 <text x="24.0" y="674.0" class="s">bench/external/results/summary.md · PerLTQA 32 stores, 8,588 questions; LoCoMo 10 stores, 1,535 questions · 2026-11-27</text>
 </svg>

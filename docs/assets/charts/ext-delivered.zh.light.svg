@@ -138,6 +138,6 @@
 <text x="511.5" y="906.4" class="l" style="font-size:11px">SeekMemory</text>
 <text x="510.0" y="1050.0" class="s" text-anchor="middle">每题平均交付条数（对数轴）</text>
 <text x="24.0" y="1074.0" class="s">越靠左上，交得越少而命中越高。实心是默认（宽松）档，空心是同一配置固定为精确档，箭头指向默认档。</text>
-<text x="24.0" y="1092.0" class="s">未列入：dsh-fish-memory（PerLTQA、LoCoMo）；lingshu（LoCoMo）。它们在该数据集上存下的记忆比发去的少 5% 以上，见 README 的写入对账表。</text>
+<text x="24.0" y="1092.0" class="s">未列入：dsh-fish-memory（PerLTQA、LoCoMo）；lingshu（LoCoMo）。它们在该数据集上存下的记忆比发去的少 5% 以上，见基准测试页的写入对账表。</text>
 <text x="24.0" y="1110.0" class="s">bench/external/results/summary.md · PerLTQA 32 个库、8,588 个问题，LoCoMo 10 个库、1,535 个问题 · 2026-11-27</text>
 </svg>

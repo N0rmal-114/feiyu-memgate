@@ -1404,6 +1404,8 @@ class ForgettingCurve:
 
 令牌、密钥和铸造密钥从来不经过命令行参数或输出：它们从环境变量读，变量名写在配置或参数里。`tenants token` 打印它铸造的令牌，不打印铸造密钥。
 
+`feiyu-memgate --version` 打印 `feiyu-memgate <版本号>`，以 0 退出。
+
 | 子命令 | 用途 |
 |---|---|
 | [`serve`](#serve) | 按配置文件启动网关 |

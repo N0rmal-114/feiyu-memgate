@@ -4,7 +4,7 @@
 
 Reads bench/results/summary.json, bench/systems.json and bench/results/forgetting/*/summary.json and
 writes docs/assets/charts/<name>.<lang>.<theme>.svg for every chart, language (zh, en) and theme
-(light, dark). The PNGs the README embeds are rendered from these files by bench/render_charts.sh.
+(light, dark). The PNGs that the README and docs/benchmarks.md embed are rendered from these files by bench/render_charts.sh.
 
 Design rules (they follow the dataviz method used for this project):
 - identity is carried by a direct label on a sorted bar, never by a hue per system; colour carries

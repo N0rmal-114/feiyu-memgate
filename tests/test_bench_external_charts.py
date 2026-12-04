@@ -204,7 +204,7 @@ class ExternalChartsOnASmallSummary(unittest.TestCase):
         ext["locomo"]["full"] = [r for r in ext["locomo"]["full"] if r["system"] != "memsearch"]
         self.assertEqual(ext_charts.left_out_note(ext, "en", systems),
                          "Left out: dsh-fish-memory (PerLTQA, LoCoMo); memsearch (LoCoMo). On that dataset they stored over "
-                         "5% fewer memories than they were sent; see the write audit in the README.")
+                         "5% fewer memories than they were sent; see the write audit on the benchmark page.")
         self.assertTrue(ext_charts.left_out_note(ext, "zh", systems).startswith(
             "未列入：dsh-fish-memory（PerLTQA、LoCoMo）；memsearch（LoCoMo）。"))
         for name in ext_charts.CHARTS:
