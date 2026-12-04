@@ -108,6 +108,7 @@ function rows(answer) {
     moved: Math.abs(c.score - c.found) >= MOVED - 1e-9,
     delivered: c.outcome === 'delivered',
     linked: c.addedBy === 'linked',
+    byDate: c.addedBy === 'date_range',
     // Found through a recall cue of the memory (the gateway's "via": "cue"); only that exact value counts.
     viaCue: c.via === 'cue',
     reason: reasonOf(c, limit),

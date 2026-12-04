@@ -9,8 +9,8 @@ const { h } = require('../react.cjs')
 const { ID_PREFIX, MAX_CUE_CHARS, MAX_CUES, MEMORIES_QUERY_MAX_CHARS } = require('../constants.cjs')
 const { canAdd, holds, keyOf, rowErrorKey } = require('../model/core.cjs')
 const {
-  canAddCue, canSave, canSearch, cueCountKey, cueErrorKey, detail: detailOf, detailErrorKey, emptyKey, errorKey, isFull, keepsCues, multiStore,
-  paging, rows, storeLabel, stores, storedCues, summaryOf,
+  canAddCue, canSave, canSearch, cueCountKey, cueErrorKey, detail: detailOf, detailErrorKey, emptyKey, errorKey, isFull, isReplaced, keepsCues, multiStore,
+  paging, replacedErrorKey, rows, storeLabel, stores, storedCues, summaryOf,
 } = require('../model/memories.cjs')
 const { Button, Select, Tag, TextInput } = require('../kit/controls.cjs')
 const { Icon } = require('../kit/icons.cjs')
@@ -53,6 +53,22 @@ function CueEditor(props) {
 }
 
 /**
+ * What an open memory that a newer one replaces shows: its tag, a sentence that says what the mark means and the one
+ * control, which takes the mark off (only once the stored memory has been read). A failed try says why on one line.
+ */
+function ReplacedMark(props) {
+  const { t, memories, readable } = props
+  const mark = memories.mark || { phase: 'idle', code: null }
+  const working = mark.phase === 'working'
+  return h('div', null,
+    h('div', { className: 'fmg-actions' },
+      h(Tag, null, t('memories.replaced')),
+      readable ? h(Button, { disabled: working, onClick: () => memories.unmark() }, t(working ? 'memories.replaced.removing' : 'memories.replaced.remove')) : null),
+    h('p', { className: 'fmg-note' }, t('memories.replaced.about')),
+    mark.phase === 'failed' ? h('p', { className: 'fmg-row__error', role: 'alert' }, t(replacedErrorKey(mark.code))) : null)
+}
+
+/**
  * What an open memory adds under its text: the reading of the whole text, its type and event date, the cue editor (or
  * the sentence that this store keeps none) and the core memory button.
  */
@@ -74,6 +90,7 @@ function MemoryDetail(props) {
     phase === 'loading' ? h('p', { className: 'fmg-note', role: 'status' }, t('memories.detailLoading')) : null,
     phase === 'failed' ? h('p', { className: 'fmg-row__error', role: 'alert' }, t(detailErrorKey(memories.detail.code))) : null,
     shown.facts.length ? h('div', { className: 'fmg-core__facts' }, shown.facts.map((fact) => h('span', { key: fact.key }, t(fact.key, fact.values)))) : null,
+    shown.replaced ? h(ReplacedMark, { t, memories, readable: phase === 'done' }) : null,
     cues,
     action ? h('div', { className: 'fmg-actions' }, action) : null,
     coreError ? h('p', { className: 'fmg-row__error', role: 'alert' }, t(rowErrorKey(coreError))) : null)
@@ -100,6 +117,7 @@ function MemoryRow(props) {
     h('span', { className: 'fmg-core__text' }, text),
     h('span', { className: 'fmg-core__facts' },
       row.date ? h('span', null, row.date) : null,
+      isReplaced(row.fields) ? h(Tag, null, t('memories.replaced')) : null,
       row.cueCount > 0 ? h(Tag, null, t(cueCountKey(row.cueCount), { count: row.cueCount })) : null,
       props.several ? h(Tag, null, row.source) : null)),
     open ? h(MemoryDetail, { t, row, memories, core: props.core, id }) : null)
@@ -160,4 +178,4 @@ function MemoriesTab(props) {
     body)
 }
 
-module.exports = { CueEditor, MemoryDetail, MemoryRow, MemoriesTab }
+module.exports = { CueEditor, ReplacedMark, MemoryDetail, MemoryRow, MemoriesTab }

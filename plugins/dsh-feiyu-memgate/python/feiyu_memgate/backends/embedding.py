@@ -69,14 +69,17 @@ another backend object or process (to the same file) raises `gen` and is noticed
 `PRAGMA data_version` is not used: it is per connection and counts every other connection's commits, the
 backend's own writer included, so it cannot be compared between pooled readers.)
 
-Record fields: the `memories` table also has a nullable TEXT column for each of model.FIELDS (speaker, about,
-channel, audience, origin, event_date, kind). `put`, the dict items of `put_many` ("fields") and the messages of
+Record fields: the `memories` table also has a nullable TEXT column for each of model.FIELDS (speaker, about, channel,
+audience, origin, event_date, kind, superseded_by). `put`, the dict items of `put_many` ("fields") and the messages of
 `remember` (key "fields") may carry them; the hits of `find` and `neighbours` return them in `Hit.fields`, and
-`records()` / `record(ref)` return them with the memory. Fields never reach the embeddings endpoint: only the
-text is embedded. A store made before they existed gets the columns when it is opened writable (and `info`
-record_version "2"); opened read-only it is left alone, answers without fields and `stores_fields` is False.
-Today's named-column `INSERT OR REPLACE INTO memories (ref, text, created_at, date, vector) ...` still works on
-the new table (the row then has no fields).
+`records()` / `record(ref)` return them with the memory. Fields never reach the embeddings endpoint: only the text is
+embedded. A store made before they existed gets the columns when it is opened writable (and `info` record_version
+"2"); opened read-only it is left alone, answers without fields and `stores_fields` is False. A file that has the
+older fields but not `superseded_by` (the last, the ref of the memory that replaced this one) gets that column the
+same way; read-only it keeps all it had and has no marks. `set_fields(ref, changes)` changes named fields of one
+memory and nothing else (base.py): no vector, no cue, no request to the endpoint. Today's named-column `INSERT OR
+REPLACE INTO memories (ref, text, created_at, date, vector) ...` still works on the new table (the row then has no
+fields).
 
 Recall cues (`stores_cues`): a memory may carry 1 to 6 short phrases that say when it should come to mind
 (`put(..., cues=...)`, a dict item of `put_many` ("cues"), the message key "cues" of `remember`). They are kept in
@@ -119,9 +122,9 @@ from ..errors import BackendError
 from ..registry import register
 from . import _sqlfile
 from ._sqlfile import SCAN_BATCH, Readers
-from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, clamp01, cue_list, item_cues, kept_messages,  # noqa: F401
-                   make_hit, message_cues, message_fields, new_receipt, parse_item, parse_record, receipt_ref,
-                   require_writable)
+from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, clamp01, cue_list, dated_args,  # noqa: F401
+                   field_changes, item_cues, kept_messages, make_hit, message_cues, message_fields, new_receipt,
+                   parse_item, parse_record, receipt_ref, require_writable)
 from .base import today as _today
 
 PRESETS = (
@@ -423,10 +426,11 @@ class EmbeddingBackend(MemoryBackend):
         self._db = _sqlfile.open_store(self._path, _SCHEMA)
         try:
             self._check_model()
-            self.stores_fields = self._stored = _sqlfile.ensure_fields(self._db, self.writable)
+            self._stored = _sqlfile.ensure_fields(self._db, self.writable)  # the field columns the file has
+            self.stores_fields = bool(self._stored)
             self.stores_cues = self._cued = _sqlfile.ensure_cues(self._db, self.writable,
                                                                  _sqlfile.CUE_VECTOR_COLUMN)
-            self._stamped = self._stored and _sqlfile.is_stamped(self._db)
+            self._stamped = bool(self._stored) and _sqlfile.is_stamped(self._db)
         except Exception:
             self._db.close()
             raise
@@ -613,6 +617,19 @@ class EmbeddingBackend(MemoryBackend):
             self._apply(before, (), (), [(ref, vectors)])
         return True
 
+    def set_fields(self, ref, changes, timeout=None, ctl=None):
+        """Change the named record fields of the stored memory `ref`: a string sets one, None removes it (see
+        base.py). The text, vector, date and cues stay, and the embeddings endpoint is not called (no vector depends
+        on a field, so the scan cache stays as it is). True when the memory exists, False (nothing changed) when it
+        does not. PermissionError on a read-only store or one whose file has no field columns."""
+        require_writable(self)
+        if not self.stores_fields:
+            raise PermissionError("this store keeps no record fields")
+        changes = field_changes(changes)
+        with self._lock:
+            with self._db:
+                return _sqlfile.update_fields(self._db, ref, changes)
+
     def _store(self, rows):
         """Write `rows` ((ref, text, date, vector, fields, cues, cue vectors), at least one) in one transaction
         and bring the cache along."""
@@ -786,6 +803,16 @@ class EmbeddingBackend(MemoryBackend):
     def receipt_refs(self, receipt):
         """The refs remember() stored for `receipt` (named "<receipt>-<index>"); a memory deleted since is absent."""
         return _sqlfile.receipt_refs(self._read, receipt)
+
+    def dated(self, start, end, limit, timeout=None, ctl=None):
+        """The memories whose day lies in `start`..`end` ("YYYY-MM-DD", both included), newest day first, a tie in
+        the order of the ref, at most `limit` (1 to 50), as Hit objects with a score of 0.0 (see base.py). One SQL
+        statement over the day columns of the memories table; no vector is read and the embeddings endpoint is not
+        called. BackendError when out of time or cancelled."""
+        start, end, limit = dated_args(start, end, limit)
+        budget = self._timeout if timeout is None else max(0.0, float(timeout))
+        rows = _sqlfile.dated_rows(self._read, self._stored, start, end, limit, budget, ctl)
+        return [make_hit(ref, 0.0, text, date, {}, fields) for ref, text, date, fields in rows]
 
     def read(self, ref, timeout=None, ctl=None):
         with self._read() as db:

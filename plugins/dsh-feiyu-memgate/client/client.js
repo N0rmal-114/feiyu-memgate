@@ -639,6 +639,19 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
             }
           },
           {
+            "key": "dateRecall",
+            "kind": "boolean",
+            "default": true,
+            "label": {
+              "en": "Recall by date phrase",
+              "zh": "按日期说法召回"
+            },
+            "help": {
+              "en": "When a message names a period (last week, last winter, 3月12号), the memories of that period come first, and when the period is over up to four memories from it are added that the usual lookup did not find. Works with every retrieval tier. On the test set, questions that name only a period (\"what did I do last week\") found their memories in 96.9% of cases instead of 9.4% with hybrid retrieval (keyword: 100% instead of 0%); ordinary messages got 0.08 more unrelated memories per turn. Nothing is added for a period that is still running (this week, today) or lies ahead; a period without memories still gets what the usual lookup finds.",
+              "zh": "消息中提到一段时间（上周、去年冬天、3月12号）时，属于那段时间的记忆排在最前；该时间段已经过去时，再补入最多四条常规检索没有找到的那段时间的记忆。所有检索档位均适用。在测试集上，只提到时间段的问题（如“上周我做了什么”）找到对应记忆的比例，hybrid 检索下从 9.4% 升到 96.9%（keyword 从 0% 升到 100%）；普通消息平均每轮多出 0.08 条无关记忆。仍在进行的时间段（这周、今天）和尚未到来的时间段不补入；那段时间没有记忆时，仍然交出常规检索找到的内容。"
+            }
+          },
+          {
             "key": "excerpts",
             "kind": "boolean",
             "default": true,
@@ -1128,6 +1141,20 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
             "experimental": true
           },
           {
+            "key": "toolReplaces",
+            "kind": "boolean",
+            "default": false,
+            "label": {
+              "en": "The memory tool can name the memory it replaces",
+              "zh": "记忆工具可指出被取代的旧记忆"
+            },
+            "help": {
+              "en": "Experimental. When on, the memgate_remember tool takes one more optional argument, replaces: when the new memory makes a stored one untrue (the person moved, changed a habit, replaced a thing), the chat model copies the old memory's text there. The gateway marks the stored memory that matches the quote best. At recall the newer memory then stands directly before the older one; nothing is hidden or deleted, and a mark can be taken off in the Memories tab. On the test set (held-out half, hybrid retrieval), with the marks a model made from this description alone: for questions about a fact that had changed, the new memory arrived in 91.7% of cases instead of 86.5%, the old one without the new one in 0% instead of 5.2%, and the old one ahead of the new one in 1.0% instead of 31.2%. The model marked 46 of 48 real changes and one wrong memory in 72 writes. Measured offline, not in a live chat. When off, the tool is exactly as before. The gateway's client needs replace = true: a managed gateway gets it from this switch, an external gateway has to be configured for it, otherwise the argument is ignored there. Only memories saved through the tool while this is on can carry it. A change registers the tool again at once and restarts the managed gateway.",
+              "zh": "实验性功能。打开后，memgate_remember 工具多一个可选参数 replaces：新记忆让一条已存的旧记忆不再成立时（人搬了家、改了习惯、换了东西），聊天模型把旧记忆的原话抄在这里。网关给和这句原话最像的那条已存记忆打上标记。召回时，新的那条直接排在旧的前面；什么都不会被隐藏或删除，标记可以在“记忆”页取消。在测试集上（留出的一半，混合检索），由只看到这段说明的模型来标记：问到已经变了的事实时，新记忆被带出的比例从 86.5% 升到 91.7%，只带出旧记忆、没有新记忆的情况从 5.2% 降到 0，旧记忆排在新记忆前面的情况从 31.2% 降到 1.0%。48 处真实的变化模型标对了 46 处，72 次写入里标错 1 条。只做过离线测量，没有在真实聊天里试过。 关闭时工具和以前完全一样。网关的客户端需要 replace = true：托管网关由本开关设置，外部网关要自己配置，否则那边会忽略这个参数。只有开着本项、通过工具保存的记忆才能带它。改动后工具立即重新注册，并重启托管的网关。"
+            },
+            "experimental": true
+          },
+          {
             "key": "coreMemory",
             "kind": "boolean",
             "default": false,
@@ -1184,8 +1211,8 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     const { useEffect, useRef, useState } = require('./react.cjs')
     const { STATUS_POLL_MS, MODELS_POLL_MS, MODELS_BUSY_POLL_MS, SAVED_NOTE_MS } = require('./constants.cjs')
     const { copyText } = require('./clipboard.cjs')
-    const { fetchStatus, fetchChangelog, fetchModels, postModels, fetchCore, postCore, fetchMemories, fetchMemory, postCues, sendFeedback } = require('./net.cjs')
-    const { addCue, canSave, keepsCues, listBody, removeCue, searchText, storedCues, withCues } = require('./model/memories.cjs')
+    const { fetchStatus, fetchChangelog, fetchModels, postModels, fetchCore, postCore, fetchMemories, fetchMemory, postCues, postReplaced, sendFeedback } = require('./net.cjs')
+    const { addCue, canSave, isReplaced, keepsCues, listBody, removeCue, searchText, storedCues, withCues, withoutMark, withoutReplaced } = require('./model/memories.cjs')
 
     /** The changelog, read once when the page mounts: { loading, data }; data stays null when the read failed. */
     function useChangelog(fetchImpl) {
@@ -1477,6 +1504,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     const IDLE_DETAIL = { phase: 'idle', memory: null, code: null }
     const IDLE_SAVE = { phase: 'idle', code: null }
     const NO_DRAFT = { cues: [], input: '' }
+    const IDLE_MARK = { phase: 'idle', code: null }
 
     /**
      * The stored memories of the Memories tab: one page of the list, the one memory that is open and the draft of its cues.
@@ -1488,14 +1516,15 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
      *   detail   { phase: 'idle' | 'loading' | 'done' | 'failed', memory, code } of the open memory's whole text
      *   edit     { cues, input }: the draft of the open memory's cues and the cue being typed
      *   save     { phase: 'idle' | 'saving' | 'saved' | 'failed', code } of the last save of the cues
-     * Calls: setText, search, clear, setSource, goTo(offset), reload, toggle(row), setInput, add, remove(index), revert, saveCues.
+     *   mark     { phase: 'idle' | 'working' | 'failed', code } of the last try to take the "replaced" mark off the open memory
+     * Calls: setText, search, clear, setSource, goTo(offset), reload, toggle(row), setInput, add, remove(index), revert, saveCues, unmark.
      * The list is read when `active` first becomes true and after a search, a page change, a store change or reload();
      * it is not polled. An older answer never replaces a newer one. A new read of the list closes the open memory.
      * `noteMs` is how long "saved" stays. The page keeps this state so that looking at another tab loses nothing.
      */
     function useMemories(fetchImpl, active, noteMs) {
       const [state, setState] = useState(() => ({
-        phase: 'idle', answer: null, code: null, text: '', query: '', source: null, offset: 0, open: null, detail: IDLE_DETAIL, edit: NO_DRAFT, save: IDLE_SAVE,
+        phase: 'idle', answer: null, code: null, text: '', query: '', source: null, offset: 0, open: null, detail: IDLE_DETAIL, edit: NO_DRAFT, save: IDLE_SAVE, mark: IDLE_MARK,
       }))
       const alive = useRef(true)
       const latest = useRef(null)
@@ -1503,6 +1532,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
       const listTicket = useRef(0)
       const detailTicket = useRef(0)
       const saving = useRef(false)
+      const unmarking = useRef(false)
       const started = useRef(false)
       const note = useRef(null)
       const load = useRef(null)
@@ -1516,7 +1546,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         listTicket.current = mine
         detailTicket.current += 1
         const view = Object.assign({ query: latest.current.query, source: latest.current.source, offset: latest.current.offset }, next)
-        patch({ phase: 'loading', code: null, query: view.query, source: view.source, offset: view.offset, open: null, detail: IDLE_DETAIL, edit: NO_DRAFT, save: IDLE_SAVE })
+        patch({ phase: 'loading', code: null, query: view.query, source: view.source, offset: view.offset, open: null, detail: IDLE_DETAIL, edit: NO_DRAFT, save: IDLE_SAVE, mark: IDLE_MARK })
         return fetchMemories(fetchImpl, listBody(view)).then(
           (answer) => (answer && answer.ok === true ? { phase: 'done', answer, code: null } : { phase: 'failed', answer: null, code: failure(answer) }),
           () => ({ phase: 'failed', answer: null, code: 'failed' }),
@@ -1547,12 +1577,12 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
       const toggle = (row) => {
         if (latest.current.open && latest.current.open.key === row.key) {
           detailTicket.current += 1
-          patch({ open: null, detail: IDLE_DETAIL, edit: NO_DRAFT, save: IDLE_SAVE })
+          patch({ open: null, detail: IDLE_DETAIL, edit: NO_DRAFT, save: IDLE_SAVE, mark: IDLE_MARK })
           return
         }
         const mine = detailTicket.current + 1
         detailTicket.current = mine
-        patch({ open: { key: row.key, source: row.source, id: row.id }, detail: { phase: 'loading', memory: null, code: null }, edit: { cues: row.cues.slice(), input: '' }, save: IDLE_SAVE })
+        patch({ open: { key: row.key, source: row.source, id: row.id }, detail: { phase: 'loading', memory: null, code: null }, edit: { cues: row.cues.slice(), input: '' }, save: IDLE_SAVE, mark: IDLE_MARK })
         fetchMemory(fetchImpl, { source: row.source, id: row.id }).then(
           (answer) => (answer && answer.ok === true && answer.memory !== null && typeof answer.memory === 'object'
             ? { phase: 'done', memory: answer.memory, code: null }
@@ -1595,6 +1625,33 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         )
       }
 
+      // Takes the mark "replaced by a newer memory" off the open memory (the stored one says it has it). The row, the open memory and
+      // its tag show it at once; the list is not read again. A failure keeps the mark and says why.
+      const unmark = () => {
+        const now = latest.current
+        if (now.open === null || now.detail.phase !== 'done' || unmarking.current || !isReplaced(now.detail.memory && now.detail.memory.fields)) return Promise.resolve(false)
+        const target = now.open
+        unmarking.current = true
+        patch({ mark: { phase: 'working', code: null } })
+        const finish = (result) => {
+          unmarking.current = false
+          const here = latest.current.open !== null && latest.current.open.key === target.key
+          if (result.ok) {
+            patch((previous) => Object.assign({ answer: withoutReplaced(previous.answer, target.key) }, here ? {
+              detail: { phase: 'done', memory: withoutMark(previous.detail.memory), code: null },
+              mark: IDLE_MARK,
+            } : {}))
+            return true
+          }
+          if (here) patch({ mark: { phase: 'failed', code: result.code } })
+          return false
+        }
+        return postReplaced(fetchImpl, { source: target.source, id: target.id }).then(
+          (answer) => finish(answer && answer.ok === true ? { ok: true } : { ok: false, code: failure(answer) }),
+          () => finish({ ok: false, code: 'failed' }),
+        )
+      }
+
       return {
         phase: state.phase,
         answer: state.answer,
@@ -1607,6 +1664,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         detail: state.detail,
         edit: state.edit,
         save: state.save,
+        mark: state.mark,
         setText: (text) => patch({ text }),
         search: () => {
           const query = searchText(latest.current.text)
@@ -1631,6 +1689,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         remove: (index) => (editable() ? edited({ cues: removeCue(latest.current.edit.cues, index), input: latest.current.edit.input }) : false),
         revert: () => (editable() ? edited({ cues: storedCues(latest.current.detail.memory), input: '' }) : false),
         saveCues: save,
+        unmark,
       }
     }
 
@@ -1824,6 +1883,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         'trial.delivered': 'Delivered',
         'trial.leftOut': 'Left out',
         'trial.linked': 'Linked',
+        'trial.dateAdded': 'Found by date',
         'trial.viaCue': 'Found by a cue',
         'trial.excerpt': 'Excerpt',
         'trial.excerptSpan': 'characters {start}–{end} of {of}',
@@ -1903,6 +1963,13 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         'memories.range': 'Showing {from} to {to} of {total}',
         'memories.cueCount': '{count} cues',
         'memories.cueCountOne': '1 cue',
+        'memories.replaced': 'Replaced',
+        'memories.replaced.about': 'A newer memory replaces this one. At recall the newer one stands directly before it; nothing is hidden or deleted.',
+        'memories.replaced.remove': 'Remove the mark',
+        'memories.replaced.removing': 'Removing…',
+        'memories.replaced.unknown': 'This memory is no longer there.',
+        'memories.replaced.cannot': 'This store cannot keep the mark.',
+        'memories.replaced.failed': 'That did not work. Try again later.',
         'memories.detailLoading': 'Reading the whole text…',
         'memories.detailUnknown': 'This memory is no longer there.',
         'memories.detailFailed': 'The whole text could not be read. Close it and open it again to try once more.',
@@ -2098,6 +2165,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         'trial.delivered': '会给出',
         'trial.leftOut': '没给出',
         'trial.linked': '关联带出',
+        'trial.dateAdded': '按日期带出',
         'trial.viaCue': '靠线索找到',
         'trial.excerpt': '节选',
         'trial.excerptSpan': '第 {start}–{end} 字，共 {of} 字',
@@ -2177,6 +2245,13 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         'memories.range': '第 {from} 到 {to} 条，共 {total} 条',
         'memories.cueCount': '{count} 条线索',
         'memories.cueCountOne': '1 条线索',
+        'memories.replaced': '已被取代',
+        'memories.replaced.about': '有一条更新的记忆取代了这条。召回时，更新的那条直接排在它前面；什么都不会被隐藏或删除。',
+        'memories.replaced.remove': '取消标记',
+        'memories.replaced.removing': '正在取消…',
+        'memories.replaced.unknown': '这条记忆已经不在了。',
+        'memories.replaced.cannot': '这个存储不能记录这个标记。',
+        'memories.replaced.failed': '没有成功，稍后再试。',
         'memories.detailLoading': '正在读取全文…',
         'memories.detailUnknown': '这条记忆已经不在了。',
         'memories.detailFailed': '没有读到全文。合上再点开一次可以重试。',
@@ -2233,7 +2308,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     const { FIELDS, INDEX } = require('./fields.cjs')
     const { dictionaries } = require('./i18n.cjs')
     const { TABS, placedKeys } = require('./layout.cjs')
-    const { fetchChangelog, fetchStatus, fetchModels, postModels, tryRecall, fetchCore, postCore, fetchMemories, fetchMemory, postCues, sendFeedback } = require('./net.cjs')
+    const { fetchChangelog, fetchStatus, fetchModels, postModels, tryRecall, fetchCore, postCore, fetchMemories, fetchMemory, postCues, postReplaced, sendFeedback } = require('./net.cjs')
     const { useCore, useMemories } = require('./hooks.cjs')
     const { copyText } = require('./clipboard.cjs')
     const { entryDate, releases } = require('./model/changelog.cjs')
@@ -2286,7 +2361,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         FIELDS, INDEX, TABS, NS, ROW_KEY, STATUS_ROUTE, MODELS_ROUTE, CHANGELOG_ROUTE, TRY_ROUTE, CORE_ROUTE, MEMORIES_ROUTE, TRIAL_MAX_CHARS, ART_ROUTE, STYLE_ID,
         dictionaries, placedKeys,
         // calls to the host half, and the hook that keeps the core memory
-        fetchStatus, fetchChangelog, fetchModels, postModels, tryRecall, fetchCore, postCore, fetchMemories, fetchMemory, postCues, sendFeedback, useCore, useMemories,
+        fetchStatus, fetchChangelog, fetchModels, postModels, tryRecall, fetchCore, postCore, fetchMemories, fetchMemory, postCues, postReplaced, sendFeedback, useCore, useMemories,
         // logic
         fieldView, buildOps, saveDraft, checkText, splitOption, isMet, sectionView, pageView, savable,
         statusRows, summarise, formatCount, entryDate, releases,
@@ -2724,7 +2799,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
               en: 'What the model and you can use on your own initiative.',
               zh: '模型和你可以主动使用的功能。',
             },
-            fields: ['modules.rememberTool', 'advanced.toolFields', 'advanced.toolCues', 'modules.searchTool', 'modules.commands'],
+            fields: ['modules.rememberTool', 'advanced.toolFields', 'advanced.toolCues', 'advanced.toolReplaces', 'modules.searchTool', 'modules.commands'],
           },
           {
             id: 'capture',
@@ -2793,7 +2868,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
             help: { en: 'How many memories a turn gets and how strict the match is.', zh: '每轮提供的记忆条数，以及匹配的严格程度。' },
             fields: [
               'advanced.recallLimit', 'advanced.profile', 'advanced.maxNewPerTurn', 'advanced.recallTimeoutMs',
-              'advanced.linkedRecall', 'advanced.excerpts', 'advanced.skipRepeats',
+              'advanced.linkedRecall', 'advanced.dateRecall', 'advanced.excerpts', 'advanced.skipRepeats',
             ],
           },
           {
@@ -3276,6 +3351,16 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
       return code === 'unknown' ? 'memories.cues.unknown' : code === 'cannot' ? 'memories.cues.cannot' : 'memories.cues.failed'
     }
 
+    /** The key of the line under the control that takes a mark off when it did not go through. */
+    function replacedErrorKey(code) {
+      return code === 'unknown' ? 'memories.replaced.unknown' : code === 'cannot' ? 'memories.replaced.cannot' : 'memories.replaced.failed'
+    }
+
+    /** Whether a memory's fields say that a newer memory replaces it (the gateway's `superseded_by`, the address of that memory). */
+    function isReplaced(fields) {
+      return fields !== null && typeof fields === 'object' && typeof fields.superseded_by === 'string' && fields.superseded_by !== ''
+    }
+
     /** The key of the line under an open memory whose whole text could not be read. */
     function detailErrorKey(code) {
       return code === 'unknown' ? 'memories.detailUnknown' : 'memories.detailFailed'
@@ -3309,6 +3394,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         if (m.fields !== null && typeof m.fields === 'object') {
           if (typeof m.fields.kind === 'string') fields.kind = m.fields.kind
           if (typeof m.fields.event_date === 'string') fields.event_date = m.fields.event_date
+          if (isReplaced(m.fields)) fields.superseded_by = m.fields.superseded_by
         }
         return {
           key: keyOf(m.source, m.id),
@@ -3405,7 +3491,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
      */
     function detail(row, memory) {
       const got = memory !== null && memory !== undefined && typeof memory === 'object' && typeof memory.text === 'string'
-      if (!got) return { text: row.text, whole: false, cut: row.cut, date: row.date, facts: factsOf(row.fields), cues: row.cues.slice() }
+      if (!got) return { text: row.text, whole: false, cut: row.cut, date: row.date, facts: factsOf(row.fields), cues: row.cues.slice(), replaced: isReplaced(row.fields) }
       return {
         text: memory.text,
         whole: true,
@@ -3413,6 +3499,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         date: typeof memory.date === 'string' ? memory.date : row.date,
         facts: factsOf(memory.fields !== undefined ? memory.fields : row.fields),
         cues: strings(memory.cues),
+        replaced: isReplaced(memory.fields),
       }
     }
 
@@ -3431,6 +3518,33 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
       else delete next.cues
       const memories = answer.memories.slice()
       memories[at] = next
+      return Object.assign({}, answer, { memories })
+    }
+
+    /** The fields without the mark; a memory that is left with none has no `fields` at all (the gateway leaves empty ones out). */
+    function withoutMarkFields(fields) {
+      const next = Object.assign({}, fields)
+      delete next.superseded_by
+      return Object.keys(next).length > 0 ? next : null
+    }
+
+    /** A read memory (the answer of the get call) without its mark; the same value when it is not an object. */
+    function withoutMark(memory) {
+      if (memory === null || typeof memory !== 'object') return memory
+      const next = Object.assign({}, memory)
+      const fields = withoutMarkFields(memory.fields)
+      if (fields !== null) next.fields = fields
+      else delete next.fields
+      return next
+    }
+
+    /** The answer with the mark taken off one row; the same answer when that row is not there. */
+    function withoutReplaced(answer, key) {
+      if (!answer || !Array.isArray(answer.memories)) return answer
+      const at = answer.memories.findIndex((m) => isRow(m) && keyOf(m.source, m.id) === key)
+      if (at < 0) return answer
+      const memories = answer.memories.slice()
+      memories[at] = withoutMark(answer.memories[at])
       return Object.assign({}, answer, { memories })
     }
 
@@ -3480,7 +3594,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     }
 
     module.exports = {
-      PAGE: MEMORIES_PAGE, MAX_CUES, keyOf, errorKey, cueErrorKey, detailErrorKey, cueCountKey, emptyKey, rows, stores, multiStore, storeLabel, keepsCues,
+      PAGE: MEMORIES_PAGE, MAX_CUES, keyOf, errorKey, cueErrorKey, replacedErrorKey, isReplaced, withoutMark, withoutReplaced, detailErrorKey, cueCountKey, emptyKey, rows, stores, multiStore, storeLabel, keepsCues,
       summaryOf, paging, searchText, canSearch, listBody, detail, storedCues, withCues, cueText, isFull, canAddCue, addCue, removeCue, sameCues, canSave,
     }
   })
@@ -3972,6 +4086,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         moved: Math.abs(c.score - c.found) >= MOVED - 1e-9,
         delivered: c.outcome === 'delivered',
         linked: c.addedBy === 'linked',
+        byDate: c.addedBy === 'date_range',
         // Found through a recall cue of the memory (the gateway's "via": "cue"); only that exact value counts.
         viaCue: c.via === 'cue',
         reason: reasonOf(c, limit),
@@ -4076,6 +4191,11 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
       return postJson(fetchImpl, MEMORIES_ROUTE, 'memories', { action: 'cues', source: body.source, id: body.id, cues: body.cues })
     }
 
+    /** The mark "replaced by a newer memory" taken off one memory: { source, id } -> { ok: true, by: null } or { ok: false, code }. The page never sets a mark. */
+    function postReplaced(fetchImpl, body) {
+      return postJson(fetchImpl, MEMORIES_ROUTE, 'memories', { action: 'replaced', source: body.source, id: body.id, by: null })
+    }
+
     // Why a report was not sent, as an Error the page can tell from any other.
     function notSent(code) {
       const error = new Error('feedback')
@@ -4115,7 +4235,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
       }
     }
 
-    module.exports = { getJson, postJson, fetchStatus, fetchChangelog, fetchModels, postModels, tryRecall, fetchCore, postCore, fetchMemories, fetchMemory, postCues, sendFeedback }
+    module.exports = { getJson, postJson, fetchStatus, fetchChangelog, fetchModels, postModels, tryRecall, fetchCore, postCore, fetchMemories, fetchMemory, postCues, postReplaced, sendFeedback }
   })
 
   // react.cjs
@@ -4726,8 +4846,8 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     const { ID_PREFIX, MAX_CUE_CHARS, MAX_CUES, MEMORIES_QUERY_MAX_CHARS } = require('../constants.cjs')
     const { canAdd, holds, keyOf, rowErrorKey } = require('../model/core.cjs')
     const {
-      canAddCue, canSave, canSearch, cueCountKey, cueErrorKey, detail: detailOf, detailErrorKey, emptyKey, errorKey, isFull, keepsCues, multiStore,
-      paging, rows, storeLabel, stores, storedCues, summaryOf,
+      canAddCue, canSave, canSearch, cueCountKey, cueErrorKey, detail: detailOf, detailErrorKey, emptyKey, errorKey, isFull, isReplaced, keepsCues, multiStore,
+      paging, replacedErrorKey, rows, storeLabel, stores, storedCues, summaryOf,
     } = require('../model/memories.cjs')
     const { Button, Select, Tag, TextInput } = require('../kit/controls.cjs')
     const { Icon } = require('../kit/icons.cjs')
@@ -4770,6 +4890,22 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
     }
 
     /**
+     * What an open memory that a newer one replaces shows: its tag, a sentence that says what the mark means and the one
+     * control, which takes the mark off (only once the stored memory has been read). A failed try says why on one line.
+     */
+    function ReplacedMark(props) {
+      const { t, memories, readable } = props
+      const mark = memories.mark || { phase: 'idle', code: null }
+      const working = mark.phase === 'working'
+      return h('div', null,
+        h('div', { className: 'fmg-actions' },
+          h(Tag, null, t('memories.replaced')),
+          readable ? h(Button, { disabled: working, onClick: () => memories.unmark() }, t(working ? 'memories.replaced.removing' : 'memories.replaced.remove')) : null),
+        h('p', { className: 'fmg-note' }, t('memories.replaced.about')),
+        mark.phase === 'failed' ? h('p', { className: 'fmg-row__error', role: 'alert' }, t(replacedErrorKey(mark.code))) : null)
+    }
+
+    /**
      * What an open memory adds under its text: the reading of the whole text, its type and event date, the cue editor (or
      * the sentence that this store keeps none) and the core memory button.
      */
@@ -4791,6 +4927,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         phase === 'loading' ? h('p', { className: 'fmg-note', role: 'status' }, t('memories.detailLoading')) : null,
         phase === 'failed' ? h('p', { className: 'fmg-row__error', role: 'alert' }, t(detailErrorKey(memories.detail.code))) : null,
         shown.facts.length ? h('div', { className: 'fmg-core__facts' }, shown.facts.map((fact) => h('span', { key: fact.key }, t(fact.key, fact.values)))) : null,
+        shown.replaced ? h(ReplacedMark, { t, memories, readable: phase === 'done' }) : null,
         cues,
         action ? h('div', { className: 'fmg-actions' }, action) : null,
         coreError ? h('p', { className: 'fmg-row__error', role: 'alert' }, t(rowErrorKey(coreError))) : null)
@@ -4817,6 +4954,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         h('span', { className: 'fmg-core__text' }, text),
         h('span', { className: 'fmg-core__facts' },
           row.date ? h('span', null, row.date) : null,
+          isReplaced(row.fields) ? h(Tag, null, t('memories.replaced')) : null,
           row.cueCount > 0 ? h(Tag, null, t(cueCountKey(row.cueCount), { count: row.cueCount })) : null,
           props.several ? h(Tag, null, row.source) : null)),
         open ? h(MemoryDetail, { t, row, memories, core: props.core, id }) : null)
@@ -4877,7 +5015,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
         body)
     }
 
-    module.exports = { CueEditor, MemoryDetail, MemoryRow, MemoriesTab }
+    module.exports = { CueEditor, ReplacedMark, MemoryDetail, MemoryRow, MemoriesTab }
   })
 
   // view/models.cjs
@@ -5465,6 +5603,7 @@ window.__ModuleLoader__.load({ id: 'dsh-feiyu-memgate', factory: (hostRequire) =
           row.excerpt ? h('span', null, t('trial.excerptSpan', row.excerpt)) : null,
           row.reason ? h('span', { className: 'fmg-trial__reason' }, t(row.reason.key, row.reason.values)) : null,
           row.linked ? h(Tag, { tone: 'sea' }, t('trial.linked')) : null,
+          row.byDate ? h(Tag, { tone: 'sea' }, t('trial.dateAdded')) : null,
           row.viaCue ? h(Tag, { tone: 'sea' }, t('trial.viaCue')) : null,
           action),
         action && error ? h('p', { className: 'fmg-row__error', role: 'alert' }, t(rowErrorKey(error))) : null)

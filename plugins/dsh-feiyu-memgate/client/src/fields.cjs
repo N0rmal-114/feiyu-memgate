@@ -490,6 +490,19 @@ const FIELDS = [
         }
       },
       {
+        "key": "dateRecall",
+        "kind": "boolean",
+        "default": true,
+        "label": {
+          "en": "Recall by date phrase",
+          "zh": "按日期说法召回"
+        },
+        "help": {
+          "en": "When a message names a period (last week, last winter, 3月12号), the memories of that period come first, and when the period is over up to four memories from it are added that the usual lookup did not find. Works with every retrieval tier. On the test set, questions that name only a period (\"what did I do last week\") found their memories in 96.9% of cases instead of 9.4% with hybrid retrieval (keyword: 100% instead of 0%); ordinary messages got 0.08 more unrelated memories per turn. Nothing is added for a period that is still running (this week, today) or lies ahead; a period without memories still gets what the usual lookup finds.",
+          "zh": "消息中提到一段时间（上周、去年冬天、3月12号）时，属于那段时间的记忆排在最前；该时间段已经过去时，再补入最多四条常规检索没有找到的那段时间的记忆。所有检索档位均适用。在测试集上，只提到时间段的问题（如“上周我做了什么”）找到对应记忆的比例，hybrid 检索下从 9.4% 升到 96.9%（keyword 从 0% 升到 100%）；普通消息平均每轮多出 0.08 条无关记忆。仍在进行的时间段（这周、今天）和尚未到来的时间段不补入；那段时间没有记忆时，仍然交出常规检索找到的内容。"
+        }
+      },
+      {
         "key": "excerpts",
         "kind": "boolean",
         "default": true,
@@ -975,6 +988,20 @@ const FIELDS = [
         "help": {
           "en": "Experimental. When on, the memgate_remember tool takes one more optional argument, cues: 3 to 6 short phrases, written by the chat model in the same tool call that saves the memory, naming moments in which the memory should come to mind even though nobody mentions it (for 'the user loves ice cream': 'hot weather'). The gateway keeps them and searches by them, so a remark made in passing can bring back a memory it shares no words with. It costs no extra model call. When off, the tool is exactly as before. Measured on the project's own chat test set (held-out half, cues written by a language model that did not see the test remarks), with no cues, then 3 cues per memory, then 6: a remark made in passing brought back the fact it should in 17.4%, 27.8%, 40.3% of cases with keyword retrieval (the default), 66.7%, 75.0%, 77.1% with hybrid retrieval and 67.4%, 79.9%, 85.4% with semantic retrieval. The price: with keyword retrieval the plugin stayed quiet when there was nothing to recall in 89.6%, 83.3%, 66.7% of cases. The cues and the test remarks were both written by language models, so real talk will do less well. Only memories saved through the tool while this is on get cues; messages recorded automatically and older memories have none. It has not been tried in a live chat. A change registers the tool again at once and does not restart the gateway.",
           "zh": "实验性功能。打开后，memgate_remember 工具多一个可选参数 cues：3 到 6 个简短的词句，由聊天模型在保存记忆的同一次工具调用里写出，说明在什么时刻这条记忆该被想起，即使没有人提到它（例如“用户爱吃冰淇淋”：“天气很热”）。网关会把它们和记忆一起保存，并按它们检索，所以顺口说的一句话，也能找回和它没有共同字词的记忆。不额外调用模型。关闭时工具和以前完全一样。在项目自己的聊天测试集上量过（留出的一半，线索由没有看过测试话语的语言模型写成），依次是没有线索、每条记忆 3 条线索、6 条线索：顺口说的话找回该找回的事实，关键词检索（默认）是 17.4%、27.8%、40.3%，混合检索是 66.7%、75.0%、77.1%，语义检索是 67.4%、79.9%、85.4%。代价是：关键词检索下，没有东西可想起时插件保持安静的比例是 89.6%、83.3%、66.7%。线索和测试话语都是语言模型写的，真实的聊天会差一些。只有开着本项、通过工具保存的记忆才有线索；自动记录的消息和以前的记忆没有。没有在真实聊天里试过。改动后工具立即重新注册，不重启网关。"
+        },
+        "experimental": true
+      },
+      {
+        "key": "toolReplaces",
+        "kind": "boolean",
+        "default": false,
+        "label": {
+          "en": "The memory tool can name the memory it replaces",
+          "zh": "记忆工具可指出被取代的旧记忆"
+        },
+        "help": {
+          "en": "Experimental. When on, the memgate_remember tool takes one more optional argument, replaces: when the new memory makes a stored one untrue (the person moved, changed a habit, replaced a thing), the chat model copies the old memory's text there. The gateway marks the stored memory that matches the quote best. At recall the newer memory then stands directly before the older one; nothing is hidden or deleted, and a mark can be taken off in the Memories tab. On the test set (held-out half, hybrid retrieval), with the marks a model made from this description alone: for questions about a fact that had changed, the new memory arrived in 91.7% of cases instead of 86.5%, the old one without the new one in 0% instead of 5.2%, and the old one ahead of the new one in 1.0% instead of 31.2%. The model marked 46 of 48 real changes and one wrong memory in 72 writes. Measured offline, not in a live chat. When off, the tool is exactly as before. The gateway's client needs replace = true: a managed gateway gets it from this switch, an external gateway has to be configured for it, otherwise the argument is ignored there. Only memories saved through the tool while this is on can carry it. A change registers the tool again at once and restarts the managed gateway.",
+          "zh": "实验性功能。打开后，memgate_remember 工具多一个可选参数 replaces：新记忆让一条已存的旧记忆不再成立时（人搬了家、改了习惯、换了东西），聊天模型把旧记忆的原话抄在这里。网关给和这句原话最像的那条已存记忆打上标记。召回时，新的那条直接排在旧的前面；什么都不会被隐藏或删除，标记可以在“记忆”页取消。在测试集上（留出的一半，混合检索），由只看到这段说明的模型来标记：问到已经变了的事实时，新记忆被带出的比例从 86.5% 升到 91.7%，只带出旧记忆、没有新记忆的情况从 5.2% 降到 0，旧记忆排在新记忆前面的情况从 31.2% 降到 1.0%。48 处真实的变化模型标对了 46 处，72 次写入里标错 1 条。只做过离线测量，没有在真实聊天里试过。 关闭时工具和以前完全一样。网关的客户端需要 replace = true：托管网关由本开关设置，外部网关要自己配置，否则那边会忽略这个参数。只有开着本项、通过工具保存的记忆才能带它。改动后工具立即重新注册，并重启托管的网关。"
         },
         "experimental": true
       },

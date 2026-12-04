@@ -245,14 +245,14 @@ export function applyCoreMark(marks, entry) {
 /**
  * The stored memories modes of the preview (address option memories=): some (one store, a long list to page and search),
  * several (a second store that keeps no cues), few (one page), empty, unsupported, unavailable and failed (the answer of
- * every action is that code), and savefails (everything works but saving the cues).
+ * every action is that code), and savefails (everything works but saving the cues and taking a mark off).
  */
 export const MEMORIES_MODES = ['some', 'several', 'few', 'empty', 'unsupported', 'unavailable', 'failed', 'savefails']
 
 // The stored memories of the preview: [text, date, fields, cues]. Invented, like all the others.
 const STORED = [
   ['早上习惯喝一杯乌龙茶，不加糖。', '2026-11-01', { kind: 'preference' }, ['早饭', '茶']],
-  ['下午偶尔换成龙井，觉得清爽一些。', '2026-11-03', undefined, undefined],
+  ['下午也改喝龙井了，不再喝咖啡。', '2026-11-03', undefined, undefined],
   ['上个月搬到了杭州，住在西湖附近。', '2026-10-20', { kind: 'event', event_date: '2026-10-20' }, ['新家', '搬家']],
   ['每周六上午去游泳。', '2026-10-08', { kind: 'plan' }, undefined],
   ['对花生过敏，吃东西要避开。', '2026-09-14', { kind: 'identity' }, ['过敏', '点菜']],
@@ -262,6 +262,8 @@ const STORED = [
   ['I prefer short answers in English when I ask about code.', '2026-08-02', { kind: 'preference' }, ['code review']],
   ['去年冬天在西湖边住了三个月，每天早上沿着苏堤走一圈。'.repeat(14), '2026-03-09', { kind: 'event', event_date: '2026-01-05' }, ['冬天', '苏堤']],
   ['喜欢在周末下午去茶馆坐一会儿，带上正在读的书。', null, undefined, undefined],
+  // Replaced by the memory before it (m-002): the one memory of the preview that shows the tag.
+  ['下午习惯喝一杯咖啡，常去楼下那家店。', '2026-10-25', { kind: 'preference', superseded_by: 'm-002' }, ['下午茶']],
 ]
 // Thirty-five travel notes, a few of them long (cut in the list) and a few without a date.
 for (let day = 1; day <= 35; day += 1) {
@@ -294,11 +296,12 @@ function cleanedCues(cues) {
 
 /**
  * What the memories route answers in a mode, as { status, body }, for one request body ({ action: 'list' | 'get' | 'cues', ... }).
- * `kept` is { cues: { [id]: [...] } }: the cues the owner has saved so far, kept by the preview server per mode; a save puts
- * them there and every later answer shows them (an emptied list is kept as an empty one). The memories are invented.
+ * `kept` is { cues: { [id]: [...] }, marks?: { [id]: null } }: the cues the owner has saved so far and the marks taken off, kept by the
+ * preview server per mode; a save puts them there and every later answer shows them (an emptied list is kept as an empty one).
+ * The memories are invented.
  */
 export function memoriesFor(mode, body, kept = { cues: {} }) {
-  if (!body || typeof body !== 'object' || !['list', 'get', 'cues'].includes(body.action)) return { status: 400, body: { code: 'bad-request' } }
+  if (!body || typeof body !== 'object' || !['list', 'get', 'cues', 'replaced'].includes(body.action)) return { status: 400, body: { code: 'bad-request' } }
   const bad = { status: 400, body: { code: 'bad-request' } }
   const text = (key, max) => typeof body[key] === 'string' && body[key] !== '' && chars(body[key]).length <= max
   if (body.action === 'list') {
@@ -309,17 +312,22 @@ export function memoriesFor(mode, body, kept = { cues: {} }) {
   } else {
     if (!text('source', 128) || !text('id', 512)) return bad
     if (body.action === 'cues' && cleanedCues(body.cues) === null) return bad
+    // The page takes a mark off and never sets one.
+    if (body.action === 'replaced' && body.by !== null) return bad
   }
   if (mode === 'unsupported' || mode === 'unavailable' || mode === 'failed') return { status: 200, body: { ok: false, code: mode } }
   const stores = mode === 'empty' ? [] : mode === 'few' ? [MEMORIES_STORE.slice(0, 3)] : mode === 'several' ? [MEMORIES_STORE, ARCHIVE_STORE] : [MEMORIES_STORE]
   const names = mode === 'several' ? [MEMORIES_SOURCE, 'archive'] : [MEMORIES_SOURCE]
   const all = stores.flat()
+  const marks = kept.marks || null
   const cuesOf = (entry) => (Object.prototype.hasOwnProperty.call(kept.cues, entry.id) ? kept.cues[entry.id] : entry.cues || [])
   // The memory as the gateway gives it: the text is whole here and cut by the caller; date, fields and cues only when there are some.
   const shaped = (entry) => {
     const out = { source: entry.source, id: entry.id, text: entry.text, length: chars(entry.text).length }
     if (entry.date) out.date = entry.date
     if (entry.fields) out.fields = { ...entry.fields }
+    if (out.fields && out.fields.superseded_by && marks && Object.prototype.hasOwnProperty.call(marks, entry.id)) delete out.fields.superseded_by
+    if (out.fields && Object.keys(out.fields).length === 0) delete out.fields
     const cues = cuesOf(entry)
     if (cues.length) out.cues = [...cues]
     return out
@@ -353,6 +361,10 @@ export function memoriesFor(mode, body, kept = { cues: {} }) {
   if (!found) return { status: 200, body: { ok: false, code: 'unknown' } }
   if (found.source !== MEMORIES_SOURCE) return { status: 200, body: { ok: false, code: 'cannot' } }
   if (mode === 'savefails') return { status: 200, body: { ok: false, code: 'failed' } }
+  if (body.action === 'replaced') {
+    kept.marks = { ...(kept.marks || {}), [found.id]: null }
+    return { status: 200, body: { ok: true, by: null } }
+  }
   const cues = cleanedCues(body.cues)
   kept.cues[found.id] = cues
   return { status: 200, body: { ok: true, cues: [...cues] } }

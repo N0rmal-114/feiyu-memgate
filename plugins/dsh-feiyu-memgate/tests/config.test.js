@@ -14,9 +14,9 @@ test('defaults', () => {
     gateway: { mode: 'managed', python: '', dataDir: '' },
     external: { url: '', token: '' },
     advanced: {
-      recallLimit: 8, recallTimeoutMs: 4000, language: 'auto', skipRepeats: true, linkedRecall: true, excerpts: true, showAge: true, failureNote: true, captureMinChars: 4, blockTone: 'normal', maxNewPerTurn: 0, relevanceCheck: false, relevanceProvider: '', relevanceModel: '', relevanceTimeoutMs: 3000,
+      recallLimit: 8, recallTimeoutMs: 4000, language: 'auto', skipRepeats: true, linkedRecall: true, dateRecall: true, excerpts: true, showAge: true, failureNote: true, captureMinChars: 4, blockTone: 'normal', maxNewPerTurn: 0, relevanceCheck: false, relevanceProvider: '', relevanceModel: '', relevanceTimeoutMs: 3000,
       afterthought: false, afterthoughtMax: 2, conversationPool: false, poolSize: 3, recentPool: false, recentSize: 3, recentDays: 7,
-      profile: 'broad', dailyWrites: 50, redaction: true, newerFirst: true, forgetting: false, speakerAccount: 'dsh:local', toolFields: false, toolCues: false, coreMemory: false, coreAutoPick: false,
+      profile: 'broad', dailyWrites: 50, redaction: true, newerFirst: true, forgetting: false, speakerAccount: 'dsh:local', toolFields: false, toolCues: false, toolReplaces: false, coreMemory: false, coreAutoPick: false,
     },
   })
   assert.ok(Object.isFrozen(DEFAULTS.modules))
@@ -165,9 +165,9 @@ test('the field table lists every setting once, labelled and explained in both l
 test('the chat settings: three switches that are on and a character count of 4, each with help in both languages', () => {
   const group = FIELDS.find((g) => g.group === 'advanced')
   assert.deepEqual(group.fields.map((f) => f.key), [
-    'recallLimit', 'recallTimeoutMs', 'language', 'skipRepeats', 'linkedRecall', 'excerpts', 'showAge', 'failureNote', 'captureMinChars', 'blockTone', 'maxNewPerTurn', 'relevanceCheck', 'relevanceProvider', 'relevanceModel', 'relevanceTimeoutMs',
+    'recallLimit', 'recallTimeoutMs', 'language', 'skipRepeats', 'linkedRecall', 'dateRecall', 'excerpts', 'showAge', 'failureNote', 'captureMinChars', 'blockTone', 'maxNewPerTurn', 'relevanceCheck', 'relevanceProvider', 'relevanceModel', 'relevanceTimeoutMs',
     'afterthought', 'afterthoughtMax', 'conversationPool', 'poolSize', 'recentPool', 'recentSize', 'recentDays',
-    'profile', 'dailyWrites', 'redaction', 'newerFirst', 'forgetting', 'speakerAccount', 'toolFields', 'toolCues', 'coreMemory', 'coreAutoPick',
+    'profile', 'dailyWrites', 'redaction', 'newerFirst', 'forgetting', 'speakerAccount', 'toolFields', 'toolCues', 'toolReplaces', 'coreMemory', 'coreAutoPick',
   ])
   for (const key of ['advanced.skipRepeats', 'advanced.showAge', 'advanced.failureNote']) {
     const field = SETTING_KEYS[key]
@@ -222,6 +222,29 @@ test('advanced.linkedRecall: a boolean, on by default, right after skipRepeats, 
   assert.equal(parseSetting(field, 'maybe').ok, false)
   const schema = buildConfigSchema(recordingSchema())
   assert.ok(schema.dict.advanced.dict.linkedRecall, 'the host schema has the field')
+})
+
+test('advanced.dateRecall: a boolean, on by default, right after linkedRecall, with help in both languages', () => {
+  const group = FIELDS.find((g) => g.group === 'advanced')
+  const keys = group.fields.map((f) => f.key)
+  assert.equal(keys[keys.indexOf('linkedRecall') + 1], 'dateRecall')
+  const field = SETTING_KEYS['advanced.dateRecall']
+  assert.equal(field.kind, 'boolean')
+  assert.equal(field.default, true)
+  assert.ok(!field.experimental)
+  assert.equal(field.label.en, 'Recall by date phrase')
+  assert.equal(field.label.zh, '按日期说法召回')
+  for (const language of ['en', 'zh']) {
+    assert.match(field.help[language], /96\.9%/)
+    assert.match(field.help[language], /9\.4%/)
+  }
+  assert.equal(readConfig({}).advanced.dateRecall, true)
+  assert.equal(readConfig({ advanced: { dateRecall: false } }).advanced.dateRecall, false)
+  for (const bad of ['no', 0, null, 'false']) assert.equal(readConfig({ advanced: { dateRecall: bad } }).advanced.dateRecall, true, String(bad))
+  assert.deepEqual(parseSetting(field, 'off'), { ok: true, value: false })
+  assert.equal(parseSetting(field, 'maybe').ok, false)
+  const schema = buildConfigSchema(recordingSchema())
+  assert.ok(schema.dict.advanced.dict.dateRecall, 'the host schema has the field')
 })
 
 test('retrieval.hybrid: a boolean, off by default, right after the tier, with help in both languages', () => {
@@ -400,7 +423,7 @@ test('unit is a word in both languages on integer fields only; experimental mark
   })
   const experimental = Object.entries(SETTING_KEYS).filter(([, field]) => field.experimental !== undefined)
   for (const [name, field] of experimental) assert.deepEqual([name, field.kind, field.experimental], [name, 'boolean', true])
-  assert.deepEqual(experimental.map(([name]) => name), ['advanced.relevanceCheck', 'advanced.afterthought', 'advanced.conversationPool', 'advanced.recentPool', 'advanced.toolCues', 'advanced.coreMemory', 'advanced.coreAutoPick'])
+  assert.deepEqual(experimental.map(([name]) => name), ['advanced.relevanceCheck', 'advanced.afterthought', 'advanced.conversationPool', 'advanced.recentPool', 'advanced.toolCues', 'advanced.toolReplaces', 'advanced.coreMemory', 'advanced.coreAutoPick'])
 })
 
 test('advanced.coreMemory: an experimental switch, off by default, with plain texts in both languages', () => {
@@ -517,10 +540,35 @@ test('advanced.toolCues: an experimental switch, off by default, right after too
   for (const word of ['needs', 'unit', 'experimental']) assert.ok(!JSON.stringify(dict.toolCues).includes(`"${word}"`), word)
 })
 
-test('advanced.excerpts: a boolean, on by default, right after linkedRecall, not experimental, with help in both languages', () => {
+test('advanced.toolReplaces: an experimental switch, off by default, right after toolCues, with help in both languages (the numbers are a placeholder for now)', () => {
   const group = FIELDS.find((g) => g.group === 'advanced')
   const keys = group.fields.map((f) => f.key)
-  assert.equal(keys[keys.indexOf('linkedRecall') + 1], 'excerpts')
+  assert.equal(keys[keys.indexOf('toolCues') + 1], 'toolReplaces')
+  const field = SETTING_KEYS['advanced.toolReplaces']
+  assert.deepEqual([field.kind, field.default, field.experimental, field.secret, field.needs], ['boolean', false, true, undefined, undefined])
+  assert.deepEqual(field.label, { en: 'The memory tool can name the memory it replaces', zh: '记忆工具可指出被取代的旧记忆' })
+  for (const language of ['en', 'zh']) {
+    const help = field.help[language]
+    assert.ok(help.includes('memgate_remember'), `${language}: names the tool`)
+    assert.ok(help.includes('replaces'), `${language}: names the argument`)
+    assert.ok(!help.includes('@@'), `${language}: no placeholder is left`)
+    assert.ok(help.includes('91.7%') && help.includes('46'), `${language}: the measured numbers`)
+  }
+  assert.match(field.help.en, /^Experimental\./)
+  assert.match(field.help.zh, /^实验性功能。/)
+  assert.equal(readConfig({}).advanced.toolReplaces, false)
+  assert.equal(readConfig({ advanced: { toolReplaces: true } }).advanced.toolReplaces, true)
+  assert.equal(readConfig({ advanced: { toolReplaces: 'yes' } }).advanced.toolReplaces, false)
+  assert.deepEqual(parseSetting(field, 'on'), { ok: true, value: true })
+  const dict = buildConfigSchema(recordingSchema()).dict.advanced.dict
+  assert.ok(dict.toolReplaces)
+  for (const word of ['needs', 'unit', 'experimental']) assert.ok(!JSON.stringify(dict.toolReplaces).includes(`"${word}"`), word)
+})
+
+test('advanced.excerpts: a boolean, on by default, right after dateRecall, not experimental, with help in both languages', () => {
+  const group = FIELDS.find((g) => g.group === 'advanced')
+  const keys = group.fields.map((f) => f.key)
+  assert.equal(keys[keys.indexOf('dateRecall') + 1], 'excerpts')
   const field = SETTING_KEYS['advanced.excerpts']
   assert.equal(field.kind, 'boolean')
   assert.equal(field.default, true)

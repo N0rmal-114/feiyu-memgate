@@ -29,6 +29,16 @@ function cueErrorKey(code) {
   return code === 'unknown' ? 'memories.cues.unknown' : code === 'cannot' ? 'memories.cues.cannot' : 'memories.cues.failed'
 }
 
+/** The key of the line under the control that takes a mark off when it did not go through. */
+function replacedErrorKey(code) {
+  return code === 'unknown' ? 'memories.replaced.unknown' : code === 'cannot' ? 'memories.replaced.cannot' : 'memories.replaced.failed'
+}
+
+/** Whether a memory's fields say that a newer memory replaces it (the gateway's `superseded_by`, the address of that memory). */
+function isReplaced(fields) {
+  return fields !== null && typeof fields === 'object' && typeof fields.superseded_by === 'string' && fields.superseded_by !== ''
+}
+
 /** The key of the line under an open memory whose whole text could not be read. */
 function detailErrorKey(code) {
   return code === 'unknown' ? 'memories.detailUnknown' : 'memories.detailFailed'
@@ -62,6 +72,7 @@ function rows(answer) {
     if (m.fields !== null && typeof m.fields === 'object') {
       if (typeof m.fields.kind === 'string') fields.kind = m.fields.kind
       if (typeof m.fields.event_date === 'string') fields.event_date = m.fields.event_date
+      if (isReplaced(m.fields)) fields.superseded_by = m.fields.superseded_by
     }
     return {
       key: keyOf(m.source, m.id),
@@ -158,7 +169,7 @@ function listBody(view) {
  */
 function detail(row, memory) {
   const got = memory !== null && memory !== undefined && typeof memory === 'object' && typeof memory.text === 'string'
-  if (!got) return { text: row.text, whole: false, cut: row.cut, date: row.date, facts: factsOf(row.fields), cues: row.cues.slice() }
+  if (!got) return { text: row.text, whole: false, cut: row.cut, date: row.date, facts: factsOf(row.fields), cues: row.cues.slice(), replaced: isReplaced(row.fields) }
   return {
     text: memory.text,
     whole: true,
@@ -166,6 +177,7 @@ function detail(row, memory) {
     date: typeof memory.date === 'string' ? memory.date : row.date,
     facts: factsOf(memory.fields !== undefined ? memory.fields : row.fields),
     cues: strings(memory.cues),
+    replaced: isReplaced(memory.fields),
   }
 }
 
@@ -184,6 +196,33 @@ function withCues(answer, key, cues) {
   else delete next.cues
   const memories = answer.memories.slice()
   memories[at] = next
+  return Object.assign({}, answer, { memories })
+}
+
+/** The fields without the mark; a memory that is left with none has no `fields` at all (the gateway leaves empty ones out). */
+function withoutMarkFields(fields) {
+  const next = Object.assign({}, fields)
+  delete next.superseded_by
+  return Object.keys(next).length > 0 ? next : null
+}
+
+/** A read memory (the answer of the get call) without its mark; the same value when it is not an object. */
+function withoutMark(memory) {
+  if (memory === null || typeof memory !== 'object') return memory
+  const next = Object.assign({}, memory)
+  const fields = withoutMarkFields(memory.fields)
+  if (fields !== null) next.fields = fields
+  else delete next.fields
+  return next
+}
+
+/** The answer with the mark taken off one row; the same answer when that row is not there. */
+function withoutReplaced(answer, key) {
+  if (!answer || !Array.isArray(answer.memories)) return answer
+  const at = answer.memories.findIndex((m) => isRow(m) && keyOf(m.source, m.id) === key)
+  if (at < 0) return answer
+  const memories = answer.memories.slice()
+  memories[at] = withoutMark(answer.memories[at])
   return Object.assign({}, answer, { memories })
 }
 
@@ -233,6 +272,6 @@ function canSave(stored, draft) {
 }
 
 module.exports = {
-  PAGE: MEMORIES_PAGE, MAX_CUES, keyOf, errorKey, cueErrorKey, detailErrorKey, cueCountKey, emptyKey, rows, stores, multiStore, storeLabel, keepsCues,
+  PAGE: MEMORIES_PAGE, MAX_CUES, keyOf, errorKey, cueErrorKey, replacedErrorKey, isReplaced, withoutMark, withoutReplaced, detailErrorKey, cueCountKey, emptyKey, rows, stores, multiStore, storeLabel, keepsCues,
   summaryOf, paging, searchText, canSearch, listBody, detail, storedCues, withCues, cueText, isFull, canAddCue, addCue, removeCue, sameCues, canSave,
 }

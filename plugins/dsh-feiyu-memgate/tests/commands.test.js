@@ -236,6 +236,19 @@ test('retrieval.hybrid is set like any switch, by full or bare name', async () =
   assert.match((await run('set retrieval.hybrid maybe')).text, /retrieval\.hybrid takes on or off\./)
 })
 
+test('advanced.dateRecall is listed, set by full or bare name and reset', async () => {
+  const { run, writes } = harness()
+  assert.ok((await run('config')).text.includes('advanced.dateRecall = on  (on)'))
+  assert.equal((await run('set advanced.dateRecall off')).text, 'Saved: advanced.dateRecall = off (was on).')
+  assert.equal((await run('set daterecall on')).text, 'Saved: advanced.dateRecall = on (was off).', 'a bare name is enough')
+  assert.equal((await run('reset advanced.dateRecall')).text, 'Reset: advanced.dateRecall is back to its default (on).')
+  assert.deepEqual(writes.map((ops) => [ops[0].op, ops[0].path.join('.'), ops[0].value]), [
+    ['set', 'advanced.dateRecall', false],
+    ['set', 'advanced.dateRecall', true],
+    ['unset', 'advanced.dateRecall', undefined],
+  ])
+})
+
 test('advanced.linkedRecall is listed, set by full or bare name and reset', async () => {
   const { run, writes } = harness()
   assert.ok((await run('config')).text.includes('advanced.linkedRecall = on  (on)'))

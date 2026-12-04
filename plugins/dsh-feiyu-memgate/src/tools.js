@@ -5,7 +5,7 @@
 // memory, a query or a token.
 import { KINDS, validEventDate } from './client.js'
 import { codePointLength, pyStrip } from './query.js'
-import { cleanCues, kindOf, MAX_CUES, MAX_QUERY_CHARS, MAX_REMEMBER_CHARS, REQUEST_CONTEXT, speakerAccount } from './shared.js'
+import { cleanCues, kindOf, MAX_CUES, MAX_QUERY_CHARS, MAX_REPLACE_CHARS, MAX_REMEMBER_CHARS, REQUEST_CONTEXT, speakerAccount } from './shared.js'
 import { localTime } from './time.js'
 
 export const TOOL_REMEMBER = 'memgate_remember'
@@ -56,9 +56,19 @@ export function createTools({ settings, language, client, formatter, blockFormat
       '"wanting something sweet after work", "walking past a convenience store", not "likes ice cream". Do not invent facts.',
   }
 
+  // The argument of advanced.toolReplaces. Model-facing text, English like the rest of the schema; the description was
+  // measured as written, so it is not to be reworded.
+  const REPLACES_PARAMETER = {
+    type: 'string',
+    description:
+      'Optional. Use it only when this memory makes a stored memory untrue (the person moved, changed a habit, replaced a thing). ' +
+      'Copy that stored memory here word for word, exactly as it was shown to you. Leave it out when the old memory is still true, or when you were not shown it.',
+  }
+
   function rememberDefinition() {
     const fields = settings().advanced.toolFields === true
     const cues = settings().advanced.toolCues === true
+    const replaces = settings().advanced.toolReplaces === true
     const properties = {
       text: {
         type: 'string',
@@ -70,6 +80,7 @@ export function createTools({ settings, language, client, formatter, blockFormat
     }
     if (fields) Object.assign(properties, structuredClone(FIELD_PARAMETERS))
     if (cues) properties.cues = structuredClone(CUES_PARAMETER)
+    if (replaces) properties.replaces = structuredClone(REPLACES_PARAMETER)
     return {
       name: TOOL_REMEMBER,
       description:
@@ -117,8 +128,21 @@ export function createTools({ settings, language, client, formatter, blockFormat
             const cues = cleanCues(args?.cues)
             if (cues.length > 0) opts.cues = cues
           }
+          // The quote of the stored memory this one makes untrue: trimmed, and dropped (the memory is still stored) when it is
+          // empty, over the gateway's 500 characters or not a string. The gateway's answer says how many it marked.
+          let replaced = null
+          if (s.advanced.toolReplaces === true) {
+            const quote = typeof args?.replaces === 'string' ? pyStrip(args.replaces) : ''
+            if (quote && codePointLength(quote) <= MAX_REPLACE_CHARS) {
+              opts.replaces = [quote]
+              opts.onReplaced = (count) => { replaced = count }
+            }
+          }
           const status = await c.rememberStatus(text, opts)
-          return REMEMBER_STATUSES.includes(status) && status !== 'invalid' ? outcome(status, t[status]) : outcome('unsure', t.unsure)
+          if (!REMEMBER_STATUSES.includes(status) || status === 'invalid') return outcome('unsure', t.unsure)
+          // Said only for a memory that was saved, and only when the gateway said how many it marked.
+          if (status === 'saved' && replaced !== null) return outcome(status, `${t.saved}${t.gap}${replaced === 0 ? t.replacedNone : replaced === 1 ? t.replacedOne : t.replacedMany.replace('{count}', String(replaced))}`)
+          return outcome(status, t[status])
         } catch (error) {
           // Something broke after the write may have been sent: say so, never claim success.
           log.warn(`feiyu-memgate: remember failed (${kindOf(error)})`)

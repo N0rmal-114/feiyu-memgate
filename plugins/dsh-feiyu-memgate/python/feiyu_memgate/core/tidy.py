@@ -41,6 +41,17 @@ def bigrams(text):
     return {text[i:i + 2] for i in range(len(text) - 1)}
 
 
+def bigram_overlap(a, b):
+    """The character-pair overlap of two texts, 0..1: the Jaccard measure of their bigrams after `normalize`, as
+    `dedupe` measures it (but without its "one contains the other" rule). A text of fewer than two characters has no
+    pairs: the overlap is then 1.0 when the two normalised texts are equal and 0.0 when they are not."""
+    a, b = normalize(a), normalize(b)
+    if len(a) < 2 or len(b) < 2:
+        return 1.0 if a == b else 0.0
+    ga, gb = bigrams(a), bigrams(b)
+    return len(ga & gb) / len(ga | gb)
+
+
 def near_duplicate(a, b, overlap=0.8):
     """True when one text contains the other, or their character bigrams overlap enough."""
     a, b = normalize(a), normalize(b)

@@ -84,6 +84,11 @@ function postCues(fetchImpl, body) {
   return postJson(fetchImpl, MEMORIES_ROUTE, 'memories', { action: 'cues', source: body.source, id: body.id, cues: body.cues })
 }
 
+/** The mark "replaced by a newer memory" taken off one memory: { source, id } -> { ok: true, by: null } or { ok: false, code }. The page never sets a mark. */
+function postReplaced(fetchImpl, body) {
+  return postJson(fetchImpl, MEMORIES_ROUTE, 'memories', { action: 'replaced', source: body.source, id: body.id, by: null })
+}
+
 // Why a report was not sent, as an Error the page can tell from any other.
 function notSent(code) {
   const error = new Error('feedback')
@@ -123,4 +128,4 @@ async function sendFeedback(fetchImpl, endpoint, report) {
   }
 }
 
-module.exports = { getJson, postJson, fetchStatus, fetchChangelog, fetchModels, postModels, tryRecall, fetchCore, postCore, fetchMemories, fetchMemory, postCues, sendFeedback }
+module.exports = { getJson, postJson, fetchStatus, fetchChangelog, fetchModels, postModels, tryRecall, fetchCore, postCore, fetchMemories, fetchMemory, postCues, postReplaced, sendFeedback }

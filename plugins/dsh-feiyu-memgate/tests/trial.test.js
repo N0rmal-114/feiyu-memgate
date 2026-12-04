@@ -61,7 +61,7 @@ test('rows(): every candidate in the order given, with its text, date, score, ta
   const list = plain(trial.rows(ANSWER))
   assert.equal(list.length, ANSWER.candidates.length)
   assert.deepEqual(list.map((row) => row.key), ANSWER.candidates.map((c, index) => 'memories:' + c.id + ':' + index))
-  assert.deepEqual(list[0], { key: 'memories:a:0', id: 'a', source: 'memories', text: 'Drinks oolong', cut: false, date: '2026-11-01', found: 0.612, score: 0.58, moved: true, delivered: true, linked: false, viaCue: false, reason: null, facts: [] })
+  assert.deepEqual(list[0], { key: 'memories:a:0', id: 'a', source: 'memories', text: 'Drinks oolong', cut: false, date: '2026-11-01', found: 0.612, score: 0.58, moved: true, delivered: true, linked: false, byDate: false, viaCue: false, reason: null, facts: [] })
   assert.equal(list[1].linked, true)
   assert.equal(list[1].moved, false)
   assert.deepEqual([list[2].text, list[2].cut, list[2].date], ['x', true, null])
@@ -357,18 +357,18 @@ test('TrialPanel: no candidates says so instead of the summary and the rows; the
 test('the texts: both languages say the same thing, with the same placeholders, and match the specification', () => {
   const dict = plain(shared.internals.dictionaries())
   const keys = Object.keys(dict.en).filter((key) => key.startsWith('trial.'))
-  assert.equal(keys.length, 45) // 42 plus trial.excerpt and trial.excerptSpan, and trial.viaCue
+  assert.equal(keys.length, 46) // 42 plus trial.excerpt and trial.excerptSpan, trial.viaCue and trial.dateAdded
   for (const key of keys) {
     assert.ok(key in dict.zh, key)
     assert.deepEqual([...dict.zh[key].matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort(), [...dict.en[key].matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort(), `${key}: placeholders`)
   }
-  assert.equal(Object.keys(dict.zh).filter((key) => key.startsWith('trial.')).length, 45)
+  assert.equal(Object.keys(dict.zh).filter((key) => key.startsWith('trial.')).length, 46)
   assert.equal(dict.zh['trial.run'], '试一下')
   assert.equal(dict.en['trial.run'], 'Try')
   assert.equal(dict.zh['trial.reason.over_limit'], '超过每次最多 {limit} 条')
   assert.equal(dict.en['trial.summary'], '{found} candidates found, {given} delivered.')
   // The keys the model and the view ask for are all there.
-  const asked = new Set(['trial.intro', 'trial.placeholder', 'trial.inputLabel', 'trial.run', 'trial.busy', 'trial.summary', 'trial.none', 'trial.note', 'trial.partial', 'trial.delivered', 'trial.leftOut', 'trial.linked', 'trial.noText', 'trial.excerpt', 'trial.excerptSpan', 'trial.viaCue'])
+  const asked = new Set(['trial.intro', 'trial.placeholder', 'trial.inputLabel', 'trial.run', 'trial.busy', 'trial.summary', 'trial.none', 'trial.note', 'trial.partial', 'trial.delivered', 'trial.leftOut', 'trial.linked', 'trial.noText', 'trial.excerpt', 'trial.excerptSpan', 'trial.viaCue', 'trial.dateAdded'])
   for (const row of trial.rows(ANSWER)) if (row.reason) asked.add(row.reason.key)
   for (const row of trial.rows(FIELD_ANSWER)) for (const fact of row.facts) asked.add(fact.key)
   assert.equal(dict.en['trial.field.speaker'], 'Said by {who}')
@@ -573,4 +573,35 @@ test('the preview: the found answer holds exactly one row found through a cue, d
   for (const mode of TRIAL_MODES.filter((m) => m !== 'found')) {
     for (const c of trialFor(mode).body.candidates ?? []) assert.ok(!('via' in c), `${mode}: the other modes have no such row`)
   }
+})
+
+// ------------------------------------------------------------------ rows the date stage added
+
+const DATE_ANSWER = {
+  ok: true,
+  stages: [],
+  candidates: [
+    cand('date-1', 'delivered', 0.5, 0.5, { text: 'Walked along the river.', addedBy: 'date_range' }),
+    cand('text-1', 'delivered', 0.7, 0.7, { text: 'A plain memory.' }),
+    cand('link-1', 'delivered', 0.6, 0.6, { text: 'A linked one.', addedBy: 'linked' }),
+  ],
+  more: 0, failed: 0, busy: 0, cut: false, limit: 5,
+}
+
+test('rows(): a candidate the date_range stage added says so on its row; no other value counts', () => {
+  assert.deepEqual(plain(trial.rows(DATE_ANSWER)).map((row) => row.byDate), [true, false, false])
+  assert.deepEqual(plain(trial.rows(DATE_ANSWER)).map((row) => row.linked), [false, false, true])
+})
+
+test('TrialPanel: a row the date stage added has the tag in both languages, the others do not', () => {
+  for (const lang of LANGS) {
+    const { tree, t } = renderPanel({ lang, text: 'last week', saved: done(DATE_ANSWER) })
+    const rows = withClass(tree, 'fmg-trial__row')
+    const tags = (row) => withClass(row, 'fmg-tag').map(textOf)
+    assert.ok(tags(rows[0]).includes(t('trial.dateAdded')), lang)
+    assert.ok(!tags(rows[1]).includes(t('trial.dateAdded')), lang)
+    assert.ok(!tags(rows[2]).includes(t('trial.dateAdded')), lang)
+  }
+  assert.equal(translatorFor('en', shared)('trial.dateAdded'), 'Found by date')
+  assert.equal(translatorFor('zh', shared)('trial.dateAdded'), '按日期带出')
 })

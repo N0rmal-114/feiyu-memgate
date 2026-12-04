@@ -156,6 +156,10 @@ export const PROMPT_TEXTS = Object.freeze({
 const TEXT = {
   zh: {
     saved: '已记住：记忆库收下了这条内容。',
+    gap: '',
+    replacedNone: '没有旧记忆被标记为被取代：没有一条和引用的原话足够接近。',
+    replacedOne: '已把 1 条旧记忆标记为被取代。',
+    replacedMany: '已把 {count} 条旧记忆标记为被取代。',
     skipped: '没有保存：记忆库看过这条内容，判断没有需要记下的东西。',
     limited: '没有保存：今天写入记忆的次数已经用完。',
     unsure: '结果不确定：记忆库没有及时回应，这条可能记住了，也可能没有。不要告诉用户已经记住。',
@@ -171,6 +175,10 @@ const TEXT = {
   },
   en: {
     saved: 'Saved: the memory store accepted it.',
+    gap: ' ',
+    replacedNone: 'No stored memory was marked as replaced: none matched the quote closely enough.',
+    replacedOne: '1 stored memory was marked as replaced.',
+    replacedMany: '{count} stored memories were marked as replaced.',
     skipped: 'Not saved: the memory store looked at it and found nothing worth keeping.',
     limited: "Not saved: today's limit of memory writes is used up.",
     unsure: 'Unknown: the memory store did not answer in time, so this may or may not have been saved. Do not tell the user it was saved.',
@@ -293,6 +301,7 @@ export function createPlugin(ctx, config, deps = {}) {
   let promptLanguage = null // the language of the registered prompt section
   let toolFields = null // advanced.toolFields as the registered memgate_remember was built
   let toolCues = null // advanced.toolCues as the registered memgate_remember was built
+  let toolReplaces = null // advanced.toolReplaces as the registered memgate_remember was built
   // The core memory the gateway last gave (advanced.coreMemory): { key, at, day, items, unsupported }, or null.
   // key says which gateway and account it is from; at and day (the local calendar date) say when.
   let coreCache = null
@@ -441,7 +450,7 @@ export function createPlugin(ctx, config, deps = {}) {
 
   // The settings a gateway is built from; any change restarts it (the account is in its identity table).
   // Recall limits and the language are not among them: they are read per call.
-  const policyOf = (s) => [s.advanced.profile, s.advanced.dailyWrites, s.advanced.redaction, s.advanced.newerFirst, s.advanced.linkedRecall, s.advanced.excerpts, s.advanced.forgetting, speakerAccount(s.advanced), s.advanced.coreMemory, s.advanced.coreAutoPick]
+  const policyOf = (s) => [s.advanced.profile, s.advanced.dailyWrites, s.advanced.redaction, s.advanced.newerFirst, s.advanced.linkedRecall, s.advanced.dateRecall, s.advanced.excerpts, s.advanced.forgetting, speakerAccount(s.advanced), s.advanced.coreMemory, s.advanced.coreAutoPick, s.advanced.toolReplaces]
   function tierKey(s, tier, f) {
     if (tier === 'endpoint') return [s.retrieval.url, s.retrieval.model, s.retrieval.apiKey]
     // The add-on appearing, changing model, restarting its server or going away changes this key.
@@ -1196,6 +1205,7 @@ export function createPlugin(ctx, config, deps = {}) {
     rememberTool: () => {
       toolFields = settings().advanced.toolFields === true
       toolCues = settings().advanced.toolCues === true
+      toolReplaces = settings().advanced.toolReplaces === true
       return ctx.tools.register(rememberDefinition())
     },
     searchTool: () => ctx.tools.register(searchDefinition()),
@@ -1279,8 +1289,8 @@ export function createPlugin(ctx, config, deps = {}) {
     // The prompt section is text fixed at registration: a change of language registers it again,
     // the way a module switch does.
     if (active.has('promptSection') && promptLanguage !== resolveLanguage(s.advanced.language, deps.locale)) setModule('promptSection', false)
-    // The arguments of memgate_remember are part of its definition: a change of advanced.toolFields or advanced.toolCues registers it again.
-    if (active.has('rememberTool') && (toolFields !== (s.advanced.toolFields === true) || toolCues !== (s.advanced.toolCues === true))) setModule('rememberTool', false)
+    // The arguments of memgate_remember are part of its definition: a change of advanced.toolFields, advanced.toolCues or advanced.toolReplaces registers it again.
+    if (active.has('rememberTool') && (toolFields !== (s.advanced.toolFields === true) || toolCues !== (s.advanced.toolCues === true) || toolReplaces !== (s.advanced.toolReplaces === true))) setModule('rememberTool', false)
     for (const name of MODULE_NAMES) setModule(name, s.modules[name])
     setModule('recallState', s.modules.autoRecall && (s.advanced.afterthought || s.advanced.conversationPool || s.advanced.recentPool || excerptsTracked(s)))
     // Switching the recent pool off deletes its file (the only thing that does: a plugin that is disposed or

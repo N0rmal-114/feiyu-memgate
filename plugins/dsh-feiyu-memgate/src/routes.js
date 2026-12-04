@@ -25,7 +25,7 @@ export const TRY_PATH = '/feiyu-memgate/try'
 // The core memory of the settings page (advanced.coreMemory): GET reads what is given to the model at the start
 // of every conversation and why, POST { source, id, mark } is the owner's choice for one memory. Owner only.
 export const CORE_PATH = '/feiyu-memgate/core'
-// The Memories tab of the settings page: POST { action: 'list' | 'get' | 'cues', ... } pages through, reads or re-cues the
+// The Memories tab of the settings page: POST { action: 'list' | 'get' | 'cues' | 'replaced', ... } pages through, reads or re-cues the
 // stored memories (the gateway's manage routes). Owner only; queries and ids travel in the body, never in a URL.
 export const MEMORIES_PATH = '/feiyu-memgate/memories'
 const CHANGELOG_FILE = new URL('../CHANGELOG.md', import.meta.url)
@@ -290,7 +290,7 @@ export function createRoutes({ service, log, status, setup, settings, client, cl
   }
 
   // The body of a Memories tab request with the limits of the client and the gateway, or null: { action: 'list', query?,
-  // source?, offset?, limit? }, { action: 'get', source, id } or { action: 'cues', source, id, cues }. Only the keys of the
+  // source?, offset?, limit? }, { action: 'get', source, id } { action: 'cues', source, id, cues } or { action: 'replaced', source, id, by: null } (the page can only take a mark off). Only the keys of the
   // action are taken; a key that is given must fit (null is not "absent"). Every cue must be one the gateway takes (the
   // client would refuse the list otherwise), so that nothing is dropped behind the owner's back.
   function memoriesRequest(body) {
@@ -317,10 +317,12 @@ export function createRoutes({ service, log, status, setup, settings, client, cl
       }
       return out
     }
-    if (body.action !== 'get' && body.action !== 'cues') return null
+    if (body.action !== 'get' && body.action !== 'cues' && body.action !== 'replaced') return null
     if (!named('source', MAX_SOURCE_CHARS) || !named('id', MAX_ID_CHARS)) return null
     const out = { action: body.action, source: body.source, id: body.id }
     if (body.action === 'get') return out
+    // The page takes a mark off and never sets one: `by` must be null (a memory's address is refused here).
+    if (body.action === 'replaced') return body.by === null ? { ...out, by: null } : null
     if (!Array.isArray(body.cues) || body.cues.length > MAX_CUES || body.cues.some((cue) => cleanCues([cue]).length !== 1)) return null
     return { ...out, cues: body.cues }
   }
@@ -330,10 +332,11 @@ export function createRoutes({ service, log, status, setup, settings, client, cl
     list: new Set(['unsupported', 'failed']),
     get: new Set(['unsupported', 'unknown', 'failed']),
     cues: new Set(['unsupported', 'unknown', 'cannot', 'failed']),
+    replaced: new Set(['unsupported', 'unknown', 'cannot', 'failed']),
   }
 
   // The Memories tab of the settings page. POST only: a query, an id and a cue never travel in a URL. `list` pages through
-  // or searches the stored memories, `get` reads one whole, `cues` replaces its recall cues (an empty list removes them);
+  // or searches the stored memories, `get` reads one whole, `cues` replaces its recall cues (an empty list removes them), `replaced` takes the mark "replaced by a newer memory" off;
   // nothing here changes a memory's text and nothing deletes. It talks to the gateway only. A request that does not fit is
   // refused with 400; what could not be done is a 200 with { ok: false, code }. Owner only. Logs name the kind of failure,
   // never a text, a cue, a query, an id or the account.
@@ -362,10 +365,11 @@ export function createRoutes({ service, log, status, setup, settings, client, cl
           const { action, ...rest } = request
           const result = action === 'list' ? await c.listMemories({ speaker, ...rest })
             : action === 'get' ? await c.getMemory({ speaker, ...rest })
-              : await c.setCues({ speaker, ...rest })
+              : action === 'cues' ? await c.setCues({ speaker, ...rest })
+                : await c.setReplaced({ speaker, ...rest })
           if (result?.ok !== true) return send(200, { ok: false, code: MEMORIES_CODES[action].has(result?.code) ? result.code : 'failed' })
           if (action === 'list') return send(200, { ok: true, memories: result.memories, total: result.total, offset: result.offset, stores: result.stores })
-          send(200, action === 'get' ? { ok: true, memory: result.memory } : { ok: true, cues: result.cues })
+          send(200, action === 'get' ? { ok: true, memory: result.memory } : action === 'cues' ? { ok: true, cues: result.cues } : { ok: true, by: null })
         } catch (error) {
           log.warn(`feiyu-memgate: memories failed (${kindOf(error)})`)
           if (!res.headersSent) send(200, { ok: false, code: 'failed' })

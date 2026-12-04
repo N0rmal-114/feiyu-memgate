@@ -1218,3 +1218,83 @@ test('explainRecall: a row found through a cue carries via "cue"; any other valu
     for (const c of candidates.slice(1)) assert.ok(!('via' in c), c.id)
     assert.equal(candidates.length, 6)
   }))
+
+// ------------------------------------------------------------------ replaced memories
+
+test('rememberStatus: opts.replaces is sent as the message "replaces"; the answer\'s "replaced" count goes to opts.onReplaced, only when the write was taken', async () => {
+  const counts = []
+  await withServer((req, res) => json(res, 200, { status: 'ok', replaced: 2 }), async (client, server) => {
+    assert.equal(await client.rememberStatus('The user lives in Hangzhou now', { replaces: ['  The user lives in Beijing '], onReplaced: (n) => counts.push(n) }), 'saved')
+    assert.deepEqual(server.requests[0].json.messages[0].replaces, ['The user lives in Beijing'], 'trimmed')
+    assert.equal(server.requests[0].url, '/v1/remember')
+    // Unusable quotes are dropped and the memory is still sent; at most three are kept.
+    await client.rememberStatus('a', { replaces: [5, '', '   ', 'x'.repeat(501), 'one', 'one', 'two', 'three', 'four'] })
+    assert.deepEqual(server.requests[1].json.messages[0].replaces, ['one', 'two', 'three'])
+    for (const replaces of [undefined, null, [], [''], 'quote', 7, {}]) {
+      await client.rememberStatus('b', { replaces })
+      assert.ok(!('replaces' in server.requests.at(-1).json.messages[0]), JSON.stringify(replaces))
+    }
+  })
+  assert.deepEqual(counts, [2])
+  const seen = []
+  const answers = [{ status: 'ok' }, { status: 'ok', replaced: 0 }, { status: 'ok', replaced: -1 }, { status: 'ok', replaced: 1.5 }, { status: 'ok', replaced: '1' }, { status: 'skipped', replaced: 1 }]
+  let n = 0
+  await withServer((req, res) => json(res, 200, answers[n++]), async (client) => {
+    for (let i = 0; i < answers.length; i += 1) await client.rememberStatus('x', { replaces: ['q'], onReplaced: (c) => seen.push(c) })
+  })
+  assert.deepEqual(seen, [0], 'no count, a bad count, or a write that was not stored: no call; a real 0 is a count')
+  const failed = []
+  await withServer((req, res) => json(res, 503, { error: 'busy', code: 'busy' }), async (client) => {
+    assert.notEqual(await client.rememberStatus('x', { replaces: ['q'], onReplaced: (c) => failed.push(c) }), 'saved')
+  })
+  assert.deepEqual(failed, [])
+})
+
+test('setReplaced: POST /v1/memories/replaced; by is the new memory or null for taking the mark off; the answer is the mark now stored', () =>
+  withServer((req, res, entry) => json(res, 200, { status: 'ok', superseded_by: entry.json.by }), async (client, server) => {
+    assert.deepEqual(await client.setReplaced({ speaker: 'dsh:local', source: 'memories', id: 'm-1', by: null }), { ok: true, by: null })
+    const [req] = server.requests
+    assert.equal(req.method, 'POST')
+    assert.equal(req.url, '/v1/memories/replaced')
+    assert.equal(req.headers.authorization, `Bearer ${TOKEN}`)
+    assert.deepEqual(req.json, { speaker: 'dsh:local', source: 'memories', id: 'm-1', by: null })
+    assert.deepEqual(await client.setReplaced({ speaker: 'dsh:local', source: 'memories', id: 'm-1', by: 'm-2' }), { ok: true, by: 'm-2' })
+    assert.equal(server.requests[1].json.by, 'm-2')
+  }))
+
+test("setReplaced: the gateway's 404 unknown_memory is unknown, its 409 unsupported is cannot, 403, 404 and 405 of the route are unsupported, the rest failed; a bad request is not sent", async () => {
+  const ask = (client) => client.setReplaced({ speaker: 'dsh:local', source: 'memories', id: 'm-1', by: null, timeoutMs: 1500 })
+  const cases = [
+    [404, 'unknown_memory', 'unknown'], [409, 'unsupported', 'cannot'],
+    [403, 'forbidden', 'unsupported'], [404, 'not_found', 'unsupported'], [404, null, 'unsupported'], [405, 'method_not_allowed', 'unsupported'],
+    [409, 'something_else', 'failed'], [400, 'bad_id', 'failed'], [401, 'unauthorized', 'failed'], [502, 'backend_unavailable', 'failed'], [503, 'busy', 'failed'],
+  ]
+  for (const [status, code, expected] of cases) {
+    await withServer((req, res) => json(res, status, code === null ? 'not json' : { error: 'x', code }), async (client) => {
+      assert.deepEqual(await ask(client), { ok: false, code: expected }, `${status} ${code}`)
+    })
+  }
+  for (const body of [{}, { status: 'no', superseded_by: null }, { status: 'ok' }, { status: 'ok', superseded_by: 5 }, 'not json']) {
+    await withServer((req, res) => json(res, 200, body), async (client) => {
+      assert.deepEqual(await ask(client), { ok: false, code: 'failed' }, JSON.stringify(body))
+    })
+  }
+  await withServer((req) => req.socket.destroy(), async (client) => {
+    assert.deepEqual(await ask(client), { ok: false, code: 'failed' })
+  })
+  await withServer((req, res) => json(res, 200, { status: 'ok', superseded_by: null }), async (client, server) => {
+    const good = { speaker: 'dsh:local', source: 'memories', id: 'm-1', by: null }
+    const refused = [{ speaker: undefined }, { speaker: '' }, { source: '' }, { source: 5 }, { id: '' }, { id: 'i'.repeat(513) }, { by: '' }, { by: 5 }, { by: undefined }, { by: 'b'.repeat(513) }, { by: 'm-1' }]
+    for (const extra of refused) assert.deepEqual(await client.setReplaced({ ...good, ...extra }), { ok: false, code: 'failed' }, JSON.stringify(extra))
+    assert.equal(server.requests.length, 0)
+  })
+  assert.deepEqual(await createClient({}).setReplaced({ speaker: 'dsh:local', source: 'memories', id: 'm-1', by: null }), { ok: false, code: 'failed' })
+})
+
+test('listMemories and getMemory keep the field superseded_by of a replaced memory', async () => {
+  const memory = { source: 'memories', id: 'm-1', text: 'Lives in Beijing', length: 16, fields: { kind: 'event', superseded_by: 'm-2' } }
+  await withServer((req, res) => json(res, 200, req.url === '/v1/memories/get' ? { memory } : { memories: [memory], total: 1, offset: 0, stores: [STORE] }), async (client) => {
+    assert.equal((await client.listMemories({ speaker: 'dsh:local' })).memories[0].fields.superseded_by, 'm-2')
+    assert.equal((await client.getMemory({ speaker: 'dsh:local', source: 'memories', id: 'm-1' })).memory.fields.superseded_by, 'm-2')
+  })
+})

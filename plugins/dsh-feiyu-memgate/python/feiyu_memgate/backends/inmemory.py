@@ -11,6 +11,7 @@ of adjacent characters in it (`tidy.term_factor`).
 
 The record fields of a memory (model.FIELDS) are kept in a second mapping beside `_items`, which keeps its
 (text, date) shape; `find` returns them in `Hit.fields` and `records()` / `record(ref)` with the memory.
+`set_fields(ref, changes)` changes named fields of one memory and nothing else (base.py).
 
 Recall cues (`stores_cues`): the cues of a memory (put(..., cues=...), a message key "cues") are kept in a third
 mapping and come back as "cues" in `records()` / `record(ref)`. Replacing a ref replaces its cues (none given:
@@ -35,8 +36,8 @@ from ..core.tidy import PreparedQuery, gram_weights, terms
 from ..errors import BackendError
 from ..registry import register
 from ..model import AUDIENCES, Hit, clean_fields
-from .base import (MemoryBackend, cue_list, cue_search_options, message_cues, message_date, message_fields,
-                   new_receipt, new_ref, receipt_ref, require_writable)
+from .base import (MemoryBackend, cue_list, cue_search_options, dated_args, field_changes, make_hit, memory_day,
+                   message_cues, message_date, message_fields, new_receipt, new_ref, receipt_ref, require_writable)
 
 
 @register("backend", "inmemory")
@@ -114,6 +115,26 @@ class InMemoryBackend(MemoryBackend):
                     self._cue_frequency.update(terms(cue))
             return True
 
+    def set_fields(self, ref, changes, timeout=None, ctl=None):
+        """Change the named record fields of the stored memory `ref`: a string sets one, None removes it (see
+        base.py); the text, date and cues stay. True when the memory exists, False (nothing changed) when not."""
+        require_writable(self)
+        changes = field_changes(changes)
+        with self._lock:
+            if ref not in self._items:
+                return False
+            fields = dict(self._fields.get(ref, {}))
+            for name, value in changes.items():
+                if value is None:
+                    fields.pop(name, None)
+                else:
+                    fields[name] = value
+            if fields:
+                self._fields[ref] = fields
+            else:
+                self._fields.pop(ref, None)
+            return True
+
     def _forget_cues(self, ref):
         """Take the cues of the memory `ref` (if any) away and out of the counts. Under the lock."""
         for cue in self._cues.pop(ref, ()):
@@ -159,6 +180,22 @@ class InMemoryBackend(MemoryBackend):
             return None
         with self._lock:
             return [ref for ref in self._items if ref.startswith(prefix)]
+
+    def dated(self, start, end, limit, timeout=None, ctl=None):
+        """The memories whose day lies in `start`..`end` ("YYYY-MM-DD", both included), newest day first, a tie in
+        the order of the ref, at most `limit` (1 to 50), as Hit objects with a score of 0.0 (see base.py). Nothing
+        here can run out of time, so `timeout` and `ctl` are not used."""
+        start, end, limit = dated_args(start, end, limit)
+        with self._lock:
+            found = []
+            for ref, (text, date) in self._items.items():
+                fields = self._fields.get(ref)
+                day = memory_day(date, fields)
+                if day is not None and start <= day <= end:
+                    found.append((day, ref, text, date, dict(fields or {})))
+        found.sort(key=lambda row: row[1])  # the ref order first; the sort by day below is stable
+        found.sort(key=lambda row: row[0], reverse=True)
+        return [make_hit(ref, 0.0, text, date, {}, fields) for _day, ref, text, date, fields in found[:limit]]
 
     def search_by_cues(self, on):
         """Switch searching by cues on or off (a hybrid store does it for its keyword child). Off searches the

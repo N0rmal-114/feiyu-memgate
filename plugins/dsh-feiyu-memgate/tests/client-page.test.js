@@ -137,6 +137,21 @@ test('the page script carries advanced.linkedRecall right after skipRepeats: a s
   assert.equal(zh['h.advanced.linkedRecall'], row.help.zh)
 })
 
+test('the page script carries advanced.dateRecall right after linkedRecall: a switch that is on, with both languages', () => {
+  const advanced = plain(load().internals.FIELDS).find((g) => g.group === 'advanced').fields
+  const keys = advanced.map((f) => f.key)
+  assert.equal(keys[keys.indexOf('linkedRecall') + 1], 'dateRecall')
+  const row = advanced.find((f) => f.key === 'dateRecall')
+  assert.deepEqual([row.kind, row.default, row.label.en, row.label.zh], ['boolean', true, 'Recall by date phrase', '按日期说法召回'])
+  const { en, zh } = plain(load().internals.dictionaries())
+  assert.equal(en['f.advanced.dateRecall'], row.label.en)
+  assert.equal(zh['f.advanced.dateRecall'], row.label.zh)
+  assert.equal(en['h.advanced.dateRecall'], row.help.en)
+  assert.equal(zh['h.advanced.dateRecall'], row.help.zh)
+  const text = fs.readFileSync(new URL('../client/src/layout.cjs', import.meta.url), 'utf8')
+  assert.match(text, /'advanced\.linkedRecall', 'advanced\.dateRecall', 'advanced\.excerpts'/, 'in the recall details group, after linkedRecall')
+})
+
 test('the page script carries the four chat settings with their kinds, defaults and range', () => {
   const table = plain(load().internals.FIELDS)
   const advanced = table.find((g) => g.group === 'advanced').fields
@@ -811,7 +826,7 @@ test('a changed setting shows the Changed tag and a Reset that calls reset(key);
 
 test('an experimental setting shows the Experimental tag, in both languages; the others do not', () => {
   const experimental = ALL_FIELDS.filter((f) => f.experimental).map((f) => f.k)
-  assert.deepEqual(experimental.sort(), ['advanced.afterthought', 'advanced.conversationPool', 'advanced.coreAutoPick', 'advanced.coreMemory', 'advanced.recentPool', 'advanced.relevanceCheck', 'advanced.toolCues'])
+  assert.deepEqual(experimental.sort(), ['advanced.afterthought', 'advanced.conversationPool', 'advanced.coreAutoPick', 'advanced.coreMemory', 'advanced.recentPool', 'advanced.relevanceCheck', 'advanced.toolCues', 'advanced.toolReplaces'])
   for (const lang of LANGS) {
     for (const field of ALL_FIELDS) {
       const tags = withClass(renderRow(field.k, { lang }), 'fmg-tag').map(textOf)
@@ -1655,10 +1670,10 @@ test('no element has a style prop except the inner bar of a progress bar', () =>
   assert.ok(bars > 0, 'the check saw at least one progress bar')
 })
 
-test('the page script carries advanced.excerpts right after linkedRecall, with both languages, and the form shows it with the recall switches', () => {
+test('the page script carries advanced.excerpts right after dateRecall, with both languages, and the form shows it with the recall switches', () => {
   const advanced = plain(load().internals.FIELDS).find((g) => g.group === 'advanced').fields
   const keys = advanced.map((f) => f.key)
-  assert.equal(keys[keys.indexOf('linkedRecall') + 1], 'excerpts')
+  assert.equal(keys[keys.indexOf('dateRecall') + 1], 'excerpts')
   const row = advanced.find((f) => f.key === 'excerpts')
   assert.deepEqual([row.kind, row.default, row.label.en, row.label.zh], ['boolean', true, 'Deliver an excerpt of a memory that is too long to give whole', '长记忆交一段节选'])
   const { en, zh } = plain(load().internals.dictionaries())
@@ -1667,7 +1682,7 @@ test('the page script carries advanced.excerpts right after linkedRecall, with b
   assert.equal(en['h.advanced.excerpts'], row.help.en)
   assert.equal(zh['h.advanced.excerpts'], row.help.zh)
   const text = fs.readFileSync(new URL('../client/src/layout.cjs', import.meta.url), 'utf8')
-  assert.match(text, /'advanced\.linkedRecall', 'advanced\.excerpts', 'advanced\.skipRepeats'/, 'in the recall details group, next to linkedRecall')
+  assert.match(text, /'advanced\.dateRecall', 'advanced\.excerpts', 'advanced\.skipRepeats'/, 'in the recall details group, next to dateRecall')
   for (const lang of ['en', 'zh']) {
     assert.ok(textOf(renderTab('advanced', { lang, open: { tuning: true } })).includes(row.label[lang]), lang)
   }

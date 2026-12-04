@@ -21,7 +21,7 @@
 //   - JSON.parse reads 3.0 as the integer 3 and rejects NaN/Infinity, which Python accepts or
 //     treats as a float; the gateway sends neither.
 import { codePointLength, pyStrip } from './query.js'
-import { MAX_CUES, cleanCues, cleanExcerpt } from './shared.js'
+import { MAX_CUES, cleanCues, cleanExcerpt, cleanReplaces } from './shared.js'
 
 const MAX_QUERY_CHARS = 500 // gateway limit for /v1/recall
 const MAX_REMEMBER_CHARS = 4000 // gateway limit per message for /v1/remember
@@ -37,7 +37,7 @@ const MAX_CONTEXT_VALUE_CHARS = 200 // gateway limit of a context string value's
 const CHANNEL = /^[a-z0-9][a-z0-9_.:-]{0,63}$/
 const ORIGINS = ['said', 'tool', 'curated', 'derived']
 export const KINDS = ['identity', 'preference', 'event', 'plan', 'entity']
-const FIELD_KEYS = ['speaker', 'about', 'channel', 'audience', 'origin', 'event_date', 'kind'] // the keys of a row's "fields"
+const FIELD_KEYS = ['speaker', 'about', 'channel', 'audience', 'origin', 'event_date', 'kind', 'superseded_by'] // the keys of a row's "fields"
 const MAX_RESPONSE_BYTES = 256 * 1024
 const MAX_ERROR_BYTES = 4096
 
@@ -143,6 +143,9 @@ function cleanMessages(messages) {
     // Recall cues: unusable ones are dropped here (the gateway would refuse the whole list); none left, no key.
     const cues = cleanCues(m.cues)
     if (cues.length > 0) item.cues = cues
+    // Replaced memories: the same, unusable quotes are dropped. Only advanced.toolReplaces ever puts this key in a message.
+    const replaces = cleanReplaces(m.replaces)
+    if (replaces.length > 0) item.replaces = replaces
     clean.push(item)
   }
   return clean
@@ -449,7 +452,9 @@ export function createClient({ url, token, fetch: fetchImpl = globalThis.fetch, 
     }
   }
 
-  async function rememberMessages(messages, { timeoutMs = 12000, signal, context } = {}) {
+  // opts.onReplaced(n): called with the answer's "replaced" (how many stored memories were marked as replaced, 0 or more)
+  // when the write was taken and the answer has the count; never otherwise.
+  async function rememberMessages(messages, { timeoutMs = 12000, signal, context, onReplaced } = {}) {
     try {
       const clean = cleanMessages(messages)
       if (clean === null) {
@@ -457,7 +462,10 @@ export function createClient({ url, token, fetch: fetchImpl = globalThis.fetch, 
         return 'failed'
       }
       const [data, outcome] = await request('POST', '/v1/remember', withContext({ messages: clean }, context, 'remember'), timeoutMs, 'remember', signal, true)
-      if (outcome === OK) return data.status === 'ok' ? 'saved' : data.status === 'skipped' ? 'skipped' : 'unsure'
+      if (outcome === OK) {
+        if (data.status === 'ok' && typeof onReplaced === 'function' && Number.isInteger(data.replaced) && data.replaced >= 0) onReplaced(data.replaced)
+        return data.status === 'ok' ? 'saved' : data.status === 'skipped' ? 'skipped' : 'unsure'
+      }
       return outcome === UNSURE ? 'unsure' : outcome === LIMITED ? 'limited' : 'failed'
     } catch {
       return 'failed'
@@ -468,7 +476,8 @@ export function createClient({ url, token, fetch: fetchImpl = globalThis.fetch, 
   // gateway uses to date the memory. Not a Python option: the Python client's remember() takes no time.
   // opts.speaker, opts.origin, opts.kind, opts.eventDate: the message's own "speaker", "origin", "kind" and
   // "event_date" when given; the gateway checks them as cleanMessages does. opts.cues: a list of recall cues
-  // (shared.js cleanCues), sent as the message's "cues" when any is usable.
+  // (shared.js cleanCues), sent as the message's "cues" when any is usable. opts.replaces: quotes of stored memories this
+  // one makes untrue (shared.js cleanReplaces), sent as "replaces"; opts.onReplaced is told the count the gateway answers.
   async function rememberStatus(text, opts) {
     if (typeof text !== 'string' || !pyStrip(text)) return 'failed'
     const message = { role: 'user', content: text }
@@ -480,6 +489,8 @@ export function createClient({ url, token, fetch: fetchImpl = globalThis.fetch, 
     // Recall cues: cleaned here (unusable ones dropped, the first six kept); none left, no key.
     const cues = cleanCues(opts?.cues)
     if (cues.length > 0) message.cues = cues
+    const replaces = cleanReplaces(opts?.replaces)
+    if (replaces.length > 0) message.replaces = replaces
     return rememberMessages([message], opts)
   }
 
@@ -654,6 +665,26 @@ export function createClient({ url, token, fetch: fetchImpl = globalThis.fetch, 
     }
   }
 
+  // POST /v1/memories/replaced: marks one memory as replaced by another of the same store (`by`: its address), or takes the
+  // mark off (`by: null`). { ok: true, by } (the mark now stored: an address or null) or { ok: false, code }: 'unknown' (404
+  // unknown_memory), 'cannot' (the gateway's 409 unsupported: a store that keeps no fields), 'unsupported' (403, 404 or 405
+  // of the route), 'failed'. A request the gateway would refuse is not sent. The Memories tab only ever takes a mark off.
+  async function setReplaced({ speaker, source, id, by, timeoutMs = 12000, signal } = {}) {
+    try {
+      if (!validSpeaker(speaker)) return notSent('replaced', 'bad speaker')
+      if (!validAddress(source, id)) return notSent('replaced', 'bad source or id')
+      if (by !== null && (typeof by !== 'string' || !by || codePointLength(by) > MAX_ID_CHARS || by === id)) return notSent('replaced', 'bad by')
+      const [data, , status, code] = await request('POST', '/v1/memories/replaced', { speaker, source, id, by }, timeoutMs, 'replaced', signal, true)
+      if (status === 404 && code === 'unknown_memory') return { ok: false, code: 'unknown' }
+      if (status === 409 && code === 'unsupported') return { ok: false, code: 'cannot' }
+      if (status === 403 || status === 404 || status === 405) return { ok: false, code: 'unsupported' }
+      if (!data || data.status !== 'ok' || !(data.superseded_by === null || typeof data.superseded_by === 'string')) return { ok: false, code: 'failed' }
+      return { ok: true, by: data.superseded_by }
+    } catch {
+      return { ok: false, code: 'failed' }
+    }
+  }
+
   // GET /healthz needs no token and none is sent. null when the gateway does not answer 200.
   async function health({ deep = false, timeoutMs = 2000, signal } = {}) {
     try {
@@ -664,5 +695,5 @@ export function createClient({ url, token, fetch: fetchImpl = globalThis.fetch, 
     }
   }
 
-  return { configured, recallDetail, explainRecall, rememberStatus, rememberMessages, reportUsed, standing, markCore, listMemories, getMemory, setCues, health }
+  return { configured, recallDetail, explainRecall, rememberStatus, rememberMessages, reportUsed, standing, markCore, listMemories, getMemory, setCues, setReplaced, health }
 }

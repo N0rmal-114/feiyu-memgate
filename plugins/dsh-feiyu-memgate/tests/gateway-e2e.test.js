@@ -307,3 +307,113 @@ test('real gateway, generated configuration: the owner lists, searches and reads
     fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
   }
 })
+
+// ------------------------------------------------------------------ recall by date phrase
+
+// The generated configuration, served by the real gateway; fn gets a client and the output so far.
+async function withGeneratedGateway(advanced, fn) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-memgate-e2e-dates-'))
+  const port = await freePort()
+  const settings = readConfig({ advanced: { redaction: false, ...advanced } })
+  const { text, env } = gatewayConfig({ port, dataDir: dir, settings })
+  const configPath = path.join(dir, 'gateway.toml')
+  fs.writeFileSync(configPath, text)
+  const code = `import sys; sys.path.insert(0, ${JSON.stringify(path.resolve(SRC))}); from feiyu_memgate.cli import main; sys.exit(main())`
+  const child = spawn(PYTHON, ['-I', '-B', '-c', code, 'serve', '--config', configPath], {
+    env: { ...process.env, ...env, [TOKEN_ENV]: TOKEN, [IDENTITY_KEY_ENV]: 'cd'.repeat(32), PYTHONIOENCODING: 'utf-8' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  })
+  let output = ''
+  child.stdout.on('data', (d) => { output += d })
+  child.stderr.on('data', (d) => { output += d })
+  let exited = false
+  child.on('exit', () => { exited = true })
+  child.on('error', (error) => { exited = true; output += `could not start ${PYTHON}: ${error.message}\n` })
+  const client = createClient({ url: `http://127.0.0.1:${port}`, token: TOKEN })
+  try {
+    let health = null
+    for (let i = 0; i < 100 && !health && !exited; i++) {
+      health = await client.health({ timeoutMs: 500 })
+      if (!health) await sleep(150)
+    }
+    assert.ok(health, 'the gateway did not come up with the generated configuration:\n' + output.slice(0, 2000))
+    return await fn(client)
+  } finally {
+    if (!exited) {
+      child.kill()
+      await new Promise((resolve) => (exited ? resolve() : child.once('exit', resolve)))
+    }
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  }
+}
+
+// A message that names a past period brings a memory of that period that the keyword lookup does not find.
+// The memory is dated seven days ago, which is always inside "last week"; its words share nothing with the question.
+test('real gateway, keyword store: a past period named in the message brings its memory, and with advanced.dateRecall off it does not', { skip: HYBRID_SKIP, timeout: 120000 }, async () => {
+  const stamp = new Date(Date.now() - 7 * 86400000)
+  const pad = (n) => String(n).padStart(2, '0')
+  const offset = -stamp.getTimezoneOffset()
+  const time = `${stamp.getFullYear()}-${pad(stamp.getMonth() + 1)}-${pad(stamp.getDate())}T12:00:00${offset < 0 ? '-' : '+'}${pad(Math.floor(Math.abs(offset) / 60))}:${pad(Math.abs(offset) % 60)}`
+  const memory = 'Walked the spaniel along the river path'
+  const question = 'what did I do last week'
+  const speaker = 'dsh:local'
+  const found = async (advanced) => withGeneratedGateway(advanced, async (client) => {
+    assert.equal(await client.rememberStatus(memory, { speaker, time }), 'saved')
+    // The question shares no word with the memory, so only the date stage can bring it; an unrelated word proves the store is searchable.
+    let ready = null
+    for (let i = 0; i < 40 && !ready?.results.length; i++) {
+      ready = await client.recallDetail('spaniel river', { speaker })
+      if (!ready?.results.length) await sleep(250)
+    }
+    assert.ok(ready?.results.length, 'the memory is stored and searchable')
+    const detail = await client.recallDetail(question, { speaker })
+    return (detail?.results ?? []).map((r) => r.text)
+  })
+  assert.deepEqual(await found({ dateRecall: false }), [], 'off: the keyword lookup finds nothing')
+  assert.deepEqual(await found({}), [memory], 'on (the default): the memory of that week comes')
+})
+
+// ------------------------------------------------------------------ replaced memories
+
+// The newer memory shares no word with the question, so only the superseded stage can bring it, and it stands directly before the old one.
+test('real gateway, keyword store, advanced.toolReplaces on: remember A, remember B with replaces = A\'s text, recall something that finds A: B comes directly before A; taking the mark off brings A alone', { skip: HYBRID_SKIP, timeout: 120000 }, async () => {
+  const older = 'The user lives in Beijing, in a flat near the Drum Tower'
+  const newer = 'From November 2026 the user lives in Hangzhou by the lake'
+  const speaker = 'dsh:local'
+  const question = 'Beijing Drum Tower flat'
+  const recalled = async (client) => {
+    let detail = null
+    for (let i = 0; i < 40 && !detail?.results.length; i++) {
+      detail = await client.recallDetail(question, { speaker })
+      if (!detail?.results.length) await sleep(250)
+    }
+    return (detail?.results ?? []).map((r) => r.text)
+  }
+  await withGeneratedGateway({ toolReplaces: true }, async (client) => {
+    assert.equal(await client.rememberStatus(older, { speaker, origin: 'tool' }), 'saved')
+    assert.deepEqual(await recalled(client), [older], 'before the mark: the old memory alone')
+    const counts = []
+    assert.equal(await client.rememberStatus(newer, { speaker, origin: 'tool', replaces: [older], onReplaced: (n) => counts.push(n) }), 'saved')
+    assert.deepEqual(counts, [1], 'the gateway marked one memory')
+    assert.deepEqual(await recalled(client), [newer, older], 'the newer memory directly before the older one, nothing hidden')
+    const listed = await client.listMemories({ speaker })
+    assert.equal(listed.ok, true, JSON.stringify(listed))
+    const marked = listed.memories.find((m) => m.text === older)
+    const other = listed.memories.find((m) => m.text === newer)
+    assert.equal(marked.fields.superseded_by, other.id, 'the owner view shows the mark')
+    assert.equal((await client.getMemory({ speaker, source: marked.source, id: marked.id })).memory.fields.superseded_by, other.id)
+    assert.deepEqual(await client.setReplaced({ speaker, source: marked.source, id: marked.id, by: null }), { ok: true, by: null })
+    assert.deepEqual(await recalled(client), [older], 'the mark is off: the old memory alone again')
+    assert.equal((await client.getMemory({ speaker, source: marked.source, id: marked.id })).memory.fields?.superseded_by, undefined)
+    assert.deepEqual(await client.setReplaced({ speaker, source: marked.source, id: 'no-such-id', by: null }), { ok: false, code: 'unknown' })
+  })
+  // Without the switch the client has no replace = true: the quote is ignored there, the memory is stored, nothing is marked.
+  await withGeneratedGateway({}, async (client) => {
+    assert.equal(await client.rememberStatus(older, { speaker, origin: 'tool' }), 'saved')
+    const counts = []
+    assert.equal(await client.rememberStatus(newer, { speaker, origin: 'tool', replaces: [older], onReplaced: (n) => counts.push(n) }), 'saved')
+    assert.deepEqual(counts, [], 'no count: the gateway did not act on it')
+    assert.deepEqual(await recalled(client), [older])
+  })
+})

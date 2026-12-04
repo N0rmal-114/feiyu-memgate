@@ -226,7 +226,13 @@ export function gatewayConfig({ port, dataDir, settings, facts = {}, utcOffsetHo
   if (policy.newerFirst) stages.push('newer_first')
   // linked comes after the score lines and newer_first, before fill_text (DEFAULT_STAGES in core/stages.py).
   if (policy.linkedRecall) stages.push('linked')
-  // record_audience right after linked (after newer_first or relative_score when those are off), before fill_text.
+  // date_range right after linked, before record_audience; the gateway's defaults are the measured ones, only the local day is passed.
+  if (policy.dateRecall !== false) stages.push({ type: 'date_range', utc_offset_hours: utcOffsetHours })
+  // superseded right after date_range (after linked, newer_first or relative_score when those are off): the memory that
+  // replaces a marked one stands directly before it. Always there, no setting: with no mark it changes nothing, and
+  // marks can also come from the gateway's own command line.
+  stages.push('superseded')
+  // record_audience right after superseded, before fill_text.
   stages.push('record_audience')
   stages.push('fill_text', 'drop_oversize')
   if (policy.redaction) stages.push('redact')
@@ -243,6 +249,8 @@ export function gatewayConfig({ port, dataDir, settings, facts = {}, utcOffsetHo
   // manage: the settings page's Memories tab (list, read and re-cue stored memories, owner only at the gateway too).
   const client = { token_env: TOKEN_ENV, recall: [STORE_NAME], write: STORE_NAME, explain: true, manage: true, platforms: ['dsh'], only_for: [OWNER] }
   if (policy.dailyWrites > 0) client.daily_writes = policy.dailyWrites
+  // advanced.toolReplaces: the gateway acts on a message's "replaces" only for a client with replace = true.
+  if (policy.toolReplaces === true) client.replace = true
   // Core memory (advanced.coreMemory): the client may read the core and edit the owner's marks. The gateway
   // itself checks the rest (an owner audience, the identity table, the platforms) and refuses to start otherwise.
   if (policy.coreMemory) {

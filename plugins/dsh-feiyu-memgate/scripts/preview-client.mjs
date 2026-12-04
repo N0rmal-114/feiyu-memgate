@@ -81,7 +81,7 @@ function changelog() {
 
 // The owner's marks of the made-up core memory, per mode: { [mode]: { [id]: 'add' | 'remove' | 'none' } }.
 const coreMarks = {}
-// The cues the owner saved on the made-up stored memories, per mode: { [mode]: { cues: { [id]: [...] } } }.
+// The cues the owner saved and the marks they took off the made-up stored memories, per mode: { [mode]: { cues: { [id]: [...] }, marks?: { [id]: null } } }.
 const memoriesKept = {}
 const MAX_BODY = 8 * 1024
 

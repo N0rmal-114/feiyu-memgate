@@ -322,13 +322,14 @@ export function preStepPayload({ text = 'What tea do I like in the morning?', me
  * handler can be replaced; calls are recorded for assertions.
  */
 export function fakeClients(handlers = {}) {
-  const calls = { created: [], recall: [], explain: [], remember: [], rememberMessages: [], standing: [], markCore: [], listMemories: [], getMemory: [], setCues: [] }
+  const calls = { created: [], recall: [], explain: [], remember: [], rememberMessages: [], standing: [], markCore: [], listMemories: [], getMemory: [], setCues: [], setReplaced: [] }
   const h = {
     standing: async () => ({ ok: true, day: '2026-11-28', core: [] }),
     markCore: async (entries) => ({ ok: true, changed: Array.isArray(entries) ? entries.length : 0 }),
     listMemories: async () => ({ ok: true, memories: [], total: 0, offset: 0, stores: [] }),
     getMemory: async () => ({ ok: false, code: 'unknown' }),
     setCues: async (opts) => ({ ok: true, cues: Array.isArray(opts?.cues) ? opts.cues : [] }),
+    setReplaced: async (opts) => ({ ok: true, by: opts?.by ?? null }),
     recall: async () => ({ results: [], more: 0, failed: 0, busy: 0 }),
     explain: async () => ({ ok: true, stages: [], candidates: [], more: 0, failed: 0, busy: 0, cut: false }),
     remember: async () => 'saved',
@@ -374,6 +375,10 @@ export function fakeClients(handlers = {}) {
       setCues: (opts) => {
         calls.setCues.push({ opts })
         return h.setCues(opts)
+      },
+      setReplaced: (opts) => {
+        calls.setReplaced.push({ opts })
+        return h.setReplaced(opts)
       },
       reportUsed: async () => false,
       health: async () => ({ status: 'ok' }),

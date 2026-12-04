@@ -47,6 +47,7 @@ function TrialRow(props) {
       row.excerpt ? h('span', null, t('trial.excerptSpan', row.excerpt)) : null,
       row.reason ? h('span', { className: 'fmg-trial__reason' }, t(row.reason.key, row.reason.values)) : null,
       row.linked ? h(Tag, { tone: 'sea' }, t('trial.linked')) : null,
+      row.byDate ? h(Tag, { tone: 'sea' }, t('trial.dateAdded')) : null,
       row.viaCue ? h(Tag, { tone: 'sea' }, t('trial.viaCue')) : null,
       action),
     action && error ? h('p', { className: 'fmg-row__error', role: 'alert' }, t(rowErrorKey(error))) : null)

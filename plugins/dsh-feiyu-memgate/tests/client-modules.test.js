@@ -529,7 +529,7 @@ test('layout: core memory has its own section on the Retrieval tab, after the mo
 test('layout: the recall cues switch sits in the Tools section, right after the kind and date switch', () => {
   const { TABS } = load('layout.cjs')
   const tools = TABS.flatMap((tab) => tab.sections).find((section) => section.id === 'tools')
-  assert.deepEqual(tools.fields, ['modules.rememberTool', 'advanced.toolFields', 'advanced.toolCues', 'modules.searchTool', 'modules.commands'])
+  assert.deepEqual(tools.fields, ['modules.rememberTool', 'advanced.toolFields', 'advanced.toolCues', 'advanced.toolReplaces', 'modules.searchTool', 'modules.commands'])
 })
 
 // ---- the stylesheet

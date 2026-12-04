@@ -3190,3 +3190,169 @@ test('excerpt repeats: a memory given whole follows the text rule only, and more
   assert.deepEqual(itemLines(mainOf(next)), ['- (memory) A new whole memory'])
   assert.match(blockOf(mainOf(next)), /4 more related memories did not fit\./)
 })
+
+// ------------------------------------------------------------------ advanced.toolReplaces (the memory tool names the memory it replaces)
+
+// The description of the argument, exactly as it was measured: it must not be reworded.
+const REPLACES_DESCRIPTION = 'Optional. Use it only when this memory makes a stored memory untrue (the person moved, changed a habit, replaced a thing). '
+  + 'Copy that stored memory here word for word, exactly as it was shown to you. Leave it out when the old memory is still true, or when you were not shown it.'
+
+test('advanced.toolReplaces: off, the remember tool is byte for byte what it was before; on, one optional string argument more with the exact description', () => {
+  const definition = setup().host.tools.get(TOOL_REMEMBER)
+  assert.equal(JSON.stringify(definition.parameters), JSON.stringify(REMEMBER_PARAMETERS_BEFORE), 'the switch off: the schema as before, key order included')
+  const explicitOff = setup({ config: { advanced: { language: 'en', toolReplaces: false } } }).host.tools.get(TOOL_REMEMBER)
+  assert.equal(JSON.stringify(explicitOff.parameters), JSON.stringify(REMEMBER_PARAMETERS_BEFORE))
+  assert.equal(explicitOff.description, definition.description)
+  assert.ok(!JSON.stringify(definition).includes('"replaces"') && !JSON.stringify(definition).includes('stored memory'), 'no argument and none of its words in the definition')
+  const on = setup({ config: { advanced: { language: 'en', toolReplaces: true } } }).host.tools.get(TOOL_REMEMBER)
+  assert.deepEqual(Object.keys(on.parameters.properties), ['text', 'replaces'])
+  assert.deepEqual(on.parameters.properties.text, REMEMBER_PARAMETERS_BEFORE.properties.text)
+  assert.deepEqual(on.parameters.properties.replaces, { type: 'string', description: REPLACES_DESCRIPTION })
+  assert.equal(on.parameters.properties.replaces.description, REPLACES_DESCRIPTION)
+  assert.deepEqual(on.parameters.required, ['text'], 'replaces is optional')
+  assert.equal(on.parameters.additionalProperties, false)
+  assert.equal(on.description, definition.description, 'the description of the tool itself is not changed')
+  const all = setup({ config: { advanced: { language: 'en', toolFields: true, toolCues: true, toolReplaces: true } } }).host.tools.get(TOOL_REMEMBER)
+  assert.deepEqual(Object.keys(all.parameters.properties), ['text', 'kind', 'event_date', 'cues', 'replaces'])
+  const zh = setup({ config: { advanced: { language: 'zh', toolReplaces: true } } }).host.tools.get(TOOL_REMEMBER)
+  assert.equal(zh.parameters.properties.replaces.description, REPLACES_DESCRIPTION, 'the language of the plugin does not change the schema')
+})
+
+test('advanced.toolReplaces: off, a remember call sends exactly what it sent before, whatever the model passes', async () => {
+  const off = setup({ now: () => NOW })
+  const value = await off.host.tools.get(TOOL_REMEMBER).execute({ text: 'The user lives in Hangzhou', replaces: 'The user lives in Beijing' }, {})
+  assert.deepEqual(value, { status: 'saved', text: 'Saved: the memory store accepted it.' })
+  const { opts } = off.clients.calls.remember[0]
+  assert.deepEqual(opts, { signal: undefined, time: NOW_TIME, context: { channel: 'dsh', via: 'tool' }, speaker: 'dsh:local', origin: 'tool' })
+})
+
+test('advanced.toolReplaces: on, the quote is trimmed and passed as a list of one; an empty one, one over 500 characters or one that is not a string is dropped and the memory is still saved', async () => {
+  const { host, clients } = setup({ config: { advanced: { language: 'en', toolReplaces: true } }, now: () => NOW })
+  const remember = host.tools.get(TOOL_REMEMBER)
+  const sent = async (args) => {
+    const value = await remember.execute({ text: 'The user lives in Hangzhou', ...args }, {})
+    assert.equal(value.status, 'saved', JSON.stringify(args))
+    return clients.calls.remember.at(-1).opts
+  }
+  assert.deepEqual((await sent({ replaces: 'The user lives in Beijing' })).replaces, ['The user lives in Beijing'])
+  assert.deepEqual((await sent({ replaces: '  The user lives in Beijing\n' })).replaces, ['The user lives in Beijing'])
+  assert.deepEqual((await sent({ replaces: 'x'.repeat(500) })).replaces, ['x'.repeat(500)], '500 is the most')
+  assert.deepEqual((await sent({ replaces: '  ' + 'x'.repeat(500) + '  ' })).replaces, ['x'.repeat(500)], 'counted after trimming, the way the gateway counts')
+  assert.deepEqual((await sent({ replaces: '茶'.repeat(500) })).replaces, ['茶'.repeat(500)], 'in characters, not bytes')
+  for (const replaces of ['x'.repeat(501), '茶'.repeat(501), '', '   ', '\n', undefined, null, 5, true, {}, [], ['The user lives in Beijing'], [null]]) {
+    const opts = await sent({ replaces })
+    assert.ok(!('replaces' in opts), JSON.stringify(replaces))
+    assert.ok(!('onReplaced' in opts), 'nothing to count when nothing was sent')
+  }
+})
+
+test('advanced.toolReplaces: the reply says how many stored memories were marked, in both languages; no sentence when the count is not known or the memory was not saved', async () => {
+  const answer = (count, status = 'saved') => ({ remember: async (text, opts) => { if (count !== undefined) opts.onReplaced?.(count); return status } })
+  const reply = async (language, handlers, args = { text: 'The user lives in Hangzhou', replaces: 'The user lives in Beijing' }) => {
+    const { host } = setup({ config: { advanced: { language, toolReplaces: true } }, handlers })
+    return host.tools.get(TOOL_REMEMBER).execute(args, {})
+  }
+  const en = { saved: 'Saved: the memory store accepted it.' }
+  assert.deepEqual(await reply('en', answer(1)), { status: 'saved', text: `${en.saved} 1 stored memory was marked as replaced.` })
+  assert.deepEqual(await reply('en', answer(2)), { status: 'saved', text: `${en.saved} 2 stored memories were marked as replaced.` })
+  assert.deepEqual(await reply('en', answer(0)), { status: 'saved', text: `${en.saved} No stored memory was marked as replaced: none matched the quote closely enough.` })
+  assert.deepEqual(await reply('zh', answer(1)), { status: 'saved', text: '已记住：记忆库收下了这条内容。已把 1 条旧记忆标记为被取代。' })
+  assert.deepEqual(await reply('zh', answer(2)), { status: 'saved', text: '已记住：记忆库收下了这条内容。已把 2 条旧记忆标记为被取代。' })
+  assert.deepEqual(await reply('zh', answer(0)), { status: 'saved', text: '已记住：记忆库收下了这条内容。没有旧记忆被标记为被取代：没有一条和引用的原话足够接近。' })
+  assert.deepEqual(await reply('en', answer(undefined)), { status: 'saved', text: en.saved }, 'no count from the gateway: nothing is claimed')
+  assert.deepEqual(await reply('en', answer(1, 'unsure')), { status: 'unsure', text: 'Unknown: the memory store did not answer in time, so this may or may not have been saved. Do not tell the user it was saved.' })
+  assert.deepEqual(await reply('en', answer(1, 'failed')), { status: 'failed', text: 'Not saved: the memory store refused it or could not be reached.' })
+  assert.deepEqual(await reply('en', answer(1), { text: 'The user lives in Hangzhou' }), { status: 'saved', text: en.saved }, 'no quote sent: no sentence, whatever the client says')
+})
+
+test('advanced.toolReplaces: the quote reaches the gateway in the remember request, through the real client, and the count comes back', async () => {
+  const requests = []
+  const server = http.createServer((req, res) => {
+    const chunks = []
+    req.on('data', (c) => chunks.push(c))
+    req.on('end', () => {
+      requests.push({ url: req.url, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) })
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end('{"status":"ok","replaced":1}')
+    })
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  try {
+    const external = { url: `http://127.0.0.1:${server.address().port}`, token: 'fake-token-for-tests-only' }
+    const run = async (toolReplaces) => {
+      const { host } = setup({ config: { advanced: { language: 'en', toolReplaces }, external }, now: () => NOW, deps: { createClient } })
+      return host.tools.get(TOOL_REMEMBER).execute({ text: 'The user lives in Hangzhou', replaces: ' The user lives in Beijing ' }, {})
+    }
+    const on = await run(true)
+    assert.equal(on.status, 'saved')
+    assert.match(on.text, /1 stored memory was marked as replaced\.$/)
+    const off = await run(false)
+    assert.equal(off.text, 'Saved: the memory store accepted it.', 'off: the reply is what it was')
+    const context = { channel: 'dsh', via: 'tool' }
+    assert.deepEqual(requests[0].body, { messages: [{ role: 'user', content: 'The user lives in Hangzhou', time: NOW_TIME, speaker: 'dsh:local', origin: 'tool', replaces: ['The user lives in Beijing'] }], context })
+    assert.deepEqual(requests[1].body, { messages: [{ role: 'user', content: 'The user lives in Hangzhou', time: NOW_TIME, speaker: 'dsh:local', origin: 'tool' }], context }, 'switch off: today\'s request')
+  } finally {
+    server.closeAllConnections()
+    await new Promise((resolve) => server.close(resolve))
+  }
+})
+
+test('advanced.toolReplaces: no other write path sends replaces: auto-capture with the switch on carries none', async () => {
+  const { host, clients } = setup({ config: { modules: { autoCapture: true }, advanced: { language: 'en', excerpts: false, toolReplaces: true } }, now: () => NOW })
+  const session = fakeSession()
+  host.emit('session/event', session, { type: 'turn/start', data: { turn: 1 } })
+  host.emit('session/event', session, { type: 'user/message', data: userMessage('I moved to Hangzhou, no longer Beijing') })
+  host.emit('session/event', session, { type: 'turn/end', data: { turn: 1, reason: { kind: 'completed' } } })
+  await tick(10)
+  assert.equal(clients.calls.rememberMessages.length, 1)
+  assert.deepEqual(clients.calls.rememberMessages[0].messages, [{ role: 'user', content: 'I moved to Hangzhou, no longer Beijing', time: NOW_TIME, speaker: 'dsh:local', origin: 'said' }])
+  assert.ok(!('onReplaced' in clients.calls.rememberMessages[0].opts))
+})
+
+test('advanced.toolReplaces: a change of the switch registers the tool again, at once', async () => {
+  const host = createFakeHost()
+  const clients = fakeClients()
+  const managers = fakeManagers()
+  const advanced = volatile({ language: 'en', toolReplaces: false })
+  const config = {
+    modules: volatile({ autoRecall: false, rememberTool: true, searchTool: false, promptSection: false, autoCapture: false, commands: false }),
+    advanced,
+    gateway: volatile({ mode: 'external' }),
+    external: volatile(EXTERNAL),
+  }
+  applyPlugin(host.ctx, config, { createClient: clients.createClient, createGatewayManager: managers.createGatewayManager, importHost: false })
+  const first = host.tools.get(TOOL_REMEMBER)
+  assert.deepEqual(Object.keys(first.parameters.properties), ['text'])
+  host.emit('loader/volatile-update', [['advanced']])
+  assert.equal(host.tools.get(TOOL_REMEMBER), first, 'the same definition while the switch is the same')
+  advanced.set({ language: 'en', toolReplaces: true })
+  host.emit('loader/volatile-update', [['advanced']])
+  const second = host.tools.get(TOOL_REMEMBER)
+  assert.notEqual(second, first)
+  assert.deepEqual(Object.keys(second.parameters.properties), ['text', 'replaces'])
+  host.emit('loader/volatile-update', [['advanced']])
+  assert.equal(host.tools.get(TOOL_REMEMBER), second, 'and again the same')
+  advanced.set({ language: 'en', toolReplaces: false })
+  host.emit('loader/volatile-update', [['advanced']])
+  assert.deepEqual(Object.keys(host.tools.get(TOOL_REMEMBER).parameters.properties), ['text'])
+})
+
+test('advanced.toolReplaces: it is part of the managed gateway configuration: switching it restarts the gateway once, the same value does not', async () => {
+  const host = createFakeHost()
+  const managers = fakeManagers()
+  const advanced = volatile({ toolReplaces: false })
+  const plugin = applyPlugin(host.ctx, { gateway: volatile({}), advanced }, { createClient: fakeClients().createClient, createGatewayManager: managers.createGatewayManager, importHost: false })
+  await plugin.settled()
+  const change = async (values) => {
+    advanced.set(values)
+    host.emit('loader/volatile-update', [['advanced']])
+    await plugin.settled()
+    return managers.created.length
+  }
+  assert.equal(managers.created.length, 1)
+  assert.equal(await change({ toolReplaces: false }), 1, 'the same value')
+  assert.equal(await change({ toolReplaces: true }), 2, 'on: a new gateway')
+  assert.equal(managers.created[1].options.settings.advanced.toolReplaces, true)
+  assert.equal(await change({ toolReplaces: true }), 2, 'the same value again')
+  assert.equal(await change({ toolReplaces: false }), 3, 'off: a new gateway')
+})

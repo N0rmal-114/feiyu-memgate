@@ -10,8 +10,9 @@ TENANT_STORE = "@tenant"
 TENANT_BINDINGS = ("request", "token")
 # Who may see a store's content or a client's output, narrowest first: the order is the width.
 AUDIENCES = ("owner", "group", "public")
-# The facts a memory may carry beside its text and date; each a short string, all optional.
-FIELDS = ("speaker", "about", "channel", "audience", "origin", "event_date", "kind")
+# The facts a memory may carry beside its text and date; each a short string, all optional. The last one,
+# `superseded_by`, is the ref of the memory that replaced this one (a mark made after the fact, never a request field).
+FIELDS = ("speaker", "about", "channel", "audience", "origin", "event_date", "kind", "superseded_by")
 MAX_FIELD = 128  # characters in one field value
 # Where a memory came from, as the host says it (a record of what was claimed, never a grant of anything),
 # and what sort of fact it is. A request may carry these two, and the channel, event_date and audience.
@@ -74,6 +75,16 @@ def valid_event_date(value):
     except ValueError:
         return False
     return True
+
+
+def memory_day(date, fields):
+    """The day a memory belongs to, "YYYY-MM-DD", or None: its `event_date` field when that is a real date, else its
+    `date` when that is one (both strictly YYYY-MM-DD). A memory with neither has no day. One rule for the stores'
+    `dated()` and for the `date_range` recall stage."""
+    event = fields.get("event_date") if isinstance(fields, collections.abc.Mapping) else None
+    if valid_event_date(event):
+        return event
+    return date if valid_event_date(date) else None
 
 
 def valid_request_field(key, value):
@@ -174,6 +185,32 @@ def valid_manage_source(value):
 def valid_manage_id(value):
     """True for a non-empty string of at most MANAGE_ID_CHARS characters (the limit of "used")."""
     return isinstance(value, str) and 0 < len(value) <= MANAGE_ID_CHARS
+
+
+MARK_FIELD = "superseded_by"  # the field that says a newer memory replaced this one
+MAX_REPLACES = 3         # quotes one message may carry in "replaces"
+MAX_REPLACE_CHARS = 500  # characters in one quote, after stripping
+
+
+def clean_replaces(value):
+    """The "replaces" of a message as a new list of stripped quotes, or None when it breaks the rules. A single
+    string counts as a list of one; otherwise a list of 1 to MAX_REPLACES strings, each of 1 to MAX_REPLACE_CHARS
+    characters after stripping. An exact repeat of an earlier quote is dropped. One definition, used by the gateway
+    and by the clients, so that they cannot disagree."""
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, list) or not 0 < len(value) <= MAX_REPLACES:
+        return None
+    clean = []
+    for item in value:
+        if not isinstance(item, str):
+            return None
+        text = item.strip()
+        if not 0 < len(text) <= MAX_REPLACE_CHARS:
+            return None
+        if text not in clean:
+            clean.append(text)
+    return clean
 
 
 def clean_fields(fields):
@@ -297,8 +334,14 @@ class ClientPolicy:
     standing_edit  True when this client may also add and remove core memories by hand
                 (POST /v1/standing/core). Off by default; needs standing.
     manage      True when this client may let the owner in person look through, search and export the stored
-                memories and change the recall cues of one (POST /v1/memories/list, /get, /cues). Off by default.
-                Only for an owner-level client of a gateway that has an identity table, and that lists platforms.
+                memories, change the recall cues of one and mark one as replaced by another (POST /v1/memories/list,
+                /get, /cues, /replaced). Off by default. Only for an owner-level client of a gateway that has an
+                identity table, and that lists platforms.
+    replace     True when a message this client writes may carry "replaces" (quotes of stored memories the new one
+                makes out of date): the gateway then marks the best match of each quote in the write store as
+                replaced by the new memory (the field `superseded_by`). Off by default: the key is dropped and the
+                write goes on as before. It only takes effect when the write store offers set_fields and find and
+                keeps record fields. Such a client can hide a memory of its write store that it can see, nothing more.
     """
     name: str
     recall: tuple | None = None
@@ -319,6 +362,7 @@ class ClientPolicy:
     standing: bool = False
     standing_edit: bool = False
     manage: bool = False
+    replace: bool = False
     platforms: tuple = ()
     only_for: tuple = ()
 

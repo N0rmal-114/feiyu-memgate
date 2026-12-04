@@ -10,8 +10,8 @@
 const { useEffect, useRef, useState } = require('./react.cjs')
 const { STATUS_POLL_MS, MODELS_POLL_MS, MODELS_BUSY_POLL_MS, SAVED_NOTE_MS } = require('./constants.cjs')
 const { copyText } = require('./clipboard.cjs')
-const { fetchStatus, fetchChangelog, fetchModels, postModels, fetchCore, postCore, fetchMemories, fetchMemory, postCues, sendFeedback } = require('./net.cjs')
-const { addCue, canSave, keepsCues, listBody, removeCue, searchText, storedCues, withCues } = require('./model/memories.cjs')
+const { fetchStatus, fetchChangelog, fetchModels, postModels, fetchCore, postCore, fetchMemories, fetchMemory, postCues, postReplaced, sendFeedback } = require('./net.cjs')
+const { addCue, canSave, isReplaced, keepsCues, listBody, removeCue, searchText, storedCues, withCues, withoutMark, withoutReplaced } = require('./model/memories.cjs')
 
 /** The changelog, read once when the page mounts: { loading, data }; data stays null when the read failed. */
 function useChangelog(fetchImpl) {
@@ -303,6 +303,7 @@ function useCore(fetchImpl, active) {
 const IDLE_DETAIL = { phase: 'idle', memory: null, code: null }
 const IDLE_SAVE = { phase: 'idle', code: null }
 const NO_DRAFT = { cues: [], input: '' }
+const IDLE_MARK = { phase: 'idle', code: null }
 
 /**
  * The stored memories of the Memories tab: one page of the list, the one memory that is open and the draft of its cues.
@@ -314,14 +315,15 @@ const NO_DRAFT = { cues: [], input: '' }
  *   detail   { phase: 'idle' | 'loading' | 'done' | 'failed', memory, code } of the open memory's whole text
  *   edit     { cues, input }: the draft of the open memory's cues and the cue being typed
  *   save     { phase: 'idle' | 'saving' | 'saved' | 'failed', code } of the last save of the cues
- * Calls: setText, search, clear, setSource, goTo(offset), reload, toggle(row), setInput, add, remove(index), revert, saveCues.
+ *   mark     { phase: 'idle' | 'working' | 'failed', code } of the last try to take the "replaced" mark off the open memory
+ * Calls: setText, search, clear, setSource, goTo(offset), reload, toggle(row), setInput, add, remove(index), revert, saveCues, unmark.
  * The list is read when `active` first becomes true and after a search, a page change, a store change or reload();
  * it is not polled. An older answer never replaces a newer one. A new read of the list closes the open memory.
  * `noteMs` is how long "saved" stays. The page keeps this state so that looking at another tab loses nothing.
  */
 function useMemories(fetchImpl, active, noteMs) {
   const [state, setState] = useState(() => ({
-    phase: 'idle', answer: null, code: null, text: '', query: '', source: null, offset: 0, open: null, detail: IDLE_DETAIL, edit: NO_DRAFT, save: IDLE_SAVE,
+    phase: 'idle', answer: null, code: null, text: '', query: '', source: null, offset: 0, open: null, detail: IDLE_DETAIL, edit: NO_DRAFT, save: IDLE_SAVE, mark: IDLE_MARK,
   }))
   const alive = useRef(true)
   const latest = useRef(null)
@@ -329,6 +331,7 @@ function useMemories(fetchImpl, active, noteMs) {
   const listTicket = useRef(0)
   const detailTicket = useRef(0)
   const saving = useRef(false)
+  const unmarking = useRef(false)
   const started = useRef(false)
   const note = useRef(null)
   const load = useRef(null)
@@ -342,7 +345,7 @@ function useMemories(fetchImpl, active, noteMs) {
     listTicket.current = mine
     detailTicket.current += 1
     const view = Object.assign({ query: latest.current.query, source: latest.current.source, offset: latest.current.offset }, next)
-    patch({ phase: 'loading', code: null, query: view.query, source: view.source, offset: view.offset, open: null, detail: IDLE_DETAIL, edit: NO_DRAFT, save: IDLE_SAVE })
+    patch({ phase: 'loading', code: null, query: view.query, source: view.source, offset: view.offset, open: null, detail: IDLE_DETAIL, edit: NO_DRAFT, save: IDLE_SAVE, mark: IDLE_MARK })
     return fetchMemories(fetchImpl, listBody(view)).then(
       (answer) => (answer && answer.ok === true ? { phase: 'done', answer, code: null } : { phase: 'failed', answer: null, code: failure(answer) }),
       () => ({ phase: 'failed', answer: null, code: 'failed' }),
@@ -373,12 +376,12 @@ function useMemories(fetchImpl, active, noteMs) {
   const toggle = (row) => {
     if (latest.current.open && latest.current.open.key === row.key) {
       detailTicket.current += 1
-      patch({ open: null, detail: IDLE_DETAIL, edit: NO_DRAFT, save: IDLE_SAVE })
+      patch({ open: null, detail: IDLE_DETAIL, edit: NO_DRAFT, save: IDLE_SAVE, mark: IDLE_MARK })
       return
     }
     const mine = detailTicket.current + 1
     detailTicket.current = mine
-    patch({ open: { key: row.key, source: row.source, id: row.id }, detail: { phase: 'loading', memory: null, code: null }, edit: { cues: row.cues.slice(), input: '' }, save: IDLE_SAVE })
+    patch({ open: { key: row.key, source: row.source, id: row.id }, detail: { phase: 'loading', memory: null, code: null }, edit: { cues: row.cues.slice(), input: '' }, save: IDLE_SAVE, mark: IDLE_MARK })
     fetchMemory(fetchImpl, { source: row.source, id: row.id }).then(
       (answer) => (answer && answer.ok === true && answer.memory !== null && typeof answer.memory === 'object'
         ? { phase: 'done', memory: answer.memory, code: null }
@@ -421,6 +424,33 @@ function useMemories(fetchImpl, active, noteMs) {
     )
   }
 
+  // Takes the mark "replaced by a newer memory" off the open memory (the stored one says it has it). The row, the open memory and
+  // its tag show it at once; the list is not read again. A failure keeps the mark and says why.
+  const unmark = () => {
+    const now = latest.current
+    if (now.open === null || now.detail.phase !== 'done' || unmarking.current || !isReplaced(now.detail.memory && now.detail.memory.fields)) return Promise.resolve(false)
+    const target = now.open
+    unmarking.current = true
+    patch({ mark: { phase: 'working', code: null } })
+    const finish = (result) => {
+      unmarking.current = false
+      const here = latest.current.open !== null && latest.current.open.key === target.key
+      if (result.ok) {
+        patch((previous) => Object.assign({ answer: withoutReplaced(previous.answer, target.key) }, here ? {
+          detail: { phase: 'done', memory: withoutMark(previous.detail.memory), code: null },
+          mark: IDLE_MARK,
+        } : {}))
+        return true
+      }
+      if (here) patch({ mark: { phase: 'failed', code: result.code } })
+      return false
+    }
+    return postReplaced(fetchImpl, { source: target.source, id: target.id }).then(
+      (answer) => finish(answer && answer.ok === true ? { ok: true } : { ok: false, code: failure(answer) }),
+      () => finish({ ok: false, code: 'failed' }),
+    )
+  }
+
   return {
     phase: state.phase,
     answer: state.answer,
@@ -433,6 +463,7 @@ function useMemories(fetchImpl, active, noteMs) {
     detail: state.detail,
     edit: state.edit,
     save: state.save,
+    mark: state.mark,
     setText: (text) => patch({ text }),
     search: () => {
       const query = searchText(latest.current.text)
@@ -457,6 +488,7 @@ function useMemories(fetchImpl, active, noteMs) {
     remove: (index) => (editable() ? edited({ cues: removeCue(latest.current.edit.cues, index), input: latest.current.edit.input }) : false),
     revert: () => (editable() ? edited({ cues: storedCues(latest.current.detail.memory), input: '' }) : false),
     saveCues: save,
+    unmark,
   }
 }
 

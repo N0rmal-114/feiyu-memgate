@@ -12,7 +12,7 @@ import { expand, findAll, load, plain, textOf, translatorFor, withClass, withRol
 const require = createRequire(import.meta.url)
 const memories = require('../client/src/model/memories.cjs')
 const core = require('../client/src/model/core.cjs')
-const { fetchMemories, fetchMemory, postCues } = require('../client/src/net.cjs')
+const { fetchMemories, fetchMemory, postCues, postReplaced } = require('../client/src/net.cjs')
 const constants = require('../client/src/constants.cjs')
 
 const tick = () => new Promise((resolve) => setImmediate(resolve))
@@ -168,11 +168,11 @@ test('cueCountKey(): one cue and several', () => {
 test('detail(): the cut text and the list’s own facts until the whole memory is read, then the whole text and its facts', () => {
   const [one, cut, typed] = memories.rows(PAGE)
   const before = plain(memories.detail(cut, null))
-  assert.deepEqual(before, { text: 'A long trip log that goes on', whole: false, cut: true, date: '2026-11-20', facts: [], cues: [] })
+  assert.deepEqual(before, { text: 'A long trip log that goes on', whole: false, cut: true, date: '2026-11-20', facts: [], cues: [], replaced: false })
   const whole = plain(memories.detail(cut, { source: 'memories', id: 'm-2', text: 'A long trip log that goes on and on, in full', length: 44, date: '2026-11-21', cues: ['trip'], fields: { kind: 'plan', event_date: '2027-01-02', origin: 'said' } }))
   assert.deepEqual(whole, {
     text: 'A long trip log that goes on and on, in full', whole: true, cut: false, date: '2026-11-21',
-    facts: [{ key: 'trial.kind.plan', values: {} }, { key: 'trial.field.eventDate', values: { date: '2027-01-02' } }], cues: ['trip'],
+    facts: [{ key: 'trial.kind.plan', values: {} }, { key: 'trial.field.eventDate', values: { date: '2027-01-02' } }], cues: ['trip'], replaced: false,
   })
   assert.deepEqual(plain(memories.detail(typed, null)).facts, [{ key: 'trial.kind.event', values: {} }, { key: 'trial.field.eventDate', values: { date: '2026-10-20' } }], 'the list already carries the fields')
   assert.deepEqual(plain(memories.detail(one, { source: 'memories', id: 'm-1', text: 'Lives in Hangzhou', length: 17 })).cues, [], 'the stored memory is the truth: no cues there, none shown')
@@ -287,12 +287,12 @@ const WHOLE_1 = { source: 'memories', id: 'm-1', text: 'Lives in Hangzhou, near 
 const WHOLE_2 = { source: 'memories', id: 'm-2', text: 'Has a black cat called Coal, who sleeps on the windowsill', length: 56 }
 
 // A fetch that answers the memories route: `lists`, `gets` and `cues` are lists of answers (or functions) used in turn.
-function memoriesFetch({ lists = [], gets = [], cues = [] } = {}) {
+function memoriesFetch({ lists = [], gets = [], cues = [], marks = [] } = {}) {
   const calls = []
   const fetchImpl = (route, init = {}) => {
     const body = JSON.parse(init.body)
     calls.push(body)
-    const queue = body.action === 'list' ? lists : body.action === 'get' ? gets : cues
+    const queue = body.action === 'list' ? lists : body.action === 'get' ? gets : body.action === 'replaced' ? marks : cues
     const next = queue.length > 1 ? queue.shift() : queue[0]
     return Promise.resolve(typeof next === 'function' ? next(body) : next).then((answer) => {
       if (answer instanceof Error) throw answer
@@ -613,7 +613,7 @@ const ready = (extra = {}) => ({
 })
 const failedState = (code) => ({ ...ready({ phase: 'failed', answer: null, code }) })
 // The row at `index` of FIRST as an open memory whose whole text was read (or not yet).
-const openAt = (index, { memory, detail, edit, save, answer = FIRST } = {}) => {
+const openAt = (index, { memory, detail, edit, save, mark, answer = FIRST } = {}) => {
   const row = memories.rows(answer)[index]
   const got = memory === undefined ? [WHOLE_1, WHOLE_2][index] : memory
   return ready({
@@ -622,6 +622,7 @@ const openAt = (index, { memory, detail, edit, save, answer = FIRST } = {}) => {
     detail: detail || (got ? { phase: 'done', memory: got, code: null } : IDLE_DETAIL),
     edit: edit || { cues: memories.storedCues(got), input: '' },
     save: save || IDLE_SAVE,
+    ...(mark ? { mark } : {}),
   })
 }
 // Every call the tab makes is recorded; search is answered with a promise, as the hook does.
@@ -633,7 +634,7 @@ function handedState(state) {
     calls,
     setText: rec('setText'), search: rec('search', Promise.resolve(true)), clear: rec('clear', Promise.resolve()), setSource: rec('setSource', Promise.resolve()),
     goTo: rec('goTo', Promise.resolve()), reload: rec('reload', Promise.resolve()), toggle: rec('toggle'), setInput: rec('setInput', true), add: rec('add', true),
-    remove: rec('remove', true), revert: rec('revert', true), saveCues: rec('saveCues', Promise.resolve(true)),
+    remove: rec('remove', true), revert: rec('revert', true), saveCues: rec('saveCues', Promise.resolve(true)), unmark: rec('unmark', Promise.resolve(true)),
   }
 }
 const coreDone = (extra = {}) => ({
@@ -1110,4 +1111,201 @@ test('the page: the hooks are asked to read when the tab is shown, the core memo
   assert.ok(page.includes('h(MemoriesTab, { t, memories, core })'))
   const hooks = fs.readFileSync(new URL('../client/src/hooks.cjs', import.meta.url), 'utf8')
   assert.ok(!/setInterval/.test(hooks.slice(hooks.indexOf('function useMemories'))), 'the list is not polled')
+})
+
+// ------------------------------------------------------------------ replaced memories: the tag and taking the mark off
+
+const MARKED = mem('m-5', 'Lives in Beijing', { fields: { kind: 'event', superseded_by: 'm-6' } })
+const MARKED_PAGE = { ...ONE_STORE, memories: [MARKED, mem('m-6', 'Lives in Hangzhou now', { cues: ['home town'] })], total: 2, offset: 0 }
+const MARKED_WHOLE = { source: 'memories', id: 'm-5', text: 'Lives in Beijing, near the park', length: 31, fields: { kind: 'event', superseded_by: 'm-6' } }
+const UNMARKED_WHOLE = { source: 'memories', id: 'm-6', text: 'Lives in Hangzhou now, near the lake', length: 36 }
+
+test('postReplaced(): one POST to the memories route that takes the mark off (by is null); nothing goes into the address', async () => {
+  const calls = []
+  const fetchImpl = async (route, init) => {
+    calls.push({ route, init })
+    return { ok: true, status: 200, json: async () => ({ ok: true, by: null }) }
+  }
+  assert.deepEqual(await postReplaced(fetchImpl, { source: 'memories', id: 'm 5/ä?x=1' }), { ok: true, by: null })
+  assert.deepEqual(JSON.parse(calls[0].init.body), { action: 'replaced', source: 'memories', id: 'm 5/ä?x=1', by: null })
+  assert.equal(calls[0].route, 'feiyu-memgate/memories')
+  assert.equal(calls[0].init.method, 'POST')
+  assert.equal(calls[0].init.credentials, 'same-origin')
+  await assert.rejects(() => postReplaced(async () => ({ ok: false, status: 403 }), { source: 's', id: 'i' }), (error) => error.code === 'HTTP 403')
+  await assert.rejects(() => postReplaced(async () => { throw new TypeError('Failed to fetch') }, { source: 's', id: 'i' }), TypeError)
+})
+
+test('rows(): the mark of a replaced memory is kept in its fields, an odd one is left out; isReplaced() and replacedErrorKey() say what the tab needs', () => {
+  const [marked, plainRow] = plain(memories.rows(MARKED_PAGE))
+  assert.deepEqual(marked.fields, { kind: 'event', superseded_by: 'm-6' })
+  assert.deepEqual(plainRow.fields, {})
+  assert.equal(memories.isReplaced(marked.fields), true)
+  assert.equal(memories.isReplaced(plainRow.fields), false)
+  for (const odd of [undefined, null, 'x', {}, { superseded_by: '' }, { superseded_by: 5 }, { superseded_by: null }]) assert.equal(memories.isReplaced(odd), false, JSON.stringify(odd))
+  const odd = plain(memories.rows({ memories: [mem('a', 'x', { fields: { superseded_by: 5 } }), mem('b', 'y', { fields: { superseded_by: '' } })] }))
+  assert.deepEqual(odd.map((r) => r.fields), [{}, {}])
+  assert.deepEqual(['unknown', 'cannot', 'failed', 'unsupported', 'x', undefined].map(memories.replacedErrorKey), [
+    'memories.replaced.unknown', 'memories.replaced.cannot', 'memories.replaced.failed', 'memories.replaced.failed', 'memories.replaced.failed', 'memories.replaced.failed',
+  ])
+})
+
+test('detail(): replaced follows the memory that was read, and the row until then', () => {
+  const [row] = memories.rows(MARKED_PAGE)
+  assert.equal(memories.detail(row, null).replaced, true)
+  assert.equal(memories.detail(row, MARKED_WHOLE).replaced, true)
+  assert.equal(memories.detail(row, { ...MARKED_WHOLE, fields: { kind: 'event' } }).replaced, false, 'the stored memory is the truth')
+  assert.equal(memories.detail(row, { source: 'memories', id: 'm-5', text: 'x', length: 1 }).replaced, false, 'a read memory with no fields has no mark: the gateway leaves empty fields out')
+  const [, other] = memories.rows(MARKED_PAGE)
+  assert.equal(memories.detail(other, UNMARKED_WHOLE).replaced, false)
+})
+
+test('withoutReplaced() and withoutMark(): the mark is gone from one row and from a read memory, the other fields stay, nothing is changed in place', () => {
+  const [row] = memories.rows(MARKED_PAGE)
+  const before = JSON.stringify(MARKED_PAGE)
+  const next = memories.withoutReplaced(MARKED_PAGE, row.key)
+  assert.equal(JSON.stringify(MARKED_PAGE), before)
+  assert.deepEqual(plain(next.memories[0].fields), { kind: 'event' })
+  assert.deepEqual(plain(next.memories[1]), plain(MARKED_PAGE.memories[1]))
+  assert.equal(next.total, 2)
+  const only = memories.withoutReplaced({ ...MARKED_PAGE, memories: [mem('m-5', 'x', { fields: { superseded_by: 'm-6' } })] }, row.key)
+  assert.ok(!('fields' in only.memories[0]), 'no field left, no key')
+  assert.equal(memories.withoutReplaced(MARKED_PAGE, 'memories\nnope'), MARKED_PAGE, 'a row that is not there: the same answer')
+  assert.equal(memories.withoutReplaced(null, row.key), null)
+  assert.deepEqual(plain(memories.withoutMark(MARKED_WHOLE)), { source: 'memories', id: 'm-5', text: 'Lives in Beijing, near the park', length: 31, fields: { kind: 'event' } })
+  assert.ok(!('fields' in memories.withoutMark({ ...MARKED_WHOLE, fields: { superseded_by: 'm-6' } })))
+  assert.equal(memories.withoutMark(null), null)
+})
+
+test('unmark(): one POST that takes the mark off; the row, the open memory and the tag show it at once, and the list is not read again', async () => {
+  const s = await shown({ lists: [MARKED_PAGE], gets: [{ ok: true, memory: MARKED_WHOLE }], marks: [{ ok: true, by: null }] })
+  const row = await open(s, 0)
+  assert.equal(await s.now().unmark(), true)
+  assert.deepEqual(s.calls.filter((c) => c.action === 'replaced'), [{ action: 'replaced', source: 'memories', id: 'm-5', by: null }])
+  const after = s.now()
+  assert.deepEqual(plain(after.mark), { phase: 'idle', code: null })
+  assert.equal(memories.isReplaced(memories.rows(after.answer).find((r) => r.key === row.key).fields), false)
+  assert.equal(memories.detail(row, after.detail.memory).replaced, false)
+  assert.deepEqual(plain(after.detail.memory.fields), { kind: 'event' })
+  assert.equal(s.listed().length, 1, 'the list is not read again')
+  assert.equal(await s.now().unmark(), false, 'nothing to take off any more: nothing is sent')
+  assert.equal(s.calls.filter((c) => c.action === 'replaced').length, 1)
+})
+
+test('unmark(): while a request is on its way a second press does nothing; for a memory that has no mark, or is not read yet, nothing is sent', async () => {
+  let release
+  const s = await shown({ lists: [MARKED_PAGE], gets: [{ ok: true, memory: MARKED_WHOLE }, { ok: true, memory: UNMARKED_WHOLE }], marks: [() => new Promise((resolve) => { release = () => resolve({ ok: true, by: null }) })] })
+  assert.equal(await s.now().unmark(), false, 'nothing open')
+  const row = memories.rows(s.now().answer)[0]
+  s.now().toggle(row)
+  assert.equal(await s.now().unmark(), false, 'not read yet')
+  await tick()
+  const pending = s.now().unmark()
+  assert.deepEqual(plain(s.now().mark), { phase: 'working', code: null })
+  assert.equal(await s.now().unmark(), false)
+  release()
+  assert.equal(await pending, true)
+  assert.equal(s.calls.filter((c) => c.action === 'replaced').length, 1)
+  const other = memories.rows(s.now().answer)[1]
+  s.now().toggle(other)
+  await tick()
+  assert.equal(await s.now().unmark(), false, 'this memory has no mark')
+  assert.equal(s.calls.filter((c) => c.action === 'replaced').length, 1)
+})
+
+test('unmark(): a refused request says why and keeps the mark; the next try clears the line; opening another memory clears it too', async () => {
+  const s = await shown({ lists: [MARKED_PAGE], gets: [{ ok: true, memory: MARKED_WHOLE }, { ok: true, memory: UNMARKED_WHOLE }, { ok: true, memory: MARKED_WHOLE }], marks: [{ ok: false, code: 'unknown' }, { ok: false, code: 'cannot' }, { ok: false, code: 'unsupported' }, { ok: false }, new TypeError('Failed to fetch'), { ok: true, by: null }] })
+  const row = await open(s, 0)
+  const codes = []
+  for (let i = 0; i < 5; i += 1) {
+    assert.equal(await s.now().unmark(), false)
+    const state = s.now()
+    assert.equal(state.mark.phase, 'failed')
+    codes.push(state.mark.code)
+    assert.equal(memories.isReplaced(memories.rows(state.answer).find((r) => r.key === row.key).fields), true, 'the mark is still there')
+    assert.equal(memories.detail(row, state.detail.memory).replaced, true)
+  }
+  assert.deepEqual(codes, ['unknown', 'cannot', 'unsupported', 'failed', 'failed'])
+  s.now().toggle(memories.rows(s.now().answer)[1])
+  assert.deepEqual(plain(s.now().mark), { phase: 'idle', code: null }, 'another memory: the line is gone')
+  await tick()
+  s.now().toggle(row)
+  await tick()
+  assert.equal(await s.now().unmark(), true)
+  assert.deepEqual(plain(s.now().mark), { phase: 'idle', code: null })
+})
+
+test('unmark(): an answer that arrives after the memory was closed only updates its row', async () => {
+  let release
+  const s = await shown({ lists: [MARKED_PAGE], gets: [{ ok: true, memory: MARKED_WHOLE }, { ok: true, memory: UNMARKED_WHOLE }], marks: [() => new Promise((resolve) => { release = () => resolve({ ok: true, by: null }) })] })
+  const row = await open(s, 0)
+  const pending = s.now().unmark()
+  s.now().toggle(memories.rows(s.now().answer)[1])
+  await tick()
+  release()
+  assert.equal(await pending, true)
+  const state = s.now()
+  assert.equal(state.open.id, 'm-6', 'the other memory is still open')
+  assert.deepEqual(plain(state.mark), { phase: 'idle', code: null })
+  assert.deepEqual(plain(state.detail.memory), UNMARKED_WHOLE)
+  assert.equal(memories.isReplaced(memories.rows(state.answer).find((r) => r.key === row.key).fields), false)
+})
+
+test('MemoriesTab: a replaced memory has the tag in the list and in its open view, in both languages; the others have none', () => {
+  for (const lang of LANGS) {
+    const closed = renderTab({ lang, state: ready({ answer: MARKED_PAGE }) })
+    const label = closed.t('memories.replaced')
+    assert.deepEqual(memRows(closed.tree).map((row) => withClass(row, 'fmg-tag').map(textOf).filter((x) => x === label)), [[label], []])
+    const opened = renderTab({ lang, state: openAt(0, { answer: MARKED_PAGE, memory: MARKED_WHOLE }) })
+    const [detail] = withClass(opened.tree, 'fmg-mem__detail')
+    assert.deepEqual(withClass(detail, 'fmg-tag').map(textOf), [label], 'the open view has it too')
+    const unmarkedOpen = renderTab({ lang, state: openAt(1, { answer: MARKED_PAGE, memory: UNMARKED_WHOLE }) })
+    assert.deepEqual(withClass(withClass(unmarkedOpen.tree, 'fmg-mem__detail')[0], 'fmg-tag').map(textOf), [])
+    assert.deepEqual(labelled(unmarkedOpen.tree, unmarkedOpen.t('memories.replaced.remove')), [], 'no control for a memory with no mark')
+  }
+  assert.equal(renderTab().t('memories.replaced'), 'Replaced')
+  assert.equal(renderTab({ lang: 'zh' }).t('memories.replaced'), '已被取代')
+})
+
+test('MemoriesTab: the open view of a replaced memory has one control that takes the mark off; it is off while the request is on its way and says why when it failed', () => {
+  for (const lang of LANGS) {
+    const opened = renderTab({ lang, state: openAt(0, { answer: MARKED_PAGE, memory: MARKED_WHOLE }) })
+    const [detail] = withClass(opened.tree, 'fmg-mem__detail')
+    const remove = labelled(detail, opened.t('memories.replaced.remove'))
+    assert.equal(remove.length, 1)
+    assert.equal(remove[0].props.disabled, undefined)
+    remove[0].props.onClick()
+    assert.deepEqual(opened.calls.filter((c) => c[0] === 'unmark'), [['unmark']])
+    const working = renderTab({ lang, state: openAt(0, { answer: MARKED_PAGE, memory: MARKED_WHOLE, mark: { phase: 'working', code: null } }) })
+    const busy = labelled(withClass(working.tree, 'fmg-mem__detail')[0], working.t('memories.replaced.removing'))
+    assert.equal(busy.length, 1)
+    assert.equal(busy[0].props.disabled, true)
+    for (const [code, key] of [['unknown', 'memories.replaced.unknown'], ['cannot', 'memories.replaced.cannot'], ['unsupported', 'memories.replaced.failed'], ['failed', 'memories.replaced.failed'], ['new', 'memories.replaced.failed']]) {
+      const failed = renderTab({ lang, state: openAt(0, { answer: MARKED_PAGE, memory: MARKED_WHOLE, mark: { phase: 'failed', code } }) })
+      const box = withClass(failed.tree, 'fmg-mem__detail')[0]
+      assert.deepEqual(withRole(box, 'alert').map(textOf), [failed.t(key)], `${lang} ${code}`)
+      assert.equal(labelled(box, failed.t('memories.replaced.remove'))[0].props.disabled, undefined, 'and can be tried again')
+    }
+    // Not read yet: the tag shows, the control waits for the stored memory.
+    const loading = renderTab({ lang, state: openAt(0, { answer: MARKED_PAGE, memory: null, detail: { phase: 'loading', memory: null, code: null } }) })
+    assert.deepEqual(labelled(loading.tree, loading.t('memories.replaced.remove')), [])
+    assert.ok(textOf(withClass(loading.tree, 'fmg-mem__detail')[0]).includes(loading.t('memories.replaced')))
+  }
+  assert.equal(renderTab().t('memories.replaced.remove'), 'Remove the mark')
+  assert.equal(renderTab({ lang: 'zh' }).t('memories.replaced.remove'), '取消标记')
+})
+
+test('the texts of the replaced mark exist in both languages with no key falling back to itself', () => {
+  const dict = plain(shared.internals.dictionaries())
+  const keys = ['memories.replaced', 'memories.replaced.about', 'memories.replaced.remove', 'memories.replaced.removing', 'memories.replaced.unknown', 'memories.replaced.cannot', 'memories.replaced.failed']
+  for (const key of keys) for (const lang of LANGS) {
+    assert.equal(typeof dict[lang][key], 'string', `${lang} ${key}`)
+    assert.ok(dict[lang][key].length > 0 && !/—|–/.test(dict[lang][key]), `${lang} ${key}`)
+    assert.ok(!/manage|route|endpoint|\bAPI\b|superseded/i.test(dict[lang][key]), `${lang} ${key}: no jargon`)
+  }
+  for (const lang of LANGS) {
+    for (const state of [openAt(0, { answer: MARKED_PAGE, memory: MARKED_WHOLE }), openAt(0, { answer: MARKED_PAGE, memory: MARKED_WHOLE, mark: { phase: 'working', code: null } }), openAt(0, { answer: MARKED_PAGE, memory: MARKED_WHOLE, mark: { phase: 'failed', code: 'cannot' } })]) {
+      const text = textOf(renderTab({ lang, state }).tree)
+      assert.ok(!/memories\.replaced/.test(text), text)
+    }
+  }
 })

@@ -325,3 +325,28 @@ test('the preview page offers every memories mode in its toolbar, passes the cho
   assert.ok(server.includes("'/feiyu-memgate/memories'"))
   assert.ok(server.includes('memoriesFor('))
 })
+
+test('the preview has one replaced memory on its first page, and taking the mark off is kept while the server runs, like the cues', () => {
+  const kept = { cues: {} }
+  const marked = listFor('some', { limit: 50 }, kept).body.memories.filter((m) => m.fields && m.fields.superseded_by)
+  assert.equal(marked.length, 1, 'exactly one memory shows the tag')
+  assert.ok(listFor('some', {}, kept).body.memories.some((m) => m.id === marked[0].id), 'on the first page')
+  const [row] = marked
+  const newer = listFor('some', { limit: 50 }, kept).body.memories.find((m) => m.id === row.fields.superseded_by)
+  assert.ok(newer, 'the memory that replaces it is in the list')
+  assert.equal(memoriesFor('some', { action: 'get', source: 'memories', id: row.id }, kept).body.memory.fields.superseded_by, newer.id)
+  const take = (extra = {}, mode = 'some') => memoriesFor(mode, { action: 'replaced', source: 'memories', id: row.id, by: null, ...extra }, kept)
+  assert.deepEqual(take(), { status: 200, body: { ok: true, by: null } })
+  const after = listFor('some', { limit: 50 }, kept).body.memories.find((m) => m.id === row.id)
+  assert.ok(!after.fields || !('superseded_by' in after.fields))
+  assert.equal(after.fields && after.fields.kind, row.fields.kind, 'the other fields stay')
+  assert.ok(!(memoriesFor('some', { action: 'get', source: 'memories', id: row.id }, kept).body.memory.fields || {}).superseded_by)
+  assert.deepEqual(take({ id: 'nope' }), { status: 200, body: { ok: false, code: 'unknown' } })
+  const before = JSON.stringify(kept)
+  for (const bad of [{ by: 'm-002' }, { by: '' }, { by: undefined }, { id: '' }, { source: '' }]) assert.equal(take(bad).status, 400, JSON.stringify(bad))
+  assert.equal(JSON.stringify(kept), before, 'a refused request changes nothing')
+  const archived = listFor('several', { source: 'archive' }).body.memories[0]
+  assert.deepEqual(memoriesFor('several', { action: 'replaced', source: 'archive', id: archived.id, by: null }, { cues: {} }), { status: 200, body: { ok: false, code: 'cannot' } })
+  assert.deepEqual(take({}, 'savefails'), { status: 200, body: { ok: false, code: 'failed' } }, 'savefails refuses this save too')
+  for (const mode of ['unsupported', 'unavailable', 'failed']) assert.deepEqual(take({}, mode), { status: 200, body: { ok: false, code: mode } })
+})

@@ -129,6 +129,27 @@ test('switching advanced.linkedRecall restarts the managed gateway, and the same
   assert.equal(managers.created[2].options.settings.advanced.linkedRecall, true)
 })
 
+test('switching advanced.dateRecall restarts the managed gateway, and the same value does not', async () => {
+  const { host, config, managers, plugin } = setup({ services: ['commands', 'settings'], entryId: 'memory-row' })
+  await plugin.settled()
+  assert.equal(managers.created.length, 1)
+  assert.equal(managers.created[0].options.settings.advanced.dateRecall, true)
+  config.advanced.set({ ...config.advanced.get(), dateRecall: false })
+  host.emit('loader/volatile-update', [['advanced', 'dateRecall']])
+  await plugin.settled()
+  assert.equal(managers.created.length, 2)
+  assert.equal(managers.created[0].stopped, 1)
+  assert.equal(managers.created[1].options.settings.advanced.dateRecall, false)
+  host.emit('loader/volatile-update', [['advanced', 'dateRecall']])
+  await plugin.settled()
+  assert.equal(managers.created.length, 2, 'the same value does nothing')
+  const reply = await run(host, 'set advanced.dateRecall on')
+  assert.equal(reply.kind, 'success')
+  await plugin.settled()
+  assert.equal(managers.created.length, 3, 'set through the command restarts it too')
+  assert.equal(managers.created[2].options.settings.advanced.dateRecall, true)
+})
+
 test('switching advanced.excerpts restarts the managed gateway with the budget stage changed, and the same value does not', async () => {
   const { host, config, managers, plugin } = setup({ services: ['commands', 'settings'], entryId: 'memory-row' })
   await plugin.settled()
@@ -690,7 +711,7 @@ function memoriesSetup({ handlers, values } = {}) {
 }
 const memories = (route, body, extra = {}) => callRoute(route, { method: 'POST', peer: OWNER, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), ...extra })
 const answerOf = (response) => JSON.parse(response.body)
-const memoryCalls = (clients) => clients.calls.listMemories.length + clients.calls.getMemory.length + clients.calls.setCues.length
+const memoryCalls = (clients) => clients.calls.listMemories.length + clients.calls.getMemory.length + clients.calls.setCues.length + clients.calls.setReplaced.length
 
 test('the memories route: a POST route owner only, nothing else is allowed, never cached', async () => {
   const { route, clients } = memoriesSetup()
@@ -1244,4 +1265,77 @@ test('the trial route: a candidate found through a cue reaches the page with via
   const { route } = trialSetup({ handlers: { explain: async () => answer } })
   const body = JSON.parse((await ask(route, 'It is so hot lately')).body)
   assert.equal(body.candidates[0].via, 'cue')
+})
+
+test('switching advanced.toolReplaces restarts the managed gateway with replace = true for its client, and the same value does not', async () => {
+  const { host, config, managers, plugin } = setup({ services: ['commands', 'settings'], entryId: 'memory-row' })
+  await plugin.settled()
+  assert.equal(managers.created.length, 1)
+  assert.equal(managers.created[0].options.settings.advanced.toolReplaces, false)
+  config.advanced.set({ ...config.advanced.get(), toolReplaces: true })
+  host.emit('loader/volatile-update', [['advanced', 'toolReplaces']])
+  await plugin.settled()
+  assert.equal(managers.created.length, 2)
+  assert.equal(managers.created[0].stopped, 1)
+  assert.equal(managers.created[1].options.settings.advanced.toolReplaces, true)
+  host.emit('loader/volatile-update', [['advanced', 'toolReplaces']])
+  await plugin.settled()
+  assert.equal(managers.created.length, 2, 'the same value does nothing')
+  const reply = await run(host, 'set advanced.toolReplaces off')
+  assert.equal(reply.kind, 'success')
+  await plugin.settled()
+  assert.equal(managers.created.length, 3, 'set through the command restarts it too')
+  assert.equal(managers.created[2].options.settings.advanced.toolReplaces, false)
+})
+
+test('the memories route: replaced takes the mark off one memory (by is null, the only thing the page can ask) and answers the mark now stored', async () => {
+  const { route, clients, host } = memoriesSetup({ handlers: { setReplaced: async () => ({ ok: true, by: null }) } })
+  const response = await memories(route, { action: 'replaced', source: 'memories', id: 'm-1', by: null })
+  assert.equal(response.status, 200)
+  assert.deepEqual(answerOf(response), { ok: true, by: null })
+  assert.deepEqual(clients.calls.setReplaced.map((c) => c.opts), [{ speaker: 'dsh:local', source: 'memories', id: 'm-1', by: null }])
+  assert.equal(host.logs.length, 0)
+  const { route: other, clients: otherClients } = memoriesSetup({ values: { advanced: { language: 'en', speakerAccount: 'dsh:fish' } } })
+  await memories(other, { action: 'replaced', source: 'memories', id: 'm-1', by: null })
+  assert.equal(otherClients.calls.setReplaced[0].opts.speaker, 'dsh:fish')
+})
+
+test('the memories route: replaced says unsupported, unknown, cannot or failed as the client does, anything new as failed; no gateway is unavailable', async () => {
+  const body = { action: 'replaced', source: 'memories', id: 'm-1', by: null }
+  for (const code of ['unsupported', 'unknown', 'cannot', 'failed']) {
+    const { route } = memoriesSetup({ handlers: { setReplaced: async () => ({ ok: false, code }) } })
+    const response = await memories(route, body)
+    assert.equal(response.status, 200)
+    assert.deepEqual(answerOf(response), { ok: false, code }, code)
+  }
+  for (const odd of [{ ok: false, code: 'something-new' }, { ok: false }, null, undefined, { ok: 'yes' }]) {
+    const { route } = memoriesSetup({ handlers: { setReplaced: async () => odd } })
+    assert.deepEqual(answerOf(await memories(route, body)), { ok: false, code: 'failed' }, JSON.stringify(odd))
+  }
+  const none = memoriesSetup({ values: { external: { url: '', token: '' } } })
+  assert.deepEqual(answerOf(await memories(none.route, body)), { ok: false, code: 'unavailable' })
+  assert.equal(memoryCalls(none.clients), 0)
+  const secret = 'secret-id-9'
+  const boom = memoriesSetup({ handlers: { setReplaced: async () => { throw new TypeError(`broke on ${secret}`) } } })
+  assert.deepEqual(answerOf(await memories(boom.route, { ...body, id: secret })), { ok: false, code: 'failed' })
+  const warned = boom.host.logs.filter((l) => l.level === 'warn').map((l) => l.text)
+  assert.equal(warned.length, 1)
+  assert.ok(!warned[0].includes('secret') && !warned[0].includes('dsh:local'), warned[0])
+})
+
+test('the memories route: a replaced body that does not fit is a 400 and never reaches the gateway: no way to set a mark from the page', async () => {
+  const { route, clients } = memoriesSetup()
+  const good = { action: 'replaced', source: 'memories', id: 'm-1', by: null }
+  const bodies = [
+    { action: 'replaced' }, { ...good, by: 'm-2' }, { ...good, by: '' }, { ...good, by: undefined }, { ...good, by: 5 }, { ...good, by: false }, { action: 'replaced', source: 'memories', id: 'm-1' },
+    { ...good, id: '' }, { ...good, id: 5 }, { ...good, source: '' }, { ...good, source: 5 }, { ...good, source: 's'.repeat(129) }, { ...good, id: 'i'.repeat(513) },
+  ]
+  for (const body of bodies) {
+    const response = await memories(route, body)
+    assert.equal(response.status, 400, JSON.stringify(body))
+    assert.deepEqual(answerOf(response), { code: 'bad-request' })
+  }
+  assert.equal(memoryCalls(clients), 0)
+  assert.equal((await memories(route, { ...good, source: 's'.repeat(128), id: '茶'.repeat(512) })).status, 200)
+  assert.equal(clients.calls.setReplaced.length, 1)
 })

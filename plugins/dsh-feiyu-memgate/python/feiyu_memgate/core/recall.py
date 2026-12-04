@@ -111,6 +111,11 @@ class RecallContext:
     notes             words for the access log (reasons only, never content)
     state             a dict for the stages' own per-request state
     trace             a Trace when the request is an explained recall (trace=True), else None
+    stores            the stores of this request, source name -> backend, in the order the request searches them: a copy
+                      that recall() makes before the first stage runs ({} until then). A stage that lists or reads
+                      from a store of its own accord (the `date_range` stage lists the memories of a period) takes
+                      the stores from here and calls them through run(), as `linked` and `fill_text` do. Only
+                      what the request may search is in it
 
     The gateway also gives it the log, the per-store call slots and how many workers a
     tenant request must leave free (keep); a stage only uses them through run().
@@ -145,6 +150,7 @@ class RecallContext:
         self.slots = slots
         self.keep = keep
         self.trace = Trace() if trace else None
+        self.stores = {}
 
     def time_left(self):
         return self.deadline - self.clock()
@@ -525,6 +531,7 @@ def recall(stores, stages, ctx):
     Bounded by ctx.deadline overall: the finds stop a little before it, and once it passes
     no more candidates are admitted. Raises StageError when a stage's prepare() fails.
     """
+    ctx.stores = dict(stores)
     fetch = min(ctx.limit * 3, MAX_FETCH)
     found, failed, busy = find_all(stores, ctx.query, fetch, ctx)
     candidates = []

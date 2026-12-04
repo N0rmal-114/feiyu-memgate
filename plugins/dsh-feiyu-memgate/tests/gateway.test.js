@@ -168,6 +168,9 @@ test('the gateway accepts every generated configuration', { skip }, async (t) =>
     // The linked stage: off, and on without newer_first before it.
     [{ advanced: { linkedRecall: false } }],
     [{ advanced: { newerFirst: false, linkedRecall: true } }],
+    // The date_range stage: off, and on without linked and newer_first before it.
+    [{ advanced: { dateRecall: false } }],
+    [{ advanced: { newerFirst: false, linkedRecall: false } }],
     // Core memory: [standing] and the client's two keys; the gateway checks the audience, the identity table and the platforms.
     [{ advanced: { coreMemory: true } }],
     [{ advanced: { coreMemory: true, coreAutoPick: true } }],
@@ -195,6 +198,7 @@ test('the gateway accepts every generated configuration', { skip }, async (t) =>
     assert.equal(result.status, 0, `variant ${index}:\n${result.stdout}\n${result.stderr}`)
     if (settings.advanced.forgetting) assert.match(text, /\[forgetting\]/)
     assert.equal(/"linked"/.test(text), settings.advanced.linkedRecall, 'the linked stage follows the setting')
+    assert.equal(/"date_range"/.test(text), settings.advanced.dateRecall, 'the date_range stage follows the setting')
     if (settings.retrieval.apiKey) assert.equal(env[EMBEDDINGS_KEY_ENV], 'fake-embeddings-key')
     if (settings.retrieval.hybrid) {
       assert.equal(store.hybrid, true)
@@ -256,20 +260,29 @@ test('a hybrid store is written as a children array of inline tables, backslash 
   assert.equal(memories.children[1].key_env, EMBEDDINGS_KEY_ENV)
 })
 
+// The stages line of a configuration as data: the inline tables of the TOML ({ type = "date_range", utc_offset_hours = 8 }) become objects.
+function parseStages(text) {
+  const line = text.split('\n').find((l) => l.startsWith('stages = '))
+  const json = line.slice('stages = '.length).replace(/\{ ([^}]*) \}/g, (_, body) => '{' + body.split(', ').map((pair) => { const [k, v] = pair.split(' = '); return JSON.stringify(k) + ':' + v }).join(',') + '}')
+  return JSON.parse(json)
+}
+
 test('the linked stage follows newer_first (relative_score when that is off) and comes before fill_text; off, the list is the old one', () => {
   const stagesOf = (advanced) => {
-    const { text } = gatewayConfig({ port: 4321, dataDir: path.join(os.tmpdir(), 'dsh-memgate-stage-list'), settings: readConfig({ advanced }) })
-    const line = text.split('\n').find((l) => l.startsWith('stages = '))
-    return JSON.parse(line.slice('stages = '.length))
+    const { text } = gatewayConfig({ port: 4321, dataDir: path.join(os.tmpdir(), 'dsh-memgate-stage-list'), settings: readConfig({ advanced }), utcOffsetHours: 8 })
+    return parseStages(text)
   }
-  // record_audience follows linked (or whatever came last before it) and is always there, before fill_text.
-  const tail = ['record_audience', 'fill_text', 'drop_oversize', 'redact', 'dedupe', 'budget']
-  assert.deepEqual(stagesOf({}), ['min_score', 'relative_score', 'newer_first', 'linked', ...tail])
-  assert.deepEqual(stagesOf({ newerFirst: false }), ['min_score', 'relative_score', 'linked', ...tail])
-  assert.deepEqual(stagesOf({ forgetting: true }), ['min_score', 'freshness', 'relative_score', 'newer_first', 'linked', ...tail])
-  assert.deepEqual(stagesOf({ linkedRecall: false }), ['min_score', 'relative_score', 'newer_first', ...tail])
-  assert.deepEqual(stagesOf({ linkedRecall: false, newerFirst: false }), ['min_score', 'relative_score', ...tail])
-  assert.deepEqual(stagesOf({ redaction: false }), ['min_score', 'relative_score', 'newer_first', 'linked', 'record_audience', 'fill_text', 'drop_oversize', 'dedupe', 'budget'])
+  // superseded follows date_range (or linked, newer_first, relative_score when those are off) and is always there, then record_audience, then fill_text.
+  const dated = { type: 'date_range', utc_offset_hours: 8 }
+  const tail = ['superseded', 'record_audience', 'fill_text', 'drop_oversize', 'redact', 'dedupe', 'budget']
+  assert.deepEqual(stagesOf({}), ['min_score', 'relative_score', 'newer_first', 'linked', dated, ...tail])
+  assert.deepEqual(stagesOf({ newerFirst: false }), ['min_score', 'relative_score', 'linked', dated, ...tail])
+  assert.deepEqual(stagesOf({ forgetting: true }), ['min_score', 'freshness', 'relative_score', 'newer_first', 'linked', dated, ...tail])
+  assert.deepEqual(stagesOf({ linkedRecall: false }), ['min_score', 'relative_score', 'newer_first', dated, ...tail])
+  assert.deepEqual(stagesOf({ linkedRecall: false, newerFirst: false }), ['min_score', 'relative_score', dated, ...tail])
+  assert.deepEqual(stagesOf({ dateRecall: false }), ['min_score', 'relative_score', 'newer_first', 'linked', ...tail])
+  assert.deepEqual(stagesOf({ dateRecall: false, linkedRecall: false }), ['min_score', 'relative_score', 'newer_first', ...tail])
+  assert.deepEqual(stagesOf({ redaction: false }), ['min_score', 'relative_score', 'newer_first', 'linked', dated, 'superseded', 'record_audience', 'fill_text', 'drop_oversize', 'dedupe', 'budget'])
 })
 
 // A gateway process that never answers its health check.
@@ -562,25 +575,39 @@ test('the account of the configuration is advanced.speakerAccount, and dsh:local
   }
 })
 
-test('record_audience is in the recall stages in every combination of the switches: right after linked (else newer_first, else relative_score), before fill_text', () => {
-  const stagesOf = (advanced) => JSON.parse(configFor(advanced).split('\n').find((l) => l.startsWith('stages = ')).slice('stages = '.length))
+test('superseded and record_audience are in the recall stages in every combination of the switches: superseded right after date_range (else linked, newer_first, relative_score), then record_audience, then fill_text', () => {
+  const stagesOf = (advanced) => parseStages(configFor(advanced))
   let combinations = 0
   for (const forgetting of [false, true]) {
     for (const newerFirst of [false, true]) {
       for (const linkedRecall of [false, true]) {
+       for (const dateRecall of [false, true]) {
         for (const redaction of [false, true]) {
-          const stages = stagesOf({ forgetting, newerFirst, linkedRecall, redaction })
+          const stages = stagesOf({ forgetting, newerFirst, linkedRecall, dateRecall, redaction })
           const at = stages.indexOf('record_audience')
-          const label = JSON.stringify({ forgetting, newerFirst, linkedRecall, redaction })
+          const label = JSON.stringify({ forgetting, newerFirst, linkedRecall, dateRecall, redaction })
           assert.equal(stages.filter((s) => s === 'record_audience').length, 1, label)
-          assert.equal(stages[at - 1], linkedRecall ? 'linked' : newerFirst ? 'newer_first' : 'relative_score', label)
+          assert.equal(stages[at - 1], 'superseded', label)
+          assert.equal(stages.filter((s) => s === 'superseded').length, 1, label)
+          const before = stages[at - 2]
+          assert.equal(typeof before === 'object' ? before.type : before, dateRecall ? 'date_range' : linkedRecall ? 'linked' : newerFirst ? 'newer_first' : 'relative_score', label)
           assert.equal(stages[at + 1], 'fill_text', label)
           combinations += 1
         }
+       }
       }
     }
   }
-  assert.equal(combinations, 16)
+  assert.equal(combinations, 32)
+})
+
+test('the client of the managed gateway has replace = true with advanced.toolReplaces on, and no such key otherwise', () => {
+  const clientOf = (advanced) => sectionOf(gatewayConfig({ port: 4321, dataDir: path.join(os.tmpdir(), 'dsh-memgate-replace'), settings: readConfig({ advanced }), utcOffsetHours: 8 }).text, 'clients.dsh')
+  assert.ok(!clientOf({}).some((l) => l.startsWith('replace')), 'off is the default')
+  assert.ok(!clientOf({ toolReplaces: false }).some((l) => l.startsWith('replace')))
+  const on = clientOf({ toolReplaces: true })
+  assert.equal(on.filter((l) => l === 'replace = true').length, 1, on.join(', '))
+  assert.deepEqual(on.filter((l) => l !== 'replace = true'), clientOf({}), 'nothing else changes')
 })
 
 // ------------------------------------------------------------------ core memory: [standing]
@@ -601,7 +628,7 @@ test('core memory off: the generated configuration is exactly what it was before
     '[stores.memories]', 'type = "sqlite"', `path = ${tomlString(path.join(CORE_DIR, 'memories.db'))}`, '',
     '[clients.dsh]', `token_env = "${TOKEN_ENV}"`, 'recall = ["memories"]', 'write = "memories"', 'explain = true', 'manage = true', 'platforms = ["dsh"]', 'only_for = ["owner"]', 'daily_writes = 50', '',
     '[recall]', 'profile = "broad"',
-    'stages = ["min_score", "relative_score", "newer_first", "linked", "record_audience", "fill_text", "drop_oversize", "redact", "dedupe", "budget"]', '',
+    'stages = ["min_score", "relative_score", "newer_first", "linked", { type = "date_range", utc_offset_hours = 8 }, "superseded", "record_audience", "fill_text", "drop_oversize", "redact", "dedupe", "budget"]', '',
     '[write]', 'guards = ["redact", { type = "daily_cap", utc_offset_hours = 8 }]', '',
   ]
   assert.equal(coreConfig(false), lines.join('\n'))
@@ -880,14 +907,14 @@ test('the real gateway with core memory off: standing is not supported, and no s
 })
 
 test('advanced.excerpts: on, the budget stage is the plain name; off, it is { type = "budget", excerpt = false }', () => {
-  const stageLine = (advanced) => gatewayConfig({ port: 4321, dataDir: path.join(os.tmpdir(), 'dsh-memgate-excerpt'), settings: readConfig({ advanced }) })
+  const stageLine = (advanced) => gatewayConfig({ port: 4321, dataDir: path.join(os.tmpdir(), 'dsh-memgate-excerpt'), settings: readConfig({ advanced }), utcOffsetHours: 8 })
     .text.split('\n').find((l) => l.startsWith('stages = '))
-  const on = 'stages = ["min_score", "relative_score", "newer_first", "linked", "record_audience", "fill_text", "drop_oversize", "redact", "dedupe", "budget"]'
+  const on = 'stages = ["min_score", "relative_score", "newer_first", "linked", { type = "date_range", utc_offset_hours = 8 }, "superseded", "record_audience", "fill_text", "drop_oversize", "redact", "dedupe", "budget"]'
   assert.equal(stageLine({}), on, 'on is the default and the list is what it was')
   assert.equal(stageLine({ excerpts: true }), on)
   assert.equal(
     stageLine({ excerpts: false }),
-    'stages = ["min_score", "relative_score", "newer_first", "linked", "record_audience", "fill_text", "drop_oversize", "redact", "dedupe", { type = "budget", excerpt = false }]',
+    'stages = ["min_score", "relative_score", "newer_first", "linked", { type = "date_range", utc_offset_hours = 8 }, "superseded", "record_audience", "fill_text", "drop_oversize", "redact", "dedupe", { type = "budget", excerpt = false }]',
   )
   assert.ok(stageLine({ excerpts: false, redaction: false, linkedRecall: false }).endsWith('"dedupe", { type = "budget", excerpt = false }]'))
 })

@@ -32,7 +32,7 @@ import urllib.parse
 # The gateway's own rule for a message's optional keys, one definition (a small file of pure checks:
 # it loads the model and nothing of the gateway's running parts).
 from ..model import (MANAGE_DEFAULT_LIMIT, REQUEST_FIELDS, clean_cues, clean_history, clean_manage_query,
-                     valid_manage_id, valid_manage_limit, valid_manage_offset, valid_manage_source,
+                     clean_replaces, valid_manage_id, valid_manage_limit, valid_manage_offset, valid_manage_source,
                      valid_request_field)
 
 RECALL_LIMIT = 8
@@ -149,6 +149,12 @@ def _clean_messages(messages):
             if cues is None:
                 return None
             item["cues"] = cues
+        replaces = m.get("replaces")  # 1 to 3 quotes of memories this one makes out of date, the gateway's own rule
+        if replaces is not None:
+            replaces = clean_replaces(replaces)
+            if replaces is None:
+                return None
+            item["replaces"] = replaces
         clean.append(item)
     return clean
 
@@ -360,15 +366,23 @@ class MemoryClient:
     def remember_messages(self, messages, deadline=None, tenant_id=None, *, context=None):
         """Store a list of {"role": "user"|"assistant", "content": str} messages (optional
         "time", "speaker", "about", "channel", "origin", "event_date", "kind" and "audience" strings, each
-        checked by the gateway's own rule; a null counts as absent) and "cues" (a list of 1 to 6 short strings that
-        say when the memory should come to mind; stripped, repeats dropped, sent only when valid). Returns the same
-        words as remember_status. A list that breaks a gateway limit (count, length, shape, cues) is "failed" and
-        nothing is sent.
+        checked by the gateway's own rule; a null counts as absent), "cues" (a list of 1 to 6 short strings that
+        say when the memory should come to mind; stripped, repeats dropped, sent only when valid) and "replaces" (1 to
+        3 quotes, each 1 to 500 characters, of stored memories the new one makes out of date; one string counts as a
+        list of one; the gateway marks them only for a client with the setting `replace`, see remember_result).
+        Returns the same words as remember_status. A list that breaks a gateway limit (count, length, shape, cues,
+        replaces) is "failed" and nothing is sent.
         `context` is an optional flat dict, sent as it is (see recall_detail)."""
+        return self.remember_result(messages, deadline, tenant_id, context=context)[0]
+
+    def remember_result(self, messages, deadline=None, tenant_id=None, *, context=None):
+        """Like remember_messages, and also says how many memories the write marked as replaced: (status word,
+        replaced) where replaced is the gateway's "replaced" count when it sent one (only for a client with the
+        setting `replace` and a request that carried "replaces"), else None."""
         clean = _clean_messages(messages)
         if clean is None:
             self.log.warning("memory remember not sent: messages break the gateway's limits")
-            return "failed"
+            return "failed", None
         if deadline is None:
             deadline = time.monotonic() + REMEMBER_TIMEOUT
         payload = {"messages": clean}
@@ -377,31 +391,37 @@ class MemoryClient:
         data, outcome = self._post("/v1/remember", payload, deadline, "remember", tenant_id)
         if outcome == OK:
             status = data.get("status")
-            return {"ok": "saved", "skipped": "skipped"}.get(status, "unsure")
-        return {UNSURE: "unsure", LIMITED: "limited"}.get(outcome, "failed")
+            replaced = data.get("replaced") if status == "ok" else None
+            if isinstance(replaced, bool) or not isinstance(replaced, int) or replaced < 0:
+                replaced = None
+            return {"ok": "saved", "skipped": "skipped"}.get(status, "unsure"), replaced
+        return {UNSURE: "unsure", LIMITED: "limited"}.get(outcome, "failed"), None
 
     def remember_status(self, text, deadline=None, tenant_id=None, *, context=None, speaker=None, origin=None,
-                        kind=None, event_date=None):
+                        kind=None, event_date=None, replaces=None):
         """Store one user-side memory. Returns "saved", "skipped" (the gateway looked at it
         and kept nothing: a guard or the store filtered it out), "failed" (definitely not
         stored), "limited" (the day's cap is used up; definitely not stored) or "unsure"
         (sent, but no confirmation; it may have been stored).
 
         deadline is an absolute time.monotonic() value; nothing is sent after it. `speaker`, `origin`,
-        `kind` and `event_date` go on that one message when given (see remember_messages); one that
-        breaks the gateway's rule makes the call "failed".
+        `kind`, `event_date` and `replaces` (quotes of stored memories this one makes out of date, see
+        remember_messages) go on that one message when given; one that breaks the gateway's rule makes the call
+        "failed".
         """
         if not isinstance(text, str) or not text.strip():
             return "failed"
         message = {"role": "user", "content": text, "speaker": speaker, "origin": origin, "kind": kind,
                    "event_date": event_date}
+        if replaces is not None:
+            message["replaces"] = replaces
         return self.remember_messages([message], deadline, tenant_id, context=context)
 
     def remember(self, text, tenant_id=None, *, context=None, speaker=None, origin=None, kind=None,
-                 event_date=None):
+                 event_date=None, replaces=None):
         """True when the gateway confirmed the write."""
         return self.remember_status(text, tenant_id=tenant_id, context=context, speaker=speaker, origin=origin,
-                                    kind=kind, event_date=event_date) == "saved"
+                                    kind=kind, event_date=event_date, replaces=replaces) == "saved"
 
     def report_used(self, items, tenant_id=None, timeout=USED_TIMEOUT):
         """Tell the gateway which recalled memories the reply really relied on, so only those
@@ -559,6 +579,31 @@ class MemoryClient:
         data, outcome = self._post("/v1/memories/get", payload, time.monotonic() + timeout, "get", tenant_id)
         memory = data.get("memory") if outcome == OK and data else None
         return dict(memory) if isinstance(memory, dict) else {}
+
+    def set_replaced(self, speaker, source, ref, by, *, context=None, tenant_id=None, timeout=MANAGE_WRITE_TIMEOUT):
+        """Mark one stored memory as replaced by another memory of the same store as the owner (POST
+        /v1/memories/replaced), or take the mark off with `by` None. The text of a memory is never changed and nothing
+        is deleted. Returns the ref the memory is now marked with (a string), or "" when the mark was taken off (an
+        empty value that is not None, as set_cues gives [] for no cues), None on any failure, nothing changed then
+        (the same failure value as set_cues); arguments the gateway would refuse (a `by` that is the memory itself
+        included) are not sent. Never raises."""
+        payload = self._manage_payload(speaker, context, "replaced")
+        if payload is None:
+            return None
+        if not valid_manage_source(source) or not valid_manage_id(ref):
+            self.log.warning("memory replaced not sent: bad source or id")
+            return None
+        if by is not None and (not valid_manage_id(by) or by == ref):
+            self.log.warning("memory replaced not sent: bad replacement")
+            return None
+        payload.update({"source": source, "id": ref, "by": by})
+        data, outcome = self._post("/v1/memories/replaced", payload, time.monotonic() + timeout, "replaced", tenant_id)
+        if outcome != OK or not data or data.get("status") != "ok":
+            return None
+        stored = data.get("superseded_by")
+        if stored is None:
+            return ""
+        return stored if isinstance(stored, str) and stored else None
 
     def set_cues(self, speaker, source, ref, cues, *, context=None, tenant_id=None, timeout=MANAGE_WRITE_TIMEOUT):
         """Replace the recall cues of one stored memory as the owner (POST /v1/memories/cues); an empty list

@@ -78,6 +78,25 @@ export function cleanCues(value) {
   return out
 }
 
+export const MAX_REPLACES = 3 // gateway limit of quotes in a message's "replaces"
+export const MAX_REPLACE_CHARS = 500 // gateway limit of one quote, after trimming
+
+// The quotes of stored memories a message replaces (message "replaces"): a new list of the strings that are usable
+// (trimmed, 1 to 500 characters), exact repeats dropped, at most the first three. What cannot be used is dropped
+// and the memory is still saved; [] when nothing is left (the request then has no "replaces" key).
+export function cleanReplaces(value) {
+  const out = []
+  if (!Array.isArray(value)) return out
+  for (const item of value) {
+    if (typeof item !== 'string') continue
+    const text = pyStrip(item)
+    if (!text || codePointLength(text) > MAX_REPLACE_CHARS || out.includes(text)) continue
+    out.push(text)
+    if (out.length >= MAX_REPLACES) break
+  }
+  return out
+}
+
 export const isUserOrigin =(m) => isObject(m) && m.role === 'user' && m.source?.kind === 'user'
 export const isSubagent = (header) => header?.origin === 'subagent' || (Number.isInteger(header?.delegationDepth) && header.delegationDepth > 0)
 

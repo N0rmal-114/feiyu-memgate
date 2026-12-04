@@ -7,10 +7,11 @@ plain list are all fine, as long as find() returns scores in 0..1.
 Standard library only.
 """
 import abc
+import collections.abc
 import datetime
 import uuid
 
-from ..model import Hit, clean_cues, clean_fields
+from ..model import FIELDS, MAX_FIELD, Hit, clean_cues, clean_fields, memory_day, valid_event_date  # noqa: F401 - memory_day for the stores
 
 DEFAULT_BUDGET = 10.0  # seconds for one find() when the caller gives none (the backends that use it)
 
@@ -42,6 +43,19 @@ def message_date(message, default=None):
 def today():
     """Today's date in UTC as "YYYY-MM-DD"."""
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+
+
+MAX_DATED = 50  # the most memories one dated() call lists
+
+
+def dated_args(start, end, limit):
+    """(start, end, limit) of a dated() call, checked: two real days written YYYY-MM-DD and a whole number of
+    memories from 1 to MAX_DATED. ValueError (never carrying the values) when one is not."""
+    if not (valid_event_date(start) and valid_event_date(end)):
+        raise ValueError("start and end must be real days written YYYY-MM-DD")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_DATED:
+        raise ValueError("limit must be a whole number from 1 to %d" % MAX_DATED)
+    return start, end, limit
 
 
 def make_hit(ref, score, text, date, meta, fields=None):
@@ -93,6 +107,22 @@ def kept_messages(messages, roles, today):
     """[(index, content, date)] of the messages whose role is in `roles`; a message without a date of
     its own is dated `today`."""
     return [(i, m["content"], message_date(m, today)) for i, m in enumerate(messages) if m["role"] in roles]
+
+
+def field_changes(changes):
+    """`changes` of a set_fields() call as a new dict, checked: a mapping from names of model.FIELDS to a non-empty
+    string of at most MAX_FIELD characters (set) or None (remove). ValueError, never carrying a value, when it is
+    not a mapping, names a field that is not in FIELDS or gives a bad value; nothing has changed then."""
+    if not isinstance(changes, collections.abc.Mapping):
+        raise ValueError("changes must be a mapping of field names to a string or None")
+    clean = {}
+    for name, value in changes.items():
+        if not isinstance(name, str) or name not in FIELDS:
+            raise ValueError("unknown field name")
+        if value is not None and (not isinstance(value, str) or not value or len(value) > MAX_FIELD):
+            raise ValueError("field %s must be a non-empty string of at most %d characters or None" % (name, MAX_FIELD))
+        clean[name] = value
+    return clean
 
 
 def message_fields(message):
@@ -200,6 +230,16 @@ class MemoryBackend(abc.ABC):
                                            and have items() offer it). A backend that keeps cues adds
                                            "cues": [the texts, in order] to the record of a memory that has some.
         record(ref)                     -> that dict for one memory; KeyError when it does not exist.
+        set_fields(ref, changes, timeout=None, ctl=None)
+                                        -> True when the memory exists, False (nothing changed) when it does not.
+                                           `changes` maps names of model.FIELDS to a string (set the field) or None
+                                           (remove it); only the named fields change, the text, date, cues, vectors
+                                           and index stay as they are. PermissionError on a read-only store (or one
+                                           that keeps no fields), ValueError, before anything changes, for a name
+                                           that is not in model.FIELDS or a value that is not a non-empty string of
+                                           at most MAX_FIELD characters (`field_changes` checks both). Offered by the
+                                           stores that keep fields; the gateway uses it for `superseded_by` only
+                                           (a client's `replaces`, the owner's /v1/memories/replaced).
         stamp_audience(level)           -> how many memories got `level`. Only for backends that keep
                                            fields. The first call gives every memory without an audience
                                            `level` and remembers that the store was stamped; later calls do
@@ -224,6 +264,18 @@ class MemoryBackend(abc.ABC):
                                            (BackendError) rather than answer partly. The `linked` recall
                                            stage uses it to bring back the memories connected with the
                                            best ones; a backend without it is simply left out of that.
+        dated(start, end, limit, timeout=None, ctl=None)
+                                        -> the memories whose day lies in `start`..`end` ("YYYY-MM-DD", both
+                                           ends included), newest day first, a tie in the order of the ref, at
+                                           most `limit` (1 to 50; ValueError outside it, and for a `start` or
+                                           `end` that is not a real day). A memory's day is the `event_date` of
+                                           its fields when that is a real date, else its `date`; a memory with
+                                           neither is never returned (model.memory_day). The Hits carry ref, text,
+                                           date and fields as find() gives them, a score of 0.0 and no meta:
+                                           there is no similarity. It takes the same `timeout` and `ctl` as find()
+                                           and raises (BackendError) rather than answer partly; it works on a
+                                           read-only store. The `date_range` recall stage uses it to list the
+                                           memories of a period; a backend without it is simply left out of that.
     """
 
     # True when the backend keeps the `fields` of a memory (put(..., fields=...), a dict item of put_many(), a
