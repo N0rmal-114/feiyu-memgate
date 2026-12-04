@@ -1,3 +1,4 @@
+import contextlib
 import os
 import random
 import sqlite3
@@ -237,7 +238,16 @@ class _Ctl:
 
 def _heavy(db, prepared, run):
     db.execute(HEAVY_SQL).fetchone()
-    return []
+    return [], None
+
+
+def _scoring(around):
+    """Patch the two ways the store scores a candidate (PreparedQuery.score cuts a text, held_score takes the
+    terms the index holds for it): each becomes `around(the real method)`."""
+    stack = contextlib.ExitStack()
+    for name in ("score", "held_score"):
+        stack.enter_context(mock.patch.object(PreparedQuery, name, around(getattr(PreparedQuery, name))))
+    return stack
 
 
 class SQLiteDeadlineTest(unittest.TestCase):
@@ -276,32 +286,38 @@ class SQLiteDeadlineTest(unittest.TestCase):
 
     def test_cancel_during_scoring_raises(self):
         ctl = _Ctl()
-        real = PreparedQuery.score
         calls = []
 
-        def score(prepared, text):
-            calls.append(1)
-            if len(calls) == 3:
-                ctl.cancel()
-            return real(prepared, text)
+        def counted(real):
+            def score(prepared, what):
+                calls.append(1)
+                if len(calls) == 3:
+                    ctl.cancel()
+                return real(prepared, what)
+            return score
 
-        with mock.patch.object(PreparedQuery, "score", score):
+        with _scoring(counted):
             with self.assertRaises(BackendError):
                 self.be.find("common words about tea", 5, ctl=ctl)
+        self.assertGreaterEqual(len(calls), 3)
         self.assertLess(len(calls), 20)  # it stopped scoring
 
     def test_out_of_time_while_scoring_returns_the_best_so_far(self):
-        real = PreparedQuery.score
+        calls = []
 
-        def slow(prepared, text):
-            time.sleep(0.02)
-            return real(prepared, text)
+        def slowed(real):
+            def score(prepared, what):
+                calls.append(1)
+                time.sleep(0.02)
+                return real(prepared, what)
+            return score
 
         started = time.monotonic()
-        with mock.patch.object(PreparedQuery, "score", slow):
+        with _scoring(slowed):
             hits = self.be.find("common words about tea", 5, timeout=0.3)
         self.assertLess(time.monotonic() - started, 1.0)
         self.assertTrue(0 < len(hits) <= 5)  # some were scored; all 300 would have taken 6 s
+        self.assertTrue(0 < len(calls) < 300)
 
     def test_ctl_without_the_new_attributes_and_no_ctl_work(self):
         class Bare:
@@ -338,7 +354,7 @@ class SQLiteDeadlineTest(unittest.TestCase):
         def slow_candidates(db, prepared, run):
             entered.set()
             release.wait(5)
-            return []
+            return [], None
 
         with mock.patch.object(SQLiteBackend, "_candidates", side_effect=lambda *a: slow_candidates(*a)):
             finder = threading.Thread(target=lambda: self.be.find("common words", 3))
@@ -367,6 +383,15 @@ class SQLiteDeadlineTest(unittest.TestCase):
         with self.assertRaises(BackendError):
             self.be.find("common words", 3)
         self.assertFalse(self.be.health())
+
+
+class SQLiteDeadlineCuttingTest(SQLiteDeadlineTest):
+    """The same deadlines and cancellations when the store cuts every candidate's text (as it does when the index
+    rows of a query do not fit in `max_postings`)."""
+
+    def setUp(self):
+        super().setUp()
+        self.be._index_scores = False
 
 
 class SQLiteWorkBoundTest(unittest.TestCase):
@@ -412,10 +437,10 @@ class SQLiteWorkBoundTest(unittest.TestCase):
         be.put("common words about tea and the zyxqwv", ref="rare")
         query = "common words about tea " * 20 + "zyxqwv"
         scored = []
-        real = PreparedQuery.score
-        with mock.patch.object(PreparedQuery, "score", lambda p, t: scored.append(1) or real(p, t)):
+        real = PreparedQuery.held_score  # every weighted score ends here, cut from the text or read from the index
+        with mock.patch.object(PreparedQuery, "held_score", lambda p, held: scored.append(1) or real(p, held)):
             hits = be.find(query, 5)
-        self.assertLessEqual(len(scored), 10)  # max_candidates, not the whole store
+        self.assertTrue(0 < len(scored) <= 10, len(scored))  # max_candidates, not the whole store
         self.assertEqual(hits[0].ref, "rare")  # found through its rare word
 
     def test_remember_without_a_matching_role_keeps_nothing_and_returns_none(self):

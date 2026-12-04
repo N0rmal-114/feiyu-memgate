@@ -37,6 +37,20 @@ document frequency of a term is counted exactly up to DF_PROBE memories and a mo
 counts as DF_PROBE (its weight is then a little too high, which only matters for stores far
 above DF_PROBE memories); the store size N in the weights is the exact row count.
 
+Scoring from the index: the index rows of a memory are the terms of its text, so the rows read to collect the
+candidates already say which of the query's terms each candidate holds. A candidate's score is computed from
+them and its text is not cut again; its cues are read and cut only when a cue's index row led to it (a memory
+no such row led to has no cue sharing a term with the query). The rows of a term that did not fit in
+`max_postings` (a large store and a common word) say nothing about the candidates they did not reach, so for
+those terms the index is asked about the candidates alone, `SCORE_BATCH` of them at a time: one seek per term
+and candidate, far fewer rows than the term has. Only when more than INDEX_LOOKUP_TERMS terms are left like
+that are the texts and cues of every candidate cut, as they always were; so are those of a read-only store of
+an older index scheme. The hits are the same either way, to the last bit: same terms, same weights, same sum.
+The index rows and the texts are read by separate statements, so another connection may write in between: the
+search reads the connection's `PRAGMA data_version` before the first index row and again after the last read
+of each batch, and a batch read after a change (and every later one) is scored by cutting what it read, the
+way it always was. A score therefore always belongs to the text and cues it is returned with.
+
 Index versions (info row `gram_scheme`): "1" bigrams only and "2" bigrams plus single Han ideographs, both in
 the table `grams`; "3" the terms of `tidy.terms`, in the table `terms`. A writable open of an older store
 migrates it once, in one transaction: `grams` is replaced by a tombstone, a table with the single column
@@ -104,6 +118,10 @@ from .base import today as _today
 MAX_QUERY_GRAMS = 600  # distinct query grams looked at (their document frequency is probed)
 DF_PROBE = 500  # document frequency is counted up to this many postings per gram
 SCORE_BATCH = 200  # memories fetched per step while scoring (the deadline is checked between steps)
+# Query terms whose index rows were not read to the end are looked up in the index for the candidates alone,
+# one seek per term and candidate, when there are at most this many of them (texts and cues counted apart);
+# with more, cutting the candidates' texts costs about the same and that is what the store does.
+INDEX_LOOKUP_TERMS = 32
 PROGRESS_OPS = 20000  # SQLite virtual-machine steps between two looks at the deadline
 
 # The index tables are not part of this script: which one a file has depends on its marker (see _open_scheme).
@@ -173,6 +191,9 @@ class SQLiteBackend(MemoryBackend):
     # Scores are IDF-weighted keyword overlap: the gateway's min_score stage starts from this. Both numbers
     # were chosen on bench/dev (160 memories, 110 questions) by the fixed balanced rule of bench/dev_eval.py.
     default_min_score = 0.30
+    # Score a candidate from the index rows read for the query when all of them were read (see `_candidates`).
+    # False cuts every candidate's text again, as the store did before: the tests compare the two.
+    _index_scores = True
     # The `relative_score` stage keeps candidates within this share of the best score. On the development
     # set every ratio from 0.75 to 0.95 gave the same deployed hit and precision at min_score 0.30
     # (the lowest tied ratio is taken).
@@ -530,17 +551,18 @@ class SQLiteBackend(MemoryBackend):
             db.set_progress_handler(run.progress, PROGRESS_OPS)
             try:
                 try:
+                    held = None
                     if len(prepared.norm) < 2:
                         refs = self._newest(db, run)
                     else:
                         frequency, size = self._frequencies(db, query, run)
                         weights = gram_weights(query, frequency.get, size, self._scheme, MAX_QUERY_GRAMS)
                         prepared = PreparedQuery(query, weights, self._scheme)
-                        refs = self._candidates(db, prepared, run)
+                        refs, held = self._candidates(db, prepared, run)
                 except sqlite3.OperationalError:
                     self._interrupted(run)  # our own stop becomes a BackendError
                     raise
-                hits = self._score(db, refs, prepared, run)
+                hits = self._score(db, refs, prepared, run, held)
             finally:
                 db.set_progress_handler(None, 0)
         hits.sort(key=lambda h: -h.score)
@@ -569,32 +591,62 @@ class SQLiteBackend(MemoryBackend):
         return frequency, size
 
     def _candidates(self, db, prepared, run):
-        """Refs of the memories sharing a term with the query, the likeliest first, at most
+        """(refs, held). Refs of the memories sharing a term with the query, the likeliest first, at most
         max_candidates. Reads the postings of the rarest terms first and at most max_postings rows
         in all, so a long query over a big store costs no more than a short one. "Likeliest" is the
         weight of the shared terms, the same thing the score is made of. The rarest term is the one
-        with the greatest weight."""
+        with the greatest weight.
+
+        `held` is what the postings say about the candidates: ({ref: the query terms its text holds}, the refs
+        a cue posting led to, the terms whose text posting was not read to its end, the terms whose cue posting
+        was not). The index rows of a memory are the terms of its text, so its score follows from them and
+        `_score` does not cut the text again; a memory no cue posting led to has no cue that shares a term with
+        the query. About the terms in the two lists the first two say only what was read; `_score` asks the
+        index for the rest, for the candidates alone. The fifth item is the connection's `data_version` from
+        before the first row was read: `_score` trusts all this only while it has not moved. None when those
+        lists are longer than INDEX_LOOKUP_TERMS together (and for a store of an older index scheme): the
+        texts are then cut, as they always were."""
         weights = prepared.weights
         shared: dict[Any, float] = {}
         budget = self.max_postings
+        in_text: dict[Any, set[str]] = {}
+        by_cue: set[Any] = set()
+        text_unread: list[str] = []
+        cue_unread: list[str] = []
+        version = db.execute("PRAGMA data_version").fetchone()[0]  # moves when another connection commits
         sql = "SELECT json_group_array(ref) FROM (SELECT ref FROM %s WHERE %s = ? LIMIT ?)" % (
             self._table, self._column)
         cue_sql = "SELECT json_group_array(ref) FROM (SELECT DISTINCT ref FROM cue_terms WHERE term = ? LIMIT ?)"
-        for gram in sorted(weights, key=lambda g: (-weights[g], g)):
+        ranked = sorted(weights, key=lambda g: (-weights[g], g))
+        for at, gram in enumerate(ranked):
             if budget <= 0 or run.should_stop():
+                text_unread.extend(ranked[at:])
+                if self._by_cues:
+                    cue_unread.extend(ranked[at:])
                 break
             posting = json.loads(db.execute(sql, (gram, budget)).fetchone()[0])
+            if len(posting) >= budget:  # as many rows as were asked for: there may be more
+                text_unread.append(gram)
             budget -= len(posting)
+            for ref in posting:
+                in_text.setdefault(ref, set()).add(gram)
             if self._by_cues and budget > 0:  # a cue posting leads to its memory; the budget is for both tables
                 cue_posting = json.loads(db.execute(cue_sql, (gram, budget)).fetchone()[0])
+                if len(cue_posting) >= budget:
+                    cue_unread.append(gram)
                 budget -= len(cue_posting)
+                by_cue.update(cue_posting)
                 posting = list(dict.fromkeys(posting + cue_posting))  # a memory counts once for a term
+            elif self._by_cues:
+                cue_unread.append(gram)
             weight = weights[gram]
             for ref in posting:
                 shared[ref] = shared.get(ref, 0.0) + weight
         self._check(run)
         best = sorted(shared, key=lambda r: (-shared[r], r))
-        return best[:self.max_candidates]
+        known = (self._index_scores and self._scheme == 3
+                 and len(text_unread) + len(cue_unread) <= INDEX_LOOKUP_TERMS)
+        return best[:self.max_candidates], ((in_text, by_cue, text_unread, cue_unread, version) if known else None)
 
     def _newest(self, db, run):
         """The newest memories, for a query too short to have a bigram. Bounded by max_candidates."""
@@ -617,9 +669,17 @@ class SQLiteBackend(MemoryBackend):
         if run.time_up():
             raise BackendError("timed out before any memory was scored")
 
-    def _score(self, db, refs, prepared, run):
-        """Score the candidates in the order given; stop at the deadline with what is scored."""
+    def _score(self, db, refs, prepared, run, held=None):
+        """Score the candidates in the order given; stop at the deadline with what is scored. With `held` (see
+        `_candidates`) a text's score comes from the query terms the index says it holds, and only the cues of
+        the memories a cue posting led to are read and cut; the index is asked first about the terms whose
+        postings were not read to the end, for each batch of candidates. The scores are the same either way.
+        Once another connection has written since the index rows were read, the batch just read and all later
+        ones are scored by cutting their texts and cues."""
         hits = []
+        in_text, by_cue, text_unread, cue_unread, version = held if held is not None else ({}, None, (), (), None)
+        nothing: frozenset[str] = frozenset()
+        cue_sql = "SELECT json_group_array(json_array(ref, text)) FROM cues WHERE ref IN (%s)"
         for start in range(0, len(refs), SCORE_BATCH):
             if run.should_stop():
                 break
@@ -629,13 +689,32 @@ class SQLiteBackend(MemoryBackend):
                     "SELECT json_group_array(json_array(ref, text, date%s)) FROM memories WHERE ref IN (%s)"
                     % (_sqlfile.field_columns(self._stored), ",".join("?" * len(chunk))), chunk
                 ).fetchone()[0])
-                cues: dict[str, list[str]] = {}
-                if self._by_cues:
-                    for owner, cue in json.loads(db.execute(
-                        "SELECT json_group_array(json_array(ref, text)) FROM cues WHERE ref IN (%s)"
-                        % ",".join("?" * len(chunk)), chunk
+                marks = ",".join("?" * len(chunk))
+                if held is not None and text_unread:
+                    for ref, term in json.loads(db.execute(
+                        "SELECT json_group_array(json_array(ref, term)) FROM terms WHERE term IN (%s) AND ref IN (%s)"
+                        % (",".join("?" * len(text_unread)), marks), [*text_unread, *chunk]
                     ).fetchone()[0]):
+                        in_text.setdefault(ref, set()).add(term)
+                if held is not None and cue_unread:
+                    by_cue.update(json.loads(db.execute(
+                        "SELECT json_group_array(ref) FROM (SELECT DISTINCT ref FROM cue_terms"
+                        " WHERE term IN (%s) AND ref IN (%s))" % (",".join("?" * len(cue_unread)), marks),
+                        [*cue_unread, *chunk]
+                    ).fetchone()[0]))
+                cues: dict[str, list[str]] = {}
+                cued = chunk if held is None else [ref for ref in chunk if ref in by_cue]
+                if self._by_cues and cued:
+                    for owner, cue in json.loads(db.execute(cue_sql % ",".join("?" * len(cued)), cued).fetchone()[0]):
                         cues.setdefault(owner, []).append(cue)
+                if held is not None and db.execute("PRAGMA data_version").fetchone()[0] != version:
+                    # another connection has written since the index rows were read: they may no longer be the
+                    # rows of these texts, so this batch and the rest are scored from what is read, as before
+                    held = None
+                    cues = {}
+                    if self._by_cues:
+                        for owner, cue in json.loads(db.execute(cue_sql % marks, chunk).fetchone()[0]):
+                            cues.setdefault(owner, []).append(cue)
             except sqlite3.OperationalError:
                 if run.cancelled:
                     raise BackendError("cancelled") from None
@@ -643,7 +722,8 @@ class SQLiteBackend(MemoryBackend):
                     break
                 raise
             for ref, text, date, *values in rows:
-                score, via = prepared.score(text), False
+                score = prepared.score(text) if held is None else prepared.held_score(in_text.get(ref, nothing))
+                via = False
                 for cue in cues.get(ref, ()):  # the best cue, less the margin, may beat the text
                     cue_score = prepared.score(cue) - self.cue_margin
                     if cue_score > score:
