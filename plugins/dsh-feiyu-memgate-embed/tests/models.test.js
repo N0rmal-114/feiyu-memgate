@@ -99,9 +99,14 @@ describe('model registry', () => {
     const out = execFileSync(python, ['-I', '-c', script, src], { encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } })
     const presets = JSON.parse(out.trim().split(/\r?\n/).pop())
     assert.deepEqual(presets.map(([p]) => p), PRESET_ORDER, 'preset order changed in the gateway')
+    // The gateway's numbers for recall cues. The gateway applies them itself, by the model name; neither this
+    // add-on nor the plugin that reads its service value uses or shows them, so the table does not repeat them.
+    // Any other key the gateway adds fails this test, so that somebody decides whether it belongs here.
+    const NOT_REPEATED = ['cue_margin', 'cue_margin_step', 'broad_cued_min_score']
     for (const m of MODELS) {
       const [, values] = presets.find(([p]) => p === m.preset)
-      assert.deepEqual({ ...m.calibration }, values, m.id)
+      const repeated = Object.fromEntries(Object.entries(values).filter(([key]) => !NOT_REPEATED.includes(key)))
+      assert.deepEqual({ ...m.calibration }, repeated, m.id)
     }
   })
 })

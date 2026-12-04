@@ -226,7 +226,8 @@ def dated_rows(read, stored, start, end, limit, budget, ctl):
     by the caller. `stored` is whether the table has the field columns. BackendError when the call is cancelled, runs
     out of `budget` seconds or the file cannot be read (never a partial answer, never SQL text or memory text)."""
     stop = _Stop(time.monotonic() + budget, ctl)
-    if stop.should_stop():
+    # No budget is out of time whatever the clock says: a coarse clock may not have moved past the deadline yet.
+    if budget <= 0 or stop.should_stop():
         raise BackendError("cancelled" if stop.cancelled else "timed out before the memories were listed")
     day = _DAY_WITH_FIELDS if stored else _DAY_WITHOUT_FIELDS
     columns = field_columns(stored)

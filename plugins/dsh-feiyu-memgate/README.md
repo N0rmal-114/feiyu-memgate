@@ -384,4 +384,4 @@ Start with `/memgate status`. It shows the state of the gateway, the Python that
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). The bundled gateway in `python/` is the same author's project, [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate), under the same licence ([python/LICENSE](python/LICENSE)). It is version 0.1.0 at commit `c49ea9823d9aaf63dda165d9672944124c16d2c5` as recorded in [python/GATEWAY_VERSION.json](python/GATEWAY_VERSION.json).
+MIT, see [LICENSE](LICENSE). The bundled gateway in `python/` is the same author's project, [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate), under the same licence ([python/LICENSE](python/LICENSE)). It is version 0.1.0 at commit `6f5feb299b385cacbfc5ad3fe7e51454466439bc` as recorded in [python/GATEWAY_VERSION.json](python/GATEWAY_VERSION.json).
