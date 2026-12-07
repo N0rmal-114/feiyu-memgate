@@ -12,12 +12,15 @@ TENANT_BINDINGS = ("request", "token")
 AUDIENCES = ("owner", "group", "public")
 # The facts a memory may carry beside its text and date; each a short string, all optional. The last one,
 # `superseded_by`, is the ref of the memory that replaced this one (a mark made after the fact, never a request field).
-FIELDS = ("speaker", "about", "channel", "audience", "origin", "event_date", "kind", "superseded_by")
+FIELDS = ("speaker", "about", "channel", "audience", "origin", "event_date", "kind", "mood", "superseded_by")
 MAX_FIELD = 128  # characters in one field value
 # Where a memory came from, as the host says it (a record of what was claimed, never a grant of anything),
 # and what sort of fact it is. A request may carry these two, and the channel, event_date and audience.
 ORIGINS = ("said", "tool", "curated", "derived")
 KINDS = ("identity", "preference", "event", "plan", "entity")
+# The mood of the owner a memory is for (at most one): it is worth recalling when the owner is in that mood. The
+# gateway never guesses a mood; the writer names the memory's and the recall request names the owner's.
+MOODS = ("sad", "angry", "anxious", "tired", "lonely", "happy")
 DEFAULT_ORIGINS = ("said", "tool")  # the origins a client may write unless its policy says otherwise
 
 # Who is speaking, as a host reports it: an account "<platform>:<id>" (see identity.py). One definition, used by
@@ -56,7 +59,7 @@ def platform_of(account):
 
 # The optional keys of a message in a remember request that become record fields of the memory. One rule
 # for each, used by the gateway (gateway.validate) and by the clients, so that they cannot disagree.
-REQUEST_FIELDS = ("channel", "origin", "event_date", "kind", "audience")
+REQUEST_FIELDS = ("channel", "origin", "event_date", "kind", "audience", "mood")
 _CHANNEL = re.compile(r"[a-z0-9][a-z0-9_.:-]{0,63}")
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
@@ -87,13 +90,18 @@ def memory_day(date, fields):
     return date if valid_event_date(date) else None
 
 
+def valid_mood(value):
+    """True when `value` is one of MOODS."""
+    return isinstance(value, str) and value in MOODS
+
+
 def valid_request_field(key, value):
     """True when `value` is a valid value of the request key `key` (one of REQUEST_FIELDS)."""
     if key == "channel":
         return valid_channel(value)
     if key == "event_date":
         return valid_event_date(value)
-    choices = {"origin": ORIGINS, "kind": KINDS, "audience": AUDIENCES}[key]
+    choices = {"origin": ORIGINS, "kind": KINDS, "audience": AUDIENCES, "mood": MOODS}[key]
     return isinstance(value, str) and value in choices
 
 

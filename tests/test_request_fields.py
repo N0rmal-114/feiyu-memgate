@@ -113,13 +113,15 @@ class ValidationTests(Case):
              "origin": ("said", "tool", "curated", "derived"),
              "event_date": ("2026-03-01", "2024-02-29", "1999-12-31"),
              "kind": ("identity", "preference", "event", "plan", "entity"),
-             "audience": ("owner", "group", "public")}
+             "audience": ("owner", "group", "public"),
+             "mood": ("sad", "angry", "anxious", "tired", "lonely", "happy")}
     INVALID = {"channel": ("", "Kitchen", "-a", "_a", ".a", "a b", "x" * 65, "a\n", "ké", 5, True, ["a"]),
                "origin": ("told", "SAID", "", " said", 5, ["said"]),
                "event_date": ("2026-02-30", "2025-02-29", "2026-3-1", "2026-03-01T10:00", "2026-03-01 ", "20260301",
                               "", "2026-13-01", 20260301, "yesterday"),
                "kind": ("fact", "Event", "", 5),
-               "audience": ("everyone", "Owner", "", 5)}
+               "audience": ("everyone", "Owner", "", 5),
+               "mood": ("bored", "Tired", "tired ", "", 5, ["tired"], True)}
 
     def test_each_valid_value_is_kept_as_it_is(self):
         for key, values in self.VALID.items():
@@ -142,7 +144,7 @@ class ValidationTests(Case):
         self.assertEqual(_valid_messages([message]), [{"role": "user", "content": "x"}])
 
     def test_a_message_without_the_keys_is_cleaned_as_before(self):
-        given = [{"role": "user", "content": "x", "time": "2026-03-01", "speaker": "mia", "mood": "dropped"}]
+        given = [{"role": "user", "content": "x", "time": "2026-03-01", "speaker": "mia", "colour": "dropped"}]
         self.assertEqual(_valid_messages(given), [{"role": "user", "content": "x", "time": "2026-03-01",
                                                    "speaker": "mia"}])
 
@@ -172,7 +174,7 @@ class MessageShapeTests(Case):
     def test_a_store_that_keeps_no_fields_gets_exactly_todays_messages(self):
         store, gw = self.setup_store(False)
         message = {"role": "user", "content": "I like tea", "time": "2026-11-14T12:00:00+08:00", "speaker": "guest",
-                   "mood": "dropped", "channel": "kitchen", "origin": "said", "event_date": "2026-03-01",
+                   "colour": "dropped", "channel": "kitchen", "origin": "said", "event_date": "2026-03-01",
                    "kind": "event", "audience": "owner"}
         self.assertEqual(gw.remember("o", {"messages": [message]}).status, 200)
         expected = [{"role": "user", "content": "I like tea", "time": "2026-11-14T12:00:00+08:00",
@@ -295,6 +297,19 @@ class StampAtWriteTests(Case):
         gw = self.gateway({"s": store}, {"o": ClientPolicy("o", write="s")})
         self.say(gw, "o", {"event_date": "2026-03-01", "kind": "plan"})
         self.assertEqual(self.one(gw, store), {"audience": "owner", "event_date": "2026-03-01", "kind": "plan"})
+
+    def test_a_mood_is_kept_as_given_and_any_client_that_may_write_may_set_it(self):
+        store = InMemoryBackend()
+        gw = self.gateway({"s": store}, {"o": ClientPolicy("o", write="s")})
+        self.say(gw, "o", {"mood": "tired", "kind": "preference"})
+        self.assertEqual(self.one(gw, store), {"audience": "owner", "kind": "preference", "mood": "tired"})
+
+    def test_a_store_that_keeps_no_fields_drops_the_mood_after_the_check(self):
+        store = Spy(keeps=False)
+        gw = self.gateway({"s": store}, {"o": ClientPolicy("o", write="s")})
+        self.assertEqual(self.say(gw, "o", {"mood": "tired"}).status, 200)
+        self.assertEqual(store.received, [[dict(MSG)]])
+        self.assertEqual(self.say(gw, "o", {"mood": "bored"}).body["code"], "bad_messages")
 
     def test_origins_a_client_may_write(self):
         self.assertEqual(ClientPolicy("o").origins, ("said", "tool"))
@@ -846,7 +861,7 @@ class ConfigTests(Case):
         policy = config.client_policy("c", {"origins": ["said", "curated"], "fields": ["channel", "kind"]})
         self.assertEqual((policy.origins, policy.fields), (("said", "curated"), ("channel", "kind")))
         for key, bad in (("origins", ["said", "told"]), ("origins", "said"), ("origins", [1]),
-                         ("fields", ["channel", "mood"]), ("fields", "channel"), ("fields", [None])):
+                         ("fields", ["channel", "colour"]), ("fields", "channel"), ("fields", [None])):
             with self.subTest(key=key, bad=bad):
                 with self.assertRaises(ConfigError) as caught:
                     config.client_policy("c", {key: bad})

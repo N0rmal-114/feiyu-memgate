@@ -134,9 +134,23 @@
 
 `sqlite` 的做法是在每一行上算一次“这条记忆的日子”（`event_date` 当它是真实日期时，否则 `date` 当它是真实日期时），再按它筛选和排序，所以代价和库里的条数成正比，不看文字有多长；个人库（几万条以内）远用不着索引，没有量过更大的库。
 
+## 哪些后端有 `by_mood`（给 `mood` 召回步骤用）
+
+可选方法 `by_mood(mood, limit, timeout=None, ctl=None)`：列出字段 `mood` 等于 `mood` 的记忆（`mood` 是 `model.MOODS` 的六个之一：`sad`、`angry`、`anxious`、`tired`、`lonely`、`happy`，别的值抛 `ValueError`），日子新的在前（日子的算法同 `dated`，`model.memory_day`），没有日子的排在有日子的后面，同一天按 ref 的顺序，最多 `limit` 条（1 到 50，别的值抛 `ValueError`）。返回的 `Hit` 带 `ref`、`text`、`date`、`fields`，`score` 是 `0.0`，没有相似度。出错抛 `BackendError`，不交一半的答案；只读的存储也能用。一条记忆最多一种心情，心情只有这六种，由写入的人说，网关不会猜。接口见 [api.md](api.md)，用它的步骤见 [pieces.md](pieces.md)。
+
+| 后端 | 有没有 | 怎么做 |
+|---|---|---|
+| `sqlite` | 有 | 一条 SQL 在 `mood` 列和两个日子列上做完，不扫文字；时间一到或调用被取消就中断这条语句。库文件里还没有 `mood` 列（旧文件，只读打开时不会补）就返回 `[]` |
+| `embedding` | 有 | 同上，读 `memories` 表；不读向量，也不请求 embeddings 接口 |
+| `inmemory` | 有 | 在内存里的记忆上做 |
+| `hybrid` | 有（里面至少有一个子后端有时） | 和 `dated` 一样交给向量那一路（没有就是第一个有 `by_mood` 的子后端），时限和 `ctl` 照它自己接受的传；子后端出错这次调用就出错。一个子后端都没有时，`hybrid` 也没有这个属性 |
+| `openviking` | 没有 | `mood` 对它什么都不补 |
+
+字段 `mood` 是 `model.FIELDS` 里 `kind` 后面的一列：旧的库文件在可写打开时用 `ALTER TABLE` 补上这一列，只读打开时不动文件、读出来就没有这个字段。
+
 ## 记忆的字段
 
-除了文字和日期，一条记忆还可以带七个可选的字段（`model.FIELDS`）：`speaker`、`about`、`channel`、`audience`、`origin`、`event_date`、`kind`，每个是 1 到 128 个字符的字符串。`speaker` 和 `about` 现在只是记录里有的字段，还没有东西填它们；`channel`、`audience`、`origin`、`event_date`、`kind` 来自 `POST /v1/remember` 的消息（见 [api.md](api.md)）。
+除了文字和日期，一条记忆还可以带九个可选的字段（`model.FIELDS`）：`speaker`、`about`、`channel`、`audience`、`origin`、`event_date`、`kind`、`mood`、`superseded_by`，每个是 1 到 128 个字符的字符串。`speaker` 和 `about` 现在只是记录里有的字段，还没有东西填它们；`channel`、`audience`、`origin`、`event_date`、`kind`、`mood` 来自 `POST /v1/remember` 的消息（见 [api.md](api.md)）；`superseded_by` 是事后打的标记，不是请求里的字段。
 
 | 后端 | 记录字段吗 | 怎么存 |
 |---|---|---|

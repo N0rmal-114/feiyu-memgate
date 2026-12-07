@@ -11,7 +11,8 @@ import collections.abc
 import datetime
 import uuid
 
-from ..model import FIELDS, MAX_FIELD, Hit, clean_cues, clean_fields, memory_day, valid_event_date  # noqa: F401 - memory_day for the stores
+from ..model import (FIELDS, MAX_FIELD, MOODS, Hit, clean_cues, clean_fields, memory_day,  # noqa: F401 - memory_day for the stores
+                     valid_event_date, valid_mood)
 
 DEFAULT_BUDGET = 10.0  # seconds for one find() when the caller gives none (the backends that use it)
 
@@ -56,6 +57,16 @@ def dated_args(start, end, limit):
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_DATED:
         raise ValueError("limit must be a whole number from 1 to %d" % MAX_DATED)
     return start, end, limit
+
+
+def mood_args(mood, limit):
+    """(mood, limit) of a by_mood() call, checked: one of model.MOODS and a whole number of memories from 1 to
+    MAX_DATED. ValueError (never carrying the values) when one is not."""
+    if not valid_mood(mood):
+        raise ValueError("mood must be one of %s" % ", ".join(MOODS))
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_DATED:
+        raise ValueError("limit must be a whole number from 1 to %d" % MAX_DATED)
+    return mood, limit
 
 
 def make_hit(ref, score, text, date, meta, fields=None):
@@ -276,6 +287,18 @@ class MemoryBackend(abc.ABC):
                                            and raises (BackendError) rather than answer partly; it works on a
                                            read-only store. The `date_range` recall stage uses it to list the
                                            memories of a period; a backend without it is simply left out of that.
+        by_mood(mood, limit, timeout=None, ctl=None)
+                                        -> the memories whose field `mood` equals `mood` (one of model.MOODS;
+                                           ValueError for any other value), newest day first (model.memory_day),
+                                           a memory without a day after those with one, a tie in the order of the
+                                           ref, at most `limit` (1 to 50; ValueError outside it). The Hits carry
+                                           ref, text, date and fields as find() gives them, a score of 0.0 and
+                                           no meta: there is no similarity. A store whose file has no `mood`
+                                           column yet answers with an empty list. It takes the same `timeout` and
+                                           `ctl` as find() and raises (BackendError) rather than answer partly;
+                                           it works on a read-only store. The `mood` recall stage uses it to list
+                                           the memories for the owner's mood; a backend without it is simply left
+                                           out of that.
     """
 
     # True when the backend keeps the `fields` of a memory (put(..., fields=...), a dict item of put_many(), a

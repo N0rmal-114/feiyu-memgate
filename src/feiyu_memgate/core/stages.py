@@ -9,7 +9,7 @@ import sys
 from typing import Any
 
 from ..errors import ConfigError
-from ..model import AUDIENCES, MARK_FIELD, Candidate, memory_day, valid_event_date
+from ..model import AUDIENCES, MARK_FIELD, Candidate, memory_day, valid_event_date, valid_mood
 from ..registry import register
 from . import dates, tidy
 from .recall import DEFER, DROP, KEEP, RecallStage, _hits
@@ -735,6 +735,161 @@ class DateRange(RecallStage):
         return [(source, store, hit) for _, source, store, hit in found[:room]]
 
 
+MOOD_WAIT = 1.0  # seconds all the listings of one request may take together at most
+MOOD_ADD = 2
+MOOD_WHEN_FULL = ("replace", "skip")
+
+
+@register("recall_stage", "mood")
+class Mood(RecallStage):
+    """Add the memories written for the owner's mood, whatever the message shares with them.
+
+    "when the owner is worn out, do not ask about work, let them lie down for half an hour" is worth recalling when the
+    owner is worn out, also when the message only says what happened ("three nights without real sleep and the forms
+    are still not checked") and shares no word with it: similarity search never offers it. A memory can carry the
+    record field `mood` (one of model.MOODS, at most one), and a recall can say the owner's mood right now in its
+    context: `context["mood"]`. The gateway does not guess the mood: the caller says it, and the six moods are fixed.
+
+    A request whose context has no `mood`, or one that is not a string in model.MOODS, is left exactly as it was: the
+    same list, no note, no store call. A gateway that does not name this stage answers byte for byte as before (it is
+    not a default stage). Otherwise it notes "mood" once for the access log (never the mood itself), asks the stores
+    of the request (`ctx.stores`) that have the capability `by_mood` (docs/backends.md) for the newest memories of
+    that mood, and adds at most `add` of them: newest day first (`model.memory_day`), a tie in the order of the
+    stores and then the store's own order. A hit whose field `mood` is not the asked one is not believed. An added
+    candidate has meta["by_mood"] = True and the source and store it came from. It acts also when there is no
+    candidate at all: a request that names a mood can get an answer where the gateway would have stayed quiet. That
+    is the point of the stage.
+
+    The limit keeps meaning "at most this many memories". The candidates are ranked by score (the order the recall
+    delivers in); the first `limit` of them are the answer as it stands.
+    `when_full = "skip"`: only as many are added as the limit leaves after the candidates (`limit - candidates`,
+    never below 0), the newest memories of the mood that are not candidates.
+    `when_full = "replace"` (the default): the last `add` places inside the limit are for the mood. A candidate of
+    the mood that stands in those places already stays (it counts as one of the `add`, and is not marked: the search
+    found it); the places left go to the newest memories of the mood that are not in the answer. Such a memory may
+    be a candidate the search ranked behind the limit: it is moved up (the same object, marked), not listed twice.
+    A candidate of the mood in front of those places is left alone and does not count. With nothing to add or move,
+    the list comes back as it was given. Otherwise the candidates that are not of those `k` keep their order, the
+    first `limit - k` of them stay in front, the `k` come next and the rest stay behind.
+    Scores are spread the way `date_range` spreads the ones it lists: the score of each of the `k` lies evenly
+    between the lowest score of the candidates in front (1.0 when there is none) and the highest score of those
+    behind (0.0 when there is none), so the recall's own sort puts them there and no score leaves 0..1. No other
+    candidate has its score changed.
+
+    The listings of one request together wait at most 1 second and at most half of the time left, through ctx.run
+    like the lookups of `linked`. A store that fails, runs out of time or answers with something that is not a list of
+    hits is one fault "mood-failed" for the access log (names and exception types only: never the mood, a text or an
+    id) and is skipped; a store without `by_mood` is left alone, without a word. The stage never fails a recall: an
+    exception inside it is a fault and the candidates come back as they were given.
+
+    Put it after `min_score` and `relative_score`, and after `date_range` when that is configured (misplaced()
+    reports the opposite order: it acts after the score lines, and `date_range` would push what it added out of the
+    limit), and before `superseded`, `record_audience`, `fill_text`, `redact`, `dedupe` and `budget`, so that what it
+    adds is checked against the audience, read, redacted and counted like any other candidate.
+
+    Options: add (0 to 4, default 2; 0 adds nothing: with a mood named the note is still written), when_full
+    ("replace" or "skip"; default "replace").
+    """
+
+    after = ("min_score", "relative_score", "date_range")
+
+    def __init__(self, add=MOOD_ADD, when_full="replace"):
+        if not _whole(add, 0, 4):
+            raise ConfigError("mood: add must be a whole number from 0 to 4")
+        if not isinstance(when_full, str) or when_full not in MOOD_WHEN_FULL:
+            raise ConfigError("mood: when_full must be one of %s" % ", ".join(MOOD_WHEN_FULL))
+        self.add = add
+        self.when_full = when_full
+
+    def prepare(self, candidates, ctx):
+        try:
+            return self._prepared(candidates, ctx)
+        except Exception as error:  # noqa: BLE001 - this stage never fails a recall
+            ctx.fault("mood-failed", "stage=mood where=prepare error=%s" % type(error).__name__)
+            return candidates
+
+    def _prepared(self, candidates, ctx):
+        context = getattr(ctx, "context", None)
+        mood = context.get("mood") if isinstance(context, dict) else None
+        if not valid_mood(mood):
+            return candidates
+        ctx.note("mood")
+        limit = max(0, ctx.limit)
+        # the order the recall delivers in: best score first, a tie keeps the list order (a stable sort)
+        ranked = sorted(candidates, key=lambda c: -c.score)
+        answer = ranked[:limit]  # what would be delivered as things stand
+        if self.when_full == "skip":
+            places = min(self.add, limit - len(answer))
+            staying = []
+        else:
+            places = min(self.add, limit)
+            staying = [c for c in answer[limit - places:] if c.fields.get("mood") == mood]
+        room = places - len(staying)
+        found = self._listed(answer, mood, room, ctx) if room > 0 else []
+        if not found:
+            return candidates
+        # Nothing is changed until everything is worked out: a failure leaves the candidates as they were.
+        waiting: dict = {}  # a candidate behind the limit: moved when the stores list it, not added again
+        for c in ranked[limit:]:
+            waiting.setdefault((c.source, c.ref), c)
+        moved = [waiting.get((source, hit.ref)) for source, _, hit in found]
+        ours = {id(c) for c in staying} | {id(c) for c in moved if c is not None}
+        rest = [c for c in ranked if id(c) not in ours]
+        count = len(staying) + len(found)
+        front, behind = rest[:max(0, limit - count)], rest[max(0, limit - count):]
+        high = min((c.score for c in front), default=1.0)
+        low = max((c.score for c in behind), default=0.0)
+        scores = [min(1.0, max(0.0, high - (high - low) * place / (count + 1))) for place in range(1, count + 1)]
+        added = []
+        for (source, store, hit), old, score in zip(found, moved, scores[len(staying):]):
+            if old is None:
+                meta = dict(hit.meta)
+                meta["by_mood"] = True
+                added.append(Candidate(score=score, source=source, store=store, ref=hit.ref, text=hit.text,
+                                       date=hit.date, meta=meta, fields=dict(hit.fields)))
+            else:
+                added.append(old)
+        for c, score in zip(staying, scores):
+            c.score = score
+        for old, score in zip(moved, scores[len(staying):]):
+            if old is not None:
+                old.score = score
+                old.meta["by_mood"] = True
+        return front + staying + added + behind
+
+    def _listed(self, answer, mood, room, ctx):
+        """[(source, store, hit)]: the newest `room` memories of `mood` that the stores of the request list and that
+        are not in `answer`, the candidates that would be delivered (a tie: the order of the stores, then the store's
+        own order)."""
+        taken = {(c.source, c.ref) for c in answer}
+        ask = min(MAX_DATE_LISTING, room + len(answer))  # enough that the answer cannot crowd the others out
+        # All the listings together wait at most this long, and never more than half of what is left: a store that
+        # hangs must not take the time the stages after this one (and the answer already found) need.
+        until = ctx.clock() + min(MOOD_WAIT, max(ctx.time_left(), 0.0) / 2)
+        found = []  # (day, source, store, hit), in the order of the stores and then of each store's listing
+        for source, store in (getattr(ctx, "stores", None) or {}).items():
+            if _time_gone(ctx, until):
+                break
+            if not callable(getattr(store, "by_mood", None)):
+                continue
+            ok, result = ctx.run(
+                lambda ctl, s=store: s.by_mood(mood, ask, max(until - ctx.clock(), MIN_LOOKUP), ctl),
+                store=store, until=until)
+            hits = _hits(result) if ok else None
+            if hits is None:
+                reason = type(result).__name__ if isinstance(result, BaseException) else (
+                    "bad-result" if ok else "no-result")
+                ctx.fault("mood-failed", "stage=mood where=by_mood error=%s" % reason)
+                continue
+            for hit in hits:
+                if hit.fields.get("mood") != mood or (source, hit.ref) in taken:
+                    continue  # a store that lists what it should not, or the same memory twice, is not believed
+                taken.add((source, hit.ref))
+                found.append((memory_day(hit.date, hit.fields) or "", source, store, hit))
+        found.sort(key=lambda item: item[0], reverse=True)  # stable: a tie keeps the order found; no day sorts last
+        return [(source, store, hit) for _, source, store, hit in found[:room]]
+
+
 SUPERSEDED_MODES = ("after", "drop")
 SUPERSEDED_WAIT = 1.0  # seconds all the lookups of one request may take together at most
 SUPERSEDED_STEPS = 4   # replacements followed one after the other (a replacement that is itself replaced)
@@ -779,13 +934,14 @@ class Superseded(RecallStage):
     the recall's sort is stable, so equal scores keep that order. A replacement that is itself replaced (and its
     own replacement can be read) is followed up to 4 steps, newest first, all of them sharing the highest score.
     Why nothing is hidden: a memory often holds two facts of which only one changed. `admit` keeps everything
-    `prepare` saw and drops a marked memory that a LATER stage added (`linked`, `date_range`); it asks the store
+    `prepare` saw and drops a marked memory that a LATER stage added (`linked`, `date_range`, `mood`); it asks the store
     (once per replacement, cached) only for such a memory.
     `mode = "drop"`: `prepare` removes the marked memories and adds nothing; `admit` drops a marked one a later
     stage added. The score lines stand before this stage, so in this mode they have already been measured with the
     marked memories in the list: that is the cost of the position.
 
-    Put it after `linked` (and after `date_range` when that is configured; misplaced() reports the opposite order)
+    Put it after `linked` (and after `date_range` and `mood` when those are configured; misplaced() reports the
+    opposite order)
     and before `record_audience`: a marked memory that one of them brings back is then paired too. The
     replacement that is not a candidate is still added with the older one's score; it then passes `record_audience`
     and everything after it, but not the score lines (like what `linked` adds). `admit` still drops a marked memory
@@ -793,7 +949,7 @@ class Superseded(RecallStage):
     """
 
     cheap = True
-    after = ("linked", "date_range")
+    after = ("linked", "date_range", "mood")
 
     def __init__(self, mode="after"):
         if not isinstance(mode, str) or mode not in SUPERSEDED_MODES:
@@ -1046,8 +1202,8 @@ class RecordAudience(RecallStage):
 
 def misplaced(stages):
     """Names of the stages in `stages` that stand before a stage they must come after. Works on
-    stage objects (the order of a built gateway); newer_first, linked, date_range and superseded declare such a rule,
-    in `after` (a name in it that is not in the list counts for nothing)."""
+    stage objects (the order of a built gateway); newer_first, linked, date_range, mood and superseded declare such a
+    rule, in `after` (a name in it that is not in the list counts for nothing)."""
     problems = []
     for index, stage in enumerate(stages):
         rule = getattr(stage, "after", None)
@@ -1070,14 +1226,19 @@ def misplaced(stages):
 # min_score and relative_score (it acts after the score lines, misplaced() reports the opposite order) and before
 # record_audience, fill_text, redact, dedupe and budget, so what it adds is checked, read, redacted and counted like
 # any other candidate. It does nothing for a query without a date phrase and for stores without `dated`.
+# mood is not a default either (a gateway that does not name it answers as before). It comes after min_score and
+# relative_score, and after date_range when both are configured (misplaced() reports the opposite order: date_range
+# would push a mood memory out of the limit), and before superseded, record_audience,
+# fill_text, redact, dedupe and budget, so what it adds is checked, read, redacted and counted like any other
+# candidate. It does nothing for a request whose context names no mood and for stores without `by_mood`.
 # (drop_marker is not a default: add it after fill_text when something writes such markers.)
-# superseded stands right after linked (and after date_range when that is configured; misplaced() reports the
-# opposite order): a memory that a newer one replaced is put behind the newer one, also when linked or date_range
-# brought it back. The newer one is added with the older one's score when it is not a candidate; it passes
+# superseded stands right after linked (and after date_range and mood when those are configured; misplaced() reports
+# the opposite order): a memory that a newer one replaced is put behind the newer one, also when linked, date_range
+# or mood brought it back. The newer one is added with the older one's score when it is not a candidate; it passes
 # record_audience and everything after it, not the score lines (like what linked adds). With no marked candidate it
 # returns the list it was given and does nothing else. In mode "drop" the score lines have already been measured
 # with the marked memories in the list.
-# record_audience stands right after superseded, so what linked, date_range and superseded add is checked too, and
+# record_audience stands right after superseded, so what linked, date_range, mood and superseded add is checked too, and
 # before fill_text, so a memory that is not shown is never read.
 DEFAULT_STAGES = ("min_score", "relative_score", "newer_first", "linked", "superseded", "record_audience",
                   "fill_text", "drop_oversize", "redact", "dedupe", "budget")

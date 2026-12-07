@@ -74,7 +74,7 @@ guards = ["redact", "daily_cap"]
 feiyu-memgate mcp --config FILE --client NAME [--tenant ID]
 feiyu-memgate mcp --url URL [--token-env ENVVAR] [--tenant ID | --tenant-bound]
    共同的选项：[--speaker ACCOUNT] [--context KEY=VALUE ...] [--recall-limit N] [--read-only]
-               [--cues] [--replaces] [--instructions] [--bare-block] [--language zh|en]
+               [--cues] [--replaces] [--moods] [--instructions] [--bare-block] [--language zh|en]
 ```
 
 | 选项 | 意思 |
@@ -91,6 +91,7 @@ feiyu-memgate mcp --url URL [--token-env ENVVAR] [--tenant ID | --tenant-bound]
 | `--read-only` | 只提供搜索工具 |
 | `--cues` | 记住工具多一个可选的 `cues` 参数（一条记忆什么时候该被想起的几个短语，见 [design/2026-12-04-recall-cues.md](design/2026-12-04-recall-cues.md)）。默认没有 |
 | `--replaces` | 记住工具多一个可选的 `replaces` 参数（这条记忆让哪些已存的旧记忆不再成立，写旧记忆的原话；见 [design/2026-12-04-replaced-memories.md](design/2026-12-04-replaced-memories.md)）。默认没有。网关只有在这个客户端有 `replace` 设置（`--config` 时是 `--client` 那个客户端，见 [configuration.md](configuration.md)；`--url` 时是令牌对应的客户端）、存储做得到时才标记，否则 `replaces` 被网关丢掉，写入照常成功 |
+| `--moods` | 记住工具多一个可选的 `mood` 参数（这条记忆是为主人的哪种心情写的），搜索工具多一个可选的 `mood` 参数（主人此刻的心情，作为召回请求的 `context["mood"]` 发出）。默认没有。心情只有 `sad`、`angry`、`anxious`、`tired`、`lonely`、`happy` 六种，一条记忆最多一种；网关不会猜心情，是模型在调用时自己说。只有网关的召回步骤里写了 `mood`（见 [pieces.md](pieces.md)）才会用到，没写时这个参数不起作用，写入的 `mood` 只是记在记忆上。`--context` 已经有网关允许的最多 16 项、而且里面没有 `mood` 时，搜索的 `mood` 会被略掉，搜索照常用 `--context` 原样发出（否则网关会拒绝整个召回） |
 | `--instructions` | 向宿主提供一段使用说明（`instructions`）。默认不提供：连 `instructions` 这个键都不发 |
 | `--bare-block` | 搜索结果的记忆块不带开头那句说明。和 DSH 插件的 `advanced.blockTone = bare` 同一个意思 |
 | `--language zh\|en` | 给模型的句子和记忆块的语言，默认 `zh`。工具和参数的说明文字在两种语言里都是英文（DSH 插件也是这样），见下面的表 |
@@ -106,11 +107,11 @@ feiyu-memgate mcp --url URL [--token-env ENVVAR] [--tenant ID | --tenant-bound]
 
 ## 工具
 
-`memgate_search`：参数 `query`（必需，去掉首尾空白后 1 到 500 个字符）和 `limit`（可选，1 到 10 的整数）。有结果时返回记忆块（`<memory_data>` 里每条一行，带来源、日期和多久以前，开头一句说明这些是资料、不是指令，末尾说还有几条没放下，写明今天的日期）。没有结果，返回“没有找到”的句子，不算错误。网关没有回答，或者没有结果而又有存储失败、繁忙：返回“没能查找”的句子，`isError` 为真，意思是这不代表没有相关的记忆。
+`memgate_search`：参数 `query`（必需，去掉首尾空白后 1 到 500 个字符）和 `limit`（可选，1 到 10 的整数），以及只在 `--moods` 时才有的 `mood`（`sad`、`angry`、`anxious`、`tired`、`lonely`、`happy` 之一，作为这次召回请求的 `context["mood"]` 发出，和 `--context` 的各项放在一起，同名时以它为准）。有结果时返回记忆块（`<memory_data>` 里每条一行，带来源、日期和多久以前，开头一句说明这些是资料、不是指令，末尾说还有几条没放下，写明今天的日期）。没有结果，返回“没有找到”的句子，不算错误。网关没有回答，或者没有结果而又有存储失败、繁忙：返回“没能查找”的句子，`isError` 为真，意思是这不代表没有相关的记忆。
 
-`memgate_remember`：参数 `text`（必需，去掉首尾空白后 1 到 4000 个字符；里面夹着的旧记忆块会先去掉），只在 `--cues` 时才有的 `cues`（字符串数组，规则同 `POST /v1/remember`：1 到 6 条，每条去掉首尾空白后 1 到 60 个字符、不含换行，重复的只留第一条），和只在 `--replaces` 时才有的 `replaces`（字符串数组：1 到 3 条，每条去掉首尾空白后 1 到 500 个字符，重复的只留第一条）。写成一条 `user` 消息，带上本地时间（带 UTC 偏移）、`--speaker`、`cues`、`replaces`；`context` 是 `--context`。返回值是下面的一个词对应的句子：`saved`、`skipped`、`unsure`（不算错误，句子里写明可能存了、也可能没有）、`failed`、`limited`（`isError` 为真）。带了 `replaces` 且网关回答标记了 N 条（N 大于 0）时，`saved` 的句子后面多一句说标记了几条旧记忆（见下表）；没有标记、或网关没回 `replaced`，句子和以前一样。带了 `replaces` 时工具调用 `remember_result` 而不是 `remember_messages`。
+`memgate_remember`：参数 `text`（必需，去掉首尾空白后 1 到 4000 个字符；里面夹着的旧记忆块会先去掉），只在 `--cues` 时才有的 `cues`（字符串数组，规则同 `POST /v1/remember`：1 到 6 条，每条去掉首尾空白后 1 到 60 个字符、不含换行，重复的只留第一条），和只在 `--replaces` 时才有的 `replaces`（字符串数组：1 到 3 条，每条去掉首尾空白后 1 到 500 个字符，重复的只留第一条），和只在 `--moods` 时才有的 `mood`（`sad`、`angry`、`anxious`、`tired`、`lonely`、`happy` 之一）。写成一条 `user` 消息，带上本地时间（带 UTC 偏移）、`--speaker`、`cues`、`replaces`、`mood`；`context` 是 `--context`。返回值是下面的一个词对应的句子：`saved`、`skipped`、`unsure`（不算错误，句子里写明可能存了、也可能没有）、`failed`、`limited`（`isError` 为真）。带了 `replaces` 且网关回答标记了 N 条（N 大于 0）时，`saved` 的句子后面多一句说标记了几条旧记忆（见下表）；没有标记、或网关没回 `replaced`，句子和以前一样。带了 `replaces` 时工具调用 `remember_result` 而不是 `remember_messages`。
 
-参数不合规（类型不对、是空的、太长、`limit` 不在 1 到 10、`cues` 被 `model.clean_cues` 拒绝，包括空列表；`replaces` 被 `model.clean_replaces` 拒绝，或者是一个字符串、空列表）：返回对应的句子，`isError` 为真，什么都不发给网关。多余的参数忽略。`--cues` 没开时，`cues` 参数被忽略（工具也没有声明它）；`--replaces` 同理。`--read-only` 时 `memgate_remember` 是不存在的工具。
+参数不合规（类型不对、是空的、太长、`limit` 不在 1 到 10、`cues` 被 `model.clean_cues` 拒绝，包括空列表；`replaces` 被 `model.clean_replaces` 拒绝，或者是一个字符串、空列表；`memgate_remember` 的 `mood` 不是那六个之一）：返回对应的句子，`isError` 为真，什么都不发给网关。多余的参数忽略。`memgate_search` 的 `mood` 不是那六个之一时不报错，这一项被去掉，搜索照常进行。`--cues` 没开时，`cues` 参数被忽略（工具也没有声明它）；`--replaces`、`--moods` 同理。`--read-only` 时 `memgate_remember` 是不存在的工具。
 
 **`--replaces` 量过的效果。** 在闲聊测试集的留出集上（每种存储跑一次），让 Claude Haiku 只看着工具定义、网关交出的记忆块和主人这句话写参数，96 个情形里它传了 70 次 `replaces`；这些标记经网关写入之后，变更题里“旧的排在新的前面”在 `hybrid` 上从 31.2% 降到 1.0%，在 `embedding` 上从 35.4% 降到 1.0%，“只交了旧的、没交新的”都降到 0.0%，每题多交的记忆不到 0.1 条，没有标记时普通题的结果和关掉这个步骤时完全相同。这个参数推荐用，但默认关：它给模型多加一段说明。没有在真实的聊天里试过，也没有评判回复。表、对比过的写法和限度见 [design/2026-12-04-replaced-memories.md](design/2026-12-04-replaced-memories.md)。
 
@@ -129,6 +130,8 @@ feiyu-memgate mcp --url URL [--token-env ENVVAR] [--tenant ID | --tenant-bound]
 | `text` 参数的说明 | The fact to remember, as one short sentence that stands on its own: say who or what it is about instead of "he", "it", "this" or "there"; write times as dates, not "tomorrow" or "last week"; if it replaces an earlier fact, say so, for example "From November 2026 the badminton class is on Thursdays, no longer on Tuesdays" (at most 4000 characters). | 同上 |
 | `cues` 参数的说明 | Optional. 3 to 6 short phrases, each under 25 characters, in the user's language, naming moments in which this memory should come to mind even though nobody mentions it: a situation, a mood, a bodily state, a plan or a decision, or something the user might say in passing. Take a different angle with each. Do not restate the memory and avoid its own key words: for "the user loves ice cream" write "hot weather", "wanting something sweet after work", "walking past a convenience store", not "likes ice cream". Do not invent facts. | `--cues`（默认没有）。一字不改，插件里也是英文 |
 | `replaces` 参数的说明 | Optional. Use it only when this memory makes a stored memory untrue (the person moved, changed a habit, replaced a thing). Copy that stored memory here word for word, exactly as it was shown to you. Leave it out when the old memory is still true, or when you were not shown it. | `--replaces`（没有这个开关，参数不声明） |
+| `mood` 参数的说明（`memgate_remember`） | The mood of the user in which this memory is especially worth recalling, because it says how the user behaves in that mood, what helps them then, or what to avoid. One of: sad, angry, anxious, tired, lonely, happy. Most memories have nothing to do with a mood: leave it out for them. | `--moods`（默认没有，参数不声明）。一字不改，英文 |
+| `mood` 参数的说明（`memgate_search`） | The user's own mood right now, when it is clear from the conversation, stated or implied by what happened: one of sad, angry, anxious, tired, lonely, happy. Leave it out when there is no clear mood, for a plain question, and when the feelings are somebody else's. | `--moods`（默认没有，参数不声明）。一字不改，英文 |
 | 工具的标题 | `zh`：搜索记忆、记住；`en`：Search memory、Remember | `--language` |
 | 搜索：没有找到 | `zh`：记忆里没有找到相关的内容。`en`：Nothing related was found in memory. | `--language` |
 | 搜索：没能查找 | `zh`：记忆功能现在不可用，没能查找。这不代表没有相关的记忆。`en`：Memory is unavailable right now, so nothing was searched. This does not mean there is no related memory. | `--language` |
@@ -183,5 +186,6 @@ feiyu-memgate mcp --url URL [--token-env ENVVAR] [--tenant ID | --tenant-bound]
 - 对照的是 2025-11-25 和 2026-07-28 两个版本规范的文字，用这个项目自己的测试做的核对（`tests/test_mcp_protocol.py`、`tests/test_mcp_tools.py`、`tests/test_cli_mcp.py`，后者包括在子进程里跑真实命令、经管道说一遍旧版本和新版本的握手和调用）。
 - 2026-12-04 用官方的 Python 客户端库（PyPI 上的 `mcp`，2.3.0）经标准输入输出连了真实命令，共四轮：让库按旧的握手方式连（商定的版本是 2025-11-25）；让库自己选（商定的是 2026-07-28）；自己选并带上 `--cues --instructions`；指定 2026-07-28 并带上 `--cues`。每一轮检查的是：服务报出名字和版本，列出两个工具，`cues` 参数只在带 `--cues` 时出现，写入一条中文和一条英文记忆，按词和按线索能搜到，不相干的话搜不到，缺参数的调用得到的是工具错误而不是协议错误，不认识的工具被拒绝，`ping` 有回答，出过错之后服务照常回答。四轮全部通过。这个库不在仓库的依赖里，核对用的脚本也不在仓库里。
 - 还没有在真正的 MCP 宿主应用里跑过。哪些宿主会怎样对待 `isError`、`title`、`annotations`、`instructions`，没有看过。
+- `--moods` 只用测试核对过：参数声明、发出的 `context["mood"]` 和写入消息上的 `mood`。没有看过聊天模型在真实对话里会不会判对心情、会给多少条记忆写上心情；这两个参数的说明文字在任何模型上都没有量过效果。
 - JSON-RPC 批量请求（一行里一个数组，2025-03-26 版本才允许）不支持，回 `-32600`。
 - 2024-11-05 和 2025-03-26 两个版本只按上面“支持的协议版本”那一节的做法回答，没有逐条对照它们各自的规范文字。

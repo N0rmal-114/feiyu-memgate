@@ -1,6 +1,18 @@
 # 更新记录
 
-网关的版本记录。DSH 插件有自己的一份：[plugins/dsh-feiyu-memgate/CHANGELOG.md](plugins/dsh-feiyu-memgate/CHANGELOG.md)，里面每一版都写着它内置的是网关的哪个提交。还没有进版本的改动，写在最上面的“未发布”一节里（现在没有）。
+网关的版本记录。DSH 插件有自己的一份：[plugins/dsh-feiyu-memgate/CHANGELOG.md](plugins/dsh-feiyu-memgate/CHANGELOG.md)，里面每一版都写着它内置的是网关的哪个提交。还没有进版本的改动，写在最上面的“未发布”一节里。
+
+## 未发布
+
+### 新增
+
+- **按主人此刻的心情找记忆：记录字段 `mood`、存储的可选能力 `by_mood`、召回步骤 `mood`（不在默认的一套里）。** “主人累坏了的时候，别问工作的事，让他躺半小时”这样的记忆，该在主人累坏了的时候想起来，哪怕这句话只说了发生的事（“三个晚上没睡好，表格还没核对”），和它没有一个共同的词；按相似度搜不到它。现在一条记忆可以带它是为哪种心情写的，召回请求可以说主人此刻的心情，召回步骤再把为这个心情写的记忆补进来。心情只有 `sad`、`angry`、`anxious`、`tired`、`lonely`、`happy` 六种，一条记忆最多一种；网关不会猜心情，是调用方说。没写 `mood` 步骤的网关，和请求里没说心情的召回，答案和以前逐字相同。
+  - 记录字段：`model.FIELDS` 在 `kind` 后面多了 `mood`，`model.REQUEST_FIELDS` 最后多了 `mood`（`model.MOODS`、`model.valid_mood`）。`POST /v1/remember` 的消息可以带 `"mood"`，值不是那六个之一整个请求 400 `bad_messages`，和不合规的 `kind` 一样；任何能写入的客户端都可以带，没有单独的策略。`POST /v1/memories/list` 和 `/get` 的 `fields`、`feiyu-memgate memories show`、遗忘的归档都照常带着它。两个 Python 客户端的 `remember_status` 和 `remember` 多了只能按名字传的 `mood`。`sqlite` 和 `embedding` 的库文件可写打开时补上 `mood` 这一列（一条 `ALTER TABLE`，和以前补字段一样）；只读打开时不动文件，读出来没有这个字段。
+  - 存储能力 `by_mood(mood, limit, timeout=None, ctl=None)`：字段 `mood` 等于 `mood` 的记忆，日子新的在前，没有日子的排在后面，最多 `limit` 条（1 到 50）。`sqlite`、`embedding`、`inmemory` 有，`hybrid` 交给向量那一路，`openviking` 没有；SQL 存储里是对 `mood` 列的一条语句，还没有这一列的库返回 `[]`。
+  - 召回步骤 `mood`：请求的 `context["mood"]` 是那六个之一时，向有 `by_mood` 的存储要最新的几条，把还不在答案里的补进来，一个候选都没有时也一样。选项 `add`（0 到 4，默认 2）、`when_full`（`"replace"` 默认：`limit` 里最后的 `add` 个位置留给这种心情，已经排在那里的这种心情的候选留在原处，剩下的位置给不在答案里的最新几条，搜索搜到但排在 `limit` 之外的是往前提；`"skip"`：只补 `limit` 还剩的）。要放在 `min_score`、`relative_score` 后面，`superseded`、`record_audience`、`fill_text`、`redact`、`dedupe`、`budget` 前面；补进来的候选在 `meta` 里有 `"by_mood": True`。`superseded` 现在也要放在 `mood` 后面（`misplaced()` 报告放反的）。存储出错只记访问日志里的 `mood-failed`，不让召回失败。
+  - `feiyu-memgate mcp --moods`（默认关）：记住工具多一个可选的 `mood` 参数，搜索工具多一个可选的 `mood` 参数（作为召回的 `context["mood"]` 发出）。没开时工具列表和以前逐字相同。
+  - 两个都用时 `mood` 要放在 `date_range` 后面（`misplaced()` 报告放反的）：反过来的话，`date_range` 列出来的记忆会把按心情补的挤出条数上限。
+  - 量过的效果（[bench/chat/mood/README.md](bench/chat/mood/README.md)，规则在第一次运行前写下，留出集）：检索时说出心情以后，“只说发生了什么”的心情题也能带出该带的记忆。用网关自己的步骤量，心情由一个接在嵌入向量上的小分类头给出时（它在实验程序里，不在网关里），心情题命中从 62～72 到 90～94，不该触发的话里有 2%～10% 被补了记忆，原有题的安静率和指名召回不变、联想精确率低 0.3～0.9 个百分点；心情由聊天模型给出时是 98～100。所有的话都是语言模型写的，没有真人聊天；带同一种心情的记忆很多时补哪几条没有认真量过。
 
 ## 0.5.1
 

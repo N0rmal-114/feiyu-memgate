@@ -138,7 +138,7 @@ Authorization: Bearer <令牌>
 
 - `limit` 可以不写；超出 1 到 10 的按 1 或 10 算，不是整数是 `bad_limit`（`true`/`false`、`5.0` 这样的小数、`"5"` 这样的字符串都不是整数）。
 - `tenant_id` 只有多租户客户端要写，而且必须写；别的客户端写了是 `bad_tenant`。`tenant_binding = "token"` 的客户端可以不写（就是令牌绑定的租户），写了必须和令牌里的一样，否则 403 `tenant_mismatch`。
-- `context` 可以不写，写了必须是对象，不合规 400 `bad_context`（上限见上表；值不能是 `null`、数组或嵌套的对象）。它原样交给召回步骤和写入守卫（`ctx.context`），比如“这是语音频道”；网关自己不看内容，也不写进日志。唯一一个有约定含义的键是 `today`：值是真实存在的 `"YYYY-MM-DD"` 字符串时，召回步骤 `date_range` 拿它当“今天”来理解“上周”“昨天”（不是真实日期的值被它忽略，请求照常回答；不写 `date_range` 的网关不看它），见 [dates.md](dates.md)。
+- `context` 可以不写，写了必须是对象，不合规 400 `bad_context`（上限见上表；值不能是 `null`、数组或嵌套的对象）。它原样交给召回步骤和写入守卫（`ctx.context`），比如“这是语音频道”；网关自己不看内容，也不写进日志。唯一一个有约定含义的键是 `today`：值是真实存在的 `"YYYY-MM-DD"` 字符串时，召回步骤 `date_range` 拿它当“今天”来理解“上周”“昨天”（不是真实日期的值被它忽略，请求照常回答；不写 `date_range` 的网关不看它），见 [dates.md](dates.md)。另一个有约定含义的键是 `mood`：主人此刻的心情，值是 `"sad"`、`"angry"`、`"anxious"`、`"tired"`、`"lonely"`、`"happy"` 六个之一的字符串时，召回步骤 `mood` 会补进为这个心情写的记忆（别的值被它忽略，请求照常回答；不写 `mood` 步骤的网关不看它）。网关不会猜心情，只有调用方说了才有；心情只有这固定的六种，见 [pieces.md](pieces.md)。
 
   约定一下常用的三个键（只是约定，不是格式，网关不解释它们；自己写的步骤和守卫可以用）：`channel`（对话发生在哪里，例如 `"dsh"`、AstrBot 的平台名、`"voice"`）、`chat`（`"private"` 或 `"group"`）、`via`（是什么触发了这次请求）。`context` 是客户端自己报的，不能当作身份使用。
 - `speaker`（只在配置了 `[identity]` 时）：不是账号 400 `bad_speaker`；账号的平台不在这个客户端的 `platforms` 里，或者客户端设了 `only_for` 而这次没带 `speaker`、带的账号不属于 `only_for` 里的人，都是 403 `forbidden`（客户端没设 `platforms` 就不能带 `speaker`）。账号换成对应的人名（没登记的账号换成给这个存储的替身码）后，作为 `RecallContext.person` 交给召回步骤；这次请求没带 `speaker` 时 `person` 是 `None`。自带的召回步骤都不用它。
@@ -238,12 +238,12 @@ Authorization: Bearer <令牌>
 | `score` | 数字 | 它最后一次的分数，也就是经过了对它起作用的步骤之后的分数 |
 | `outcome` | 字符串 | 结果，取值见下表 |
 | `stage` | 字符串或 `null` | 对应 `dropped` 和 `deferred`：做出这个决定的步骤的名字；别的结果是 `null` |
-| `added_by` | 字符串或 `null` | 在 `prepare` 里把这条候选加进来的步骤的名字（目前是 `linked` 和 `date_range`）。两种情况都算：存储没有返回它；或者存储返回过、被前面的步骤拿掉、又被这一步带了回来，这时 `found` 仍是存储当初返回的分数，`score` 是带它回来的那一步给的分数。从存储返回起一直留在候选里的是 `null` |
+| `added_by` | 字符串或 `null` | 在 `prepare` 里把这条候选加进来的步骤的名字（目前是 `linked`、`date_range` 和 `mood`）。两种情况都算：存储没有返回它；或者存储返回过、被前面的步骤拿掉、又被这一步带了回来，这时 `found` 仍是存储当初返回的分数，`score` 是带它回来的那一步给的分数。从存储返回起一直留在候选里的是 `null` |
 | `text` | 字符串 | 这条候选在得出结果那一刻的文字，一律经过这个客户端的脱敏，最多 300 字。没有文字时（后端只在 `read` 时给文字）这个键不出现 |
 | `cut` | 布尔 | 只在 `text` 被截断时才有，值为 `true`。这是解释自己的 300 字上限，和下面的 `excerpt` 是两回事 |
 | `excerpt` | 对象 | 交付了的候选如果是节选，这里是和 `results[].excerpt` 一样的对象；别的候选没有这个键 |
 | `date` | 字符串 | 候选有日期才有这个键，格式同 `results[].date` |
-| `fields` | 对象 | 这条记忆有的全部字段（`speaker`、`about`、`channel`、`audience`、`origin`、`event_date`、`kind` 中有的那些）；一个都没有时这个键不出现 |
+| `fields` | 对象 | 这条记忆有的全部字段（`speaker`、`about`、`channel`、`audience`、`origin`、`event_date`、`kind`、`mood` 中有的那些）；一个都没有时这个键不出现 |
 | `via` | 字符串 | 只在这条候选的分数来自记忆的召回线索、而不是它的文字时才有，值是 `"cue"`（存储给这条命中放了 `Hit.meta["via"] = "cue"`，`embedding`、`sqlite` 和 `inmemory` 都会）；文字命中的候选没有这个键。普通召回的回答不变 |
 
 | `outcome` | 意思 |
@@ -284,6 +284,7 @@ Authorization: Bearer <令牌>
 | `messages[].origin` | 字符串或 `null` | 否 | 这条记忆是怎么来的，宿主自己报的：`"said"`、`"tool"`、`"curated"`、`"derived"` 之一 |
 | `messages[].event_date` | 字符串或 `null` | 否 | 这件事发生的日期，写成 `YYYY-MM-DD`，必须是真实存在的日期 |
 | `messages[].kind` | 字符串或 `null` | 否 | 这是哪一类事实：`"identity"`、`"preference"`、`"event"`、`"plan"`、`"entity"` 之一 |
+| `messages[].mood` | 字符串或 `null` | 否 | 这条记忆是为主人的哪种心情写的：`"sad"`、`"angry"`、`"anxious"`、`"tired"`、`"lonely"`、`"happy"` 之一，一条记忆最多一种。心情是这条记忆说的“主人在这种心情下是怎么样的、这时什么有帮助、要避开什么”，不是写这句话时主人的心情；大多数记忆跟心情无关，不要写。网关不会替调用方猜心情。任何能写入的客户端都可以带，没有单独的策略 |
 | `messages[].audience` | 字符串或 `null` | 否 | 这条记忆最多给谁看：`"owner"`、`"group"`、`"public"` 之一，只能比存储的受众窄或一样，不能更宽 |
 | `messages[].cues` | 字符串数组或 `null` | 否 | 召回线索：1 到 6 条短语，说这条记忆在什么时候该想起来（比如记忆是“主人爱吃冰淇淋”，线索是“天气很热”）。每条去掉首尾空白后 1 到 60 个字符，不能含换行；同一条消息里完全相同的线索只留第一条。别的写法（不是数组、空数组、超过 6 条、不是字符串、空的或太长的线索）整个请求 400 `bad_cues`。不算在上面的字数限制里 |
 | `messages[].replaces` | 字符串数组或 `null` | 否 | 这条记忆取代的旧记忆：1 到 3 条，每条是旧记忆的原话（去掉首尾空白后 1 到 500 个字符；同一条消息里完全相同的只留第一条）。不是数组、空数组、超过 3 条、不是字符串、空的或太长的整个请求 400 `bad_replaces`。只在客户端有 `replace` 设置时起作用，不算在上面的字数限制里 |
@@ -293,7 +294,7 @@ Authorization: Bearer <令牌>
 任何一条消息不合规，整个请求回 400 `bad_messages`（`cues` 不合规回 400 `bad_cues`，`replaces` 不合规回 400 `bad_replaces`），一条都不写。
 
 - `time`、`speaker` 可以不写，写 `null` 等于没写。`time` 是这句话什么时候说的，`speaker` 是谁说的。它们交给写入守卫和存储；公开客户端的这两项也会被脱敏。消息里的其他键丢掉。
-- 五个记忆的字段 `channel`、`origin`、`event_date`、`kind`、`audience` 同样可以不写，`null` 等于没写，值不合规整个请求 400 `bad_messages`。目标存储记录字段（`stores_fields`，见[扩展接口](#记忆的字段)）时，网关在写入守卫之前给每条消息加上一个键 `"fields"`，由它们合成：`audience` 是目标存储的受众（共享存储自己的，`"@tenant"` 是租户来源的），消息要求更窄的就用更窄的，要求更宽的整个请求 400 `bad_messages`，所以写进这样的存储的每条记忆都有受众；`channel` 用消息的，没有就用请求 `context` 里的字符串 `channel`（要符合上面的格式，否则不用），都没有就不记；`origin`、`event_date`、`kind` 照写的记。五个键本身从消息里拿掉，所以交给守卫和存储的消息只有 `role`、`content`、可选的 `time`、`speaker` 和 `fields`。目标存储不记录字段时，这五个键检查之后丢掉，守卫和存储收到的消息和以前一样。
+- 六个记忆的字段 `channel`、`origin`、`event_date`、`kind`、`mood`、`audience` 同样可以不写，`null` 等于没写，值不合规整个请求 400 `bad_messages`。目标存储记录字段（`stores_fields`，见[扩展接口](#记忆的字段)）时，网关在写入守卫之前给每条消息加上一个键 `"fields"`，由它们合成：`audience` 是目标存储的受众（共享存储自己的，`"@tenant"` 是租户来源的），消息要求更窄的就用更窄的，要求更宽的整个请求 400 `bad_messages`，所以写进这样的存储的每条记忆都有受众；`channel` 用消息的，没有就用请求 `context` 里的字符串 `channel`（要符合上面的格式，否则不用），都没有就不记；`origin`、`event_date`、`kind`、`mood` 照写的记。六个键本身从消息里拿掉，所以交给守卫和存储的消息只有 `role`、`content`、可选的 `time`、`speaker` 和 `fields`。目标存储不记录字段时，这六个键检查之后丢掉，守卫和存储收到的消息和以前一样。
 - `cues` 不是记忆的字段，而是消息自己的一个键。线索由写这条记忆的人写（比如宿主的聊天模型，通过记忆工具），网关从不调用模型：它只存线索、算线索的向量、在搜索时用。目标存储声明了 `stores_cues = True`（`sqlite`、`inmemory`、`embedding`，以及子后端都声明了的 `hybrid`，见[扩展接口](#记忆的字段)）时，写入守卫之前的消息带着清洗过的 `cues`（去掉首尾空白、去掉重复）；别的存储（比如 `openviking`）不记录线索，线索检查之后丢掉，写入照常成功，守卫和存储收到的消息和以前一样。写入守卫 `redact` 像清洗 `content` 一样清洗每一条线索，清洗后是空的线索丢掉，一条消息的线索全丢了就没有 `cues`；自己写的守卫如果新建消息字典，要和 `fields` 一样把 `cues` 带过去。`sqlite` 和 `inmemory` 把线索的词项单独建索引，一条记忆的分数取它的文字和最好的一条线索（减去 `cue_margin`）里更高的那个；`embedding` 给每条线索算一个向量，一条记忆的相似度取它的文字和线索里更好的那个（见 [backends.md](backends.md)）。
 - `replaces` 也是消息自己的一个键，不是记忆的字段。写这条记忆的人（比如宿主的聊天模型）发现新记忆让一条已存的旧记忆不再成立时，把旧记忆的原话放进来；网关从不自己判断哪条记忆被取代了。客户端有 `replace` 设置、目标存储能做到（可写、记录字段、有 `set_fields` 和 `find`）时，写入成功之后，对每一条原话：用它在目标存储里搜 5 条（`find(原话, 5)`），拿掉这条新记忆自己、已经被标记过的、这个客户端看不见的（受众规则同 `record_audience`），剩下的里面正文和原话的相似度（去掉空白和标点后，两个相邻字组成的字对的集合的交并比）不低于 0.8 的，取最像的一条，给它的字段 `superseded_by` 写上这条新记忆的地址。不够像就什么都不标：宁可不标，不标错。标记不改旧记忆的正文，也不删除；召回时由默认的一套里排在 `linked` 后面的步骤 `superseded` 处理（见 [pieces.md](pieces.md)）。客户端没有 `replace`，或存储做不到时，`replaces` 在守卫之前就丢掉，写入照常成功，守卫和存储收到的消息和以前一样；写入守卫 `redact` 不改它，自己写的守卫如果新建消息字典，要把它带过去，存储收不到这个键。标记要 `find` 和 `set_fields` 两次读写，所以写得再晚也只在新记忆已经写进去之后才做；标记出错只记日志（存储名和异常类型，没有文字），写入的回答不变。量过的效果（聊天模型写的 `replaces` 让旧的排在新的前面从三成多降到 1.0%）见 [design/2026-12-04-replaced-memories.md](design/2026-12-04-replaced-memories.md)。
 - 配置了 `[identity]` 时，`speaker` 和 `about` 是账号，在写入守卫之前、脱敏之前换成人名（见“账号和身份”）：消息的 `speaker` 变成换算后的值，目标存储记录字段时，`fields` 里多一项 `speaker`，写了 `about` 的还有 `about`；`about` 这个键本身从消息里拿掉，没写就没有（网关不猜）。原来的账号从这里起不再出现，守卫、存储和日志都看不到。没有 `[identity]` 时，`speaker` 照旧：检查、交给守卫、不存；`about` 丢掉。
@@ -755,9 +756,9 @@ from feiyu_memgate.client import (MemoryClient, LocalClient, BlockFormatter, for
 ### 调用的共同规则
 
 - **租户**：带 `tenant_id` 的调用只用 `tenant_token`（`LocalClient` 里是 `tenant_client`），并且一定把 `tenant_id` 放进请求；不带的调用只用主令牌（`client`），从不发 `tenant_id`。两个令牌之间没有回退：没有 `tenant_token` 时带 `tenant_id` 的调用不发出去。`tenant_id` 可以是字符串或整数（不能是 `True`/`False`），去掉空白后不能是空的，否则不发出去。
-- **不截断**：超过网关上限的查询词、消息，不发送，也不截短：截掉一半的话会变成另一句话。查询词最多 500 字；消息 1 到 20 条，每条 `role` 是 `"user"` 或 `"assistant"`、`content` 去掉空白后非空且最多 4000 字，合计最多 16000 字，`time` 最多 40 字，`speaker` 和 `about` 最多 64 字；`channel`、`origin`、`event_date`、`kind`、`audience` 用网关自己的检查（同一份代码，见 `POST /v1/remember`）。
+- **不截断**：超过网关上限的查询词、消息，不发送，也不截短：截掉一半的话会变成另一句话。查询词最多 500 字；消息 1 到 20 条，每条 `role` 是 `"user"` 或 `"assistant"`、`content` 去掉空白后非空且最多 4000 字，合计最多 16000 字，`time` 最多 40 字，`speaker` 和 `about` 最多 64 字；`channel`、`origin`、`event_date`、`kind`、`audience`、`mood` 用网关自己的检查（同一份代码，见 `POST /v1/remember`）。
 - **不发的情况**：没配置好（`configured` 为假）、参数不合规、截止时间已过，都是“没发出去”：`recall_detail` 得 `None`，`recall` 得 `[]`，写入得 `"failed"`，`report_used` 得 `False`，`standing` 得 `{}`，`mark_core` 得 `None`，`list_memories`、`get_memory` 得 `{}`，`set_cues`、`set_replaced` 得 `None`。
-- **消息的键**：`remember_messages` 的每条消息除了 `role`、`content`、`time`、`speaker`，还可以带 `about`、`channel`、`origin`、`kind`、`event_date`、`audience`（字符串，`None` 等于没写）、`cues`（1 到 6 条短字符串的列表，见 `POST /v1/remember`；客户端发出去的是去掉首尾空白、去掉重复之后的）和 `replaces`（1 到 3 条原话的列表，见 `POST /v1/remember`，清洗方式同 `cues`），原样发给网关，值的规则和网关的一样（客户端直接用网关的检查函数）：不合规的整个调用得 `"failed"`，什么都不发。不写这些键时，请求体和以前完全一样。客户端只检查形状，不检查 `speaker`、`about` 是不是账号：配置了 `[identity]` 的网关才要求账号，由它回 400。
+- **消息的键**：`remember_messages` 的每条消息除了 `role`、`content`、`time`、`speaker`，还可以带 `about`、`channel`、`origin`、`kind`、`mood`、`event_date`、`audience`（字符串，`None` 等于没写）、`cues`（1 到 6 条短字符串的列表，见 `POST /v1/remember`；客户端发出去的是去掉首尾空白、去掉重复之后的）和 `replaces`（1 到 3 条原话的列表，见 `POST /v1/remember`，清洗方式同 `cues`），原样发给网关，值的规则和网关的一样（客户端直接用网关的检查函数）：不合规的整个调用得 `"failed"`，什么都不发。不写这些键时，请求体和以前完全一样。客户端只检查形状，不检查 `speaker`、`about` 是不是账号：配置了 `[identity]` 的网关才要求账号，由它回 400。
 - **`speaker`**：`recall_detail`、`recall`、`explain` 有只能按名字传的 `speaker=None`，给了就作为请求里的 `"speaker"` 发出（谁在问，一个账号 `<平台>:<编号>`，最多 64 字，见“账号和身份”）；不给，请求体和以前完全一样。不是字符串、是空的或超过 64 字：不发，得 `None`（`recall` 得 `[]`）。配置了 `[identity]` 的网关替这个账号认人，客户端的 `platforms` 或 `only_for` 不允许时回 403，客户端当作失败；没有 `[identity]` 的网关忽略它。
 - **`history`**：`recall_detail`、`recall`、`explain` 有只能按名字传的 `history=None`，给了就作为请求里的 `"history"` 发出（最近几轮对话，最多 6 项，每项 `{"role": "user" 或 "assistant", "content": 1 到 500 字、不能是空白}`，项里别的键去掉，规则见 [`POST /v1/recall`](#post-v1recall)，网关和客户端用同一个检查函数 `model.clean_history`）；不给，请求体和以前完全一样。不合规的不发，和超长的查询词一样：`recall_detail` 和 `explain` 得 `None`，`recall` 得 `[]`，日志里一行警告，不含内容。`history` 只交给自己写的召回步骤（`RecallContext.history`），自带的步骤不读它。`MemoryClient` 和 `LocalClient` 的参数一致。
 - **`limit`**：`recall_detail` 和 `recall` 有只能按名字传的 `limit=None`（`explain` 早就有），给了整数就作为请求里的 `"limit"` 发出，代替构造时的 `recall_limit`（网关限在 1 到 10，别的数网关回 400 `bad_limit`，和 `recall_limit` 一样）；不给或给 `None`，请求体和以前逐字节相同，用 `recall_limit`。不是整数（`True`/`False` 也不是）：不发，`recall_detail` 得 `None`，`recall` 得 `[]`，和别的不合规参数一样。`MemoryClient` 和 `LocalClient` 的参数一致。
@@ -796,8 +797,8 @@ recall_detail(query, timeout=8.5, tenant_id=None, *, limit=None, context=None, s
 recall(query, timeout=8.5, tenant_id=None, *, limit=None, context=None, speaker=None, history=None) -> list
 remember_messages(messages, deadline=None, tenant_id=None, *, context=None) -> str
 remember_result(messages, deadline=None, tenant_id=None, *, context=None) -> tuple[str, int | None]
-remember_status(text, deadline=None, tenant_id=None, *, context=None, speaker=None, origin=None, kind=None, event_date=None, replaces=None) -> str
-remember(text, tenant_id=None, *, context=None, speaker=None, origin=None, kind=None, event_date=None, replaces=None) -> bool
+remember_status(text, deadline=None, tenant_id=None, *, context=None, speaker=None, origin=None, kind=None, event_date=None, replaces=None, mood=None) -> str
+remember(text, tenant_id=None, *, context=None, speaker=None, origin=None, kind=None, event_date=None, replaces=None, mood=None) -> bool
 report_used(items, tenant_id=None, timeout=5.0) -> bool
 standing(speaker, context=None, tenant_id=None, timeout=7.0, detail=False) -> dict
 mark_core(speaker, entries, tenant_id=None, timeout=7.0) -> int | None
@@ -812,7 +813,7 @@ explain(query, timeout=8.5, tenant_id=None, *, limit=None, context=None, speaker
 
 **`recall(query, timeout=8.5, tenant_id=None, *, limit=None)`**：`recall_detail` 的 `results` 列表，任何失败得 `[]`。分不清“什么都没找到”和“没能去找”；要分，用 `recall_detail`。
 
-**`remember_messages(messages, deadline=None, tenant_id=None)`**：写入一个消息列表，每条是 `{"role": "user" 或 "assistant", "content": str}`，可以带字符串 `time`、`speaker`、`about`、`channel`、`origin`、`kind`、`event_date`、`audience` 和字符串列表 `cues`（`None` 等于没写，规则见上面“消息的键”）。返回下面五个词之一，从不抛异常。列表不合规（条数、长度、形状）：返回 `"failed"`，什么都不发。`deadline` 是绝对的 `time.monotonic()` 时间，不写是现在起 12 秒（网关自己的写入时限是 10 秒）；到点之后不再发。
+**`remember_messages(messages, deadline=None, tenant_id=None)`**：写入一个消息列表，每条是 `{"role": "user" 或 "assistant", "content": str}`，可以带字符串 `time`、`speaker`、`about`、`channel`、`origin`、`kind`、`mood`、`event_date`、`audience` 和字符串列表 `cues`（`None` 等于没写，规则见上面“消息的键”）。返回下面五个词之一，从不抛异常。列表不合规（条数、长度、形状）：返回 `"failed"`，什么都不发。`deadline` 是绝对的 `time.monotonic()` 时间，不写是现在起 12 秒（网关自己的写入时限是 10 秒）；到点之后不再发。
 
 | 返回 | 意思 |
 |---|---|
@@ -824,9 +825,9 @@ explain(query, timeout=8.5, tenant_id=None, *, limit=None, context=None, speaker
 
 **`remember_result(messages, deadline=None, tenant_id=None, *, context=None)`**：和 `remember_messages` 一样写入，返回 `(状态词, replaced)`：状态词同上；`replaced` 是网关回答里的 `"replaced"`（只有消息带了 `replaces`、客户端有 `replace` 设置时才有），否则是 `None`。不发的情况得 `("failed", None)`。`remember_messages` 就是它的第一项。
 
-**`remember_status(text, deadline=None, tenant_id=None)`**：存一条用户这一侧的记忆，等于 `remember_messages([{"role": "user", "content": text}], ...)`；只能按名字传的 `speaker`、`origin`、`kind`、`event_date` 写在这一条消息上（不给就不发）。`text` 不是字符串或去掉空白后是空的，或者这几项里有不合规的：`"failed"`。返回值同上。
+**`remember_status(text, deadline=None, tenant_id=None)`**：存一条用户这一侧的记忆，等于 `remember_messages([{"role": "user", "content": text}], ...)`；只能按名字传的 `speaker`、`origin`、`kind`、`mood`、`event_date` 写在这一条消息上（不给就不发）。`text` 不是字符串或去掉空白后是空的，或者这几项里有不合规的：`"failed"`。返回值同上。
 
-**`remember(text, tenant_id=None)`**：只在 `remember_status` 是 `"saved"` 时返回 `True`，同样有 `speaker`、`origin`、`kind`、`event_date`、`replaces`。没有 `deadline` 参数。
+**`remember(text, tenant_id=None)`**：只在 `remember_status` 是 `"saved"` 时返回 `True`，同样有 `speaker`、`origin`、`kind`、`mood`、`event_date`、`replaces`。没有 `deadline` 参数。
 
 **`set_replaced(speaker, source, ref, by, *, context=None, tenant_id=None, timeout=12.0)`**：标记一条记忆被同一个存储里的另一条取代，或去掉标记（`by` 是 `None`），对应 `POST /v1/memories/replaced`。`source`、`ref`、`by` 要符合接口的规则（`by` 不能等于 `ref`），否则不发。成功返回现在的标记（取代它的那条的地址；去掉标记时是空字符串 `""`），**任何失败返回 `None`**，什么都没改。和 `set_cues` 一样，不用 `False` 区分原因。
 
@@ -1201,6 +1202,8 @@ class MemoryBackend(abc.ABC):
 
 再一个可选的能力：`dated(start, end, limit, timeout=None, ctl=None)` 列出日子落在 `start` 到 `end`（都是 `"YYYY-MM-DD"`，两头都算）里的记忆，日子新的在前，同一天按 ref 的顺序，最多 `limit` 条（1 到 50，别的值抛 `ValueError`，`start` 或 `end` 不是真实日期也抛）。一条记忆的日子是字段 `event_date`（它是真实的 `YYYY-MM-DD` 时），否则是 `date`，两个都不是真实日期的记忆不会被列出来（`model.memory_day`）。返回的 `Hit` 带 `ref`、`text`、`date`、`fields`（和 `find` 一样），`score` 是 `0.0`，`meta` 是空的：这里没有相似度。时限和 `ctl` 的意思同 `find`，出错抛 `BackendError`，不交一半的答案；只读的存储也能用。内置后端里 `sqlite`、`inmemory`、`embedding` 有，`hybrid` 交给向量那一路，`openviking` 没有（见 [backends.md](backends.md)）。召回步骤 `date_range` 用它。
 
+还有一个可选的能力：`by_mood(mood, limit, timeout=None, ctl=None)` 列出字段 `mood` 等于 `mood` 的记忆（`mood` 是 `model.MOODS` 里的一个，别的值抛 `ValueError`），日子新的在前（`model.memory_day`），没有日子的排在有日子的后面，同一天按 ref 的顺序，最多 `limit` 条（1 到 50，别的值抛 `ValueError`）。返回的 `Hit` 带 `ref`、`text`、`date`、`fields`，`score` 是 `0.0`，`meta` 是空的。SQL 存储里是对 `mood` 列的一条语句；文件里还没有 `mood` 列的存储返回 `[]`。时限和 `ctl` 的意思同 `find`，出错抛 `BackendError`，不交一半的答案；只读的存储也能用。内置后端里 `sqlite`、`inmemory`、`embedding` 有，`hybrid` 交给向量那一路，`openviking` 没有（见 [backends.md](backends.md)）。召回步骤 `mood` 用它。
+
 `Hit` 是 `find` 返回的数据（`feiyu_memgate.pieces.Hit`）：
 
 ```python
@@ -1218,7 +1221,7 @@ class Hit:
 
 #### 记忆的字段
 
-除了文字和日期，一条记忆还可以带八个可选的字段，每个都是一小段字符串：`model.FIELDS = ("speaker", "about", "channel", "audience", "origin", "event_date", "kind", "superseded_by")`。其中 `speaker`（谁说的）和 `about`（说的是谁）只有配了 `[identity]` 时网关才往里填（见“账号和身份”）；其余五个可以从 `POST /v1/remember` 的消息里带进来（见上）；最后一个 `superseded_by`（取代这条记忆的那条记忆的地址）不是请求的字段，只由 `replaces`（见上）或 `POST /v1/memories/replaced` 写上。`model.clean_fields(fields)` 检查一组字段：值是 `None` 的丢掉，键不在 `FIELDS` 里、值不是 1 到 128 个字符的字符串，抛 `ValueError`。值应该是什么由网关规定，存储只管记。
+除了文字和日期，一条记忆还可以带九个可选的字段，每个都是一小段字符串：`model.FIELDS = ("speaker", "about", "channel", "audience", "origin", "event_date", "kind", "mood", "superseded_by")`。其中 `speaker`（谁说的）和 `about`（说的是谁）只有配了 `[identity]` 时网关才往里填（见“账号和身份”）；其余六个可以从 `POST /v1/remember` 的消息里带进来（见上；`mood` 是 `model.MOODS` 里的六个之一，`model.valid_mood(value)` 检查）；最后一个 `superseded_by`（取代这条记忆的那条记忆的地址）不是请求的字段，只由 `replaces`（见上）或 `POST /v1/memories/replaced` 写上。`model.clean_fields(fields)` 检查一组字段：值是 `None` 的丢掉，键不在 `FIELDS` 里、值不是 1 到 128 个字符的字符串，抛 `ValueError`。值应该是什么由网关规定，存储只管记。
 
 记录字段的后端要做到：
 
@@ -1279,6 +1282,8 @@ class RecallStage:
 | `utc_offset_hours` | 不写 | -12 到 14 的数：主人那边时钟的偏移，用来算“今天”；不写按 UTC |
 
 “今天”先看请求 `context` 里的 `today`（真实的 `"YYYY-MM-DD"`），再看当前时间加偏移。它在分数线之后起作用（`after = ("min_score", "relative_score")`），要放在 `superseded`、`record_audience`、`fill_text`、`redact`、`dedupe`、`budget` 前面，这样补进来的记忆和别的候选一样先查受众、读全文、脱敏、去重、算字数；补进来的候选在 `meta` 里有 `"by_date": True`，解释召回里显示为它加的（`added_by` 是 `"date_range"`）。没有日期说法时它什么都不做；出错只记访问日志里的 `date-range-failed`，不让召回失败；认出日期说法时记 `date-range`。
+
+内置的 `mood` 步骤（不在默认的一套里，见 [pieces.md](pieces.md)）是同类的另一个例子：请求的 `context["mood"]` 是 `model.MOODS` 里的一个时，向有 `by_mood` 能力的存储要为这个心情写的最新几条补进来；`context` 里没有心情，或不是那六个之一时，原样放行，不读存储，不记笔记。选项：`add`（0 到 4，默认 2）、`when_full`（`"replace"` 默认：补进来的占限额里最后的几个位置；`"skip"`：只补限额还剩的）。它也在一个候选都没有时起作用；它在分数线之后起作用（`after = ("min_score", "relative_score")`），要放在 `superseded`、`record_audience`、`fill_text`、`redact`、`dedupe`、`budget` 前面；补进来的候选在 `meta` 里有 `"by_mood": True`，解释召回里显示为它加的（`added_by` 是 `"mood"`）。认出心情时记 `mood`（不含心情本身），存储出错记 `mood-failed`，不让召回失败。
 
 ### `write_guard`：`WriteGuard`
 
@@ -1595,7 +1600,7 @@ feiyu-memgate memories delete --config FILE STORE REF [REF ...] [--yes]
 feiyu-memgate mcp --config FILE --client NAME [--tenant ID]
 feiyu-memgate mcp --url URL [--token-env ENVVAR] [--tenant ID | --tenant-bound]
    共同的选项：[--speaker ACCOUNT] [--context KEY=VALUE ...] [--recall-limit N] [--read-only]
-               [--cues] [--instructions] [--bare-block] [--language zh|en]
+               [--cues] [--replaces] [--moods] [--instructions] [--bare-block] [--language zh|en]
 ```
 
 经标准输入和标准输出，用 MCP（模型上下文协议）把记忆交给宿主：工具 `memgate_search`（搜索）和 `memgate_remember`（记住）。同时说带握手的旧版本（`2025-11-25`、`2025-06-18`、`2025-03-26`、`2024-11-05`）和无状态的 `2026-07-28`。选项、两个工具、每一段放到模型面前的文字、和 DSH 插件的差别、限制、没有核对的部分，都在 [mcp.md](mcp.md)。
@@ -1611,6 +1616,7 @@ feiyu-memgate mcp --url URL [--token-env ENVVAR] [--tenant ID | --tenant-bound]
 | `--recall-limit N` | 1 到 10，默认 8：搜索工具没给 `limit` 时要的条数 |
 | `--read-only` | 只有搜索工具 |
 | `--cues` | 记住工具多一个可选的 `cues` 参数 |
+| `--moods` | 记住工具多一个可选的 `mood` 参数（这条记忆是为主人的哪种心情写的），搜索工具多一个可选的 `mood` 参数（主人此刻的心情，作为召回的 `context["mood"]` 发出）。默认没有 |
 | `--instructions` | 给宿主一段使用说明；默认连 `instructions` 键都不发 |
 | `--bare-block` | 记忆块不带开头那句说明 |
 | `--language zh\|en` | 给模型的句子和记忆块的语言，默认 `zh` |

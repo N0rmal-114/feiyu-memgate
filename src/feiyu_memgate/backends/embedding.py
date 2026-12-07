@@ -87,16 +87,16 @@ another backend object or process (to the same file) raises `gen` and is noticed
 backend's own writer included, so it cannot be compared between pooled readers.)
 
 Record fields: the `memories` table also has a nullable TEXT column for each of model.FIELDS (speaker, about, channel,
-audience, origin, event_date, kind, superseded_by). `put`, the dict items of `put_many` ("fields") and the messages of
-`remember` (key "fields") may carry them; the hits of `find` and `neighbours` return them in `Hit.fields`, and
-`records()` / `record(ref)` return them with the memory. Fields never reach the embeddings endpoint: only the text is
-embedded. A store made before they existed gets the columns when it is opened writable (and `info` record_version
-"2"); opened read-only it is left alone, answers without fields and `stores_fields` is False. A file that has the
-older fields but not `superseded_by` (the last, the ref of the memory that replaced this one) gets that column the
-same way; read-only it keeps all it had and has no marks. `set_fields(ref, changes)` changes named fields of one
-memory and nothing else (base.py): no vector, no cue, no request to the endpoint. Today's named-column `INSERT OR
-REPLACE INTO memories (ref, text, created_at, date, vector) ...` still works on the new table (the row then has no
-fields).
+audience, origin, event_date, kind, mood, superseded_by). `put`, the dict items of `put_many` ("fields") and the
+messages of `remember` (key "fields") may carry them; the hits of `find` and `neighbours` return them in
+`Hit.fields`, and `records()` / `record(ref)` return them with the memory. Fields never reach the embeddings
+endpoint: only the text is embedded. A store made before they existed gets the columns when it is opened writable
+(and `info` record_version "2"); opened read-only it is left alone, answers without fields and `stores_fields`
+is False. A file that has the older fields but not `superseded_by` (the last, the ref of the memory that replaced
+this one) gets that column the same way; read-only it keeps all it had and has no marks. `set_fields(ref, changes)`
+changes named fields of one memory and nothing else (base.py): no vector, no cue, no request to the endpoint. Today's
+named-column `INSERT OR REPLACE INTO memories (ref, text, created_at, date, vector) ...` still works on the new table
+(the row then has no fields).
 
 Recall cues (`stores_cues`): a memory may carry 1 to 6 short phrases that say when it should come to mind
 (`put(..., cues=...)`, a dict item of `put_many` ("cues"), the message key "cues" of `remember`). They are kept in
@@ -142,7 +142,7 @@ from . import _sqlfile
 from ._sqlfile import SCAN_BATCH, Readers
 from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, clamp01, cue_list, dated_args,  # noqa: F401
                    field_changes, item_cues, kept_messages, make_hit, message_cues, message_fields, new_receipt,
-                   parse_item, parse_record, receipt_ref, require_writable)
+                   mood_args, parse_item, parse_record, receipt_ref, require_writable)
 from .base import today as _today
 
 PRESETS = (
@@ -957,6 +957,16 @@ class EmbeddingBackend(MemoryBackend):
         start, end, limit = dated_args(start, end, limit)
         budget = self._timeout if timeout is None else max(0.0, float(timeout))
         rows = _sqlfile.dated_rows(self._read, self._stored, start, end, limit, budget, ctl)
+        return [make_hit(ref, 0.0, text, date, {}, fields) for ref, text, date, fields in rows]
+
+    def by_mood(self, mood, limit, timeout=None, ctl=None):
+        """The memories whose field `mood` equals `mood`, newest day first (a memory without a day after those with
+        one), a tie in the order of the ref, at most `limit` (1 to 50), as Hit objects with a score of 0.0 (see
+        base.py). One SQL statement over the mood and day columns; no vector is read and the embeddings endpoint is
+        not called. A file without the `mood` column answers []. BackendError when out of time or cancelled."""
+        mood, limit = mood_args(mood, limit)
+        budget = self._timeout if timeout is None else max(0.0, float(timeout))
+        rows = _sqlfile.mood_rows(self._read, self._stored, mood, limit, budget, ctl)
         return [make_hit(ref, 0.0, text, date, {}, fields) for ref, text, date, fields in rows]
 
     def read(self, ref, timeout=None, ctl=None):

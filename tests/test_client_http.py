@@ -461,16 +461,28 @@ class SpeakerAndKeyTests(ClientTestCase):
         self.assertEqual(self.gw.requests[1]["body"]["messages"][0],
                          {"role": "user", "content": "likes oolong", "speaker": "dsh:local", "origin": "tool"})
 
+    def test_remember_sends_a_mood_on_its_one_message(self):
+        self.assertEqual(self.client.remember_status("rest when worn out", kind="preference", mood="tired"), "saved")
+        self.assertTrue(self.client.remember("rest when worn out", mood="tired"))
+        self.assertEqual(self.gw.requests[0]["body"]["messages"][0],
+                         {"role": "user", "content": "rest when worn out", "kind": "preference", "mood": "tired"})
+        self.assertEqual(self.gw.requests[1]["body"]["messages"][0],
+                         {"role": "user", "content": "rest when worn out", "mood": "tired"})
+        self.assertEqual(self.client.remember_status("hi", mood="bored"), "failed")
+        self.assertEqual(self.client.remember_messages([{"role": "user", "content": "hi", "mood": "Tired"}]), "failed")
+        self.assertEqual(len(self.gw.requests), 2)
+
     def test_remember_messages_passes_every_key_the_gateway_knows(self):
         message = {"role": "user", "content": "hi", "time": "2026-11-14 12:00", "speaker": "dsh:local",
                    "about": "aiocqhttp:10001", "channel": "qq.group", "origin": "said", "kind": "event",
-                   "event_date": "2026-11-14", "audience": "group", "extra": "dropped", "kind_none": None}
+                   "event_date": "2026-11-14", "audience": "group", "mood": "tired", "extra": "dropped",
+                   "kind_none": None}
         self.assertEqual(self.client.remember_messages([message]), "saved")
         sent = self.gw.requests[0]["body"]["messages"][0]
         self.assertEqual(sent, {k: v for k, v in message.items() if k not in ("extra", "kind_none")})
         self.gw.requests.clear()
         nulls = {"role": "user", "content": "hi", "channel": None, "origin": None, "kind": None,
-                 "event_date": None, "audience": None, "about": None}
+                 "event_date": None, "audience": None, "about": None, "mood": None}
         self.assertEqual(self.client.remember_messages([nulls]), "saved")
         self.assertEqual(self.gw.requests[0]["body"], {"messages": [{"role": "user", "content": "hi"}]})
 
@@ -495,6 +507,7 @@ class SpeakerAndKeyTests(ClientTestCase):
                   {"channel": "QQ"}, {"channel": ""}, {"origin": "curated"}, {"origin": "other"}, {"kind": "plan"},
                   {"kind": "other"}, {"event_date": "2026-11-14"}, {"event_date": "2026-13-01"},
                   {"event_date": "2026-1-1"}, {"audience": "public"}, {"audience": "nobody"},
+                  {"mood": "tired"}, {"mood": "bored"}, {"mood": 3}, {"mood": None},
                   {"channel": None, "origin": None}, {"role": "system"}, {"content": " "}]
         for extra in extras:
             message = dict(base, **extra)

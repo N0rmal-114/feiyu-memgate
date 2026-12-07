@@ -611,7 +611,7 @@ class PositionTest(Case):
         self.assertLess(names.index("superseded"), names.index("record_audience"))
 
     def test_the_stage_declares_what_it_must_follow(self):
-        self.assertEqual(stages.Superseded.after, ("linked", "date_range"))
+        self.assertEqual(stages.Superseded.after, ("linked", "date_range", "mood"))
 
     def test_before_linked_or_date_range_it_is_reported_as_misplaced(self):
         self.assertEqual(stages.misplaced(built("min_score", "linked", "superseded", "record_audience")), [])
@@ -620,6 +620,8 @@ class PositionTest(Case):
                          ["superseded"])
         self.assertEqual(stages.misplaced(built("superseded", "date_range")), ["superseded"])
         self.assertEqual(stages.misplaced(built("min_score", "date_range", "superseded", "linked")), ["superseded"])
+        self.assertEqual(stages.misplaced(built("min_score", "linked", "date_range", "mood", "superseded")), [])
+        self.assertEqual(stages.misplaced(built("superseded", "mood")), ["superseded"])
 
     def test_a_list_without_linked_and_date_range_may_put_it_anywhere(self):
         self.assertEqual(stages.misplaced(built("superseded", "min_score", "relative_score")), [])

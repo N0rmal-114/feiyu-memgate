@@ -647,6 +647,20 @@ class HybridBackend(MemoryBackend):
             return child.dated(start, end, limit, **_extras(child.dated, timeout, ctl))
         return dated
 
+    @property
+    def by_mood(self):
+        """`by_mood(mood, limit, timeout=None, ctl=None)` of the vector child, else of the first child that has it,
+        chosen and called exactly as `dated` is (the children hold the same memories, so one answer is the answer;
+        a child that fails fails the call; a hybrid none of whose children offers it does not offer it either)."""
+        capable = [child for child in self.children if callable(getattr(child, "by_mood", None))]
+        if not capable:
+            raise AttributeError("by_mood")
+        child = next((c for c in capable if getattr(c, "cue_search", None) == "vector"), capable[0])
+
+        def by_mood(mood, limit, timeout=None, ctl=None):
+            return child.by_mood(mood, limit, **_extras(child.by_mood, timeout, ctl))
+        return by_mood
+
     def _first(self, name):
         for child in self.children:
             if hasattr(child, name):

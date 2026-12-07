@@ -101,12 +101,13 @@ stages = [
 
 顺序有讲究：
 
-- `superseded` 放在 `linked` 后面（用了 `date_range` 时也在它后面，放反了 `misplaced()` 会报告），`record_audience` 前面：`linked`、`date_range` 带回来的被取代的旧记忆也在这里让位，新记忆（不是候选时）带着旧记忆的分数加进来，之后过 `record_audience` 和后面所有的步骤，不过分数线（和 `linked` 加的一样）。`drop` 模式下分数线已经带着被标记的记忆量过了：这是这个位置的代价。
+- `superseded` 放在 `linked` 后面（用了 `date_range` 或 `mood` 时也在它们后面，放反了 `misplaced()` 会报告），`record_audience` 前面：`linked`、`date_range`、`mood` 带回来的被取代的旧记忆也在这里让位，新记忆（不是候选时）带着旧记忆的分数加进来，之后过 `record_audience` 和后面所有的步骤，不过分数线（和 `linked` 加的一样）。`drop` 模式下分数线已经带着被标记的记忆量过了：这是这个位置的代价。
 - `min_score` 紧跟其后，分数线只看相似度；改分数的步骤（`source_weight`、`freshness`、上面的 `Recency`）放它后面。
 - `relative_score` 放在所有改分数的步骤后面（默认的一套里没有改分数的步骤，所以它紧跟 `min_score`）。
 - `newer_first` 放在 `min_score` 和 `relative_score` 后面：分数线只看相似度，它换过的分数不能再被阈值看到。
 - `linked` 放在 `min_score`、`relative_score` 和 `newer_first` 后面（它要在分数线定了交哪些之后才看最前面几条），`fill_text` 前面（接上的记忆没带全文时要补读，之后还要脱敏、去重、算字数）；有 `freshness` 时也放在它后面。
 - `date_range`（不在默认的一套里）放在 `min_score` 和 `relative_score` 后面，`superseded`、`record_audience`、`fill_text`、`redact`、`dedupe`、`budget` 前面：它补进来的记忆要和别的候选一样查受众、读全文、脱敏、去重、算字数。
+- `mood`（不在默认的一套里）和 `date_range` 放的位置一样：`min_score` 和 `relative_score` 后面，`superseded`、`record_audience`、`fill_text`、`redact`、`dedupe`、`budget` 前面。两个都用时 `mood` 放在 `date_range` 后面（放反了 `misplaced()` 会报告）。
 - `fill_text` 要在所有读文字的步骤前面（有的后端搜索结果不带全文，要补读）。`drop_marker` 放在它后面，只出现在全文里的标记才看得到。
 - `redact` 要在 `dedupe` 和 `budget` 前面，这样去重和字数算的是真正返回的文字。
 - `budget` 放最后。
@@ -123,6 +124,7 @@ stages = [
 | `newer_first` | 同一次请求里，分数不低于最高分 × `band` 的候选中，带日期的按“新的在前”交换分数；分数的多重集合不变，不丢任何候选。没有日期的记忆不受影响 | `band`（默认 0.85）、`related`（0..1，默认 0 = 不用：大于 0 时，两条记忆的文字字符二元组重叠不低于它才交换）、`min_days`（默认 1，日期相差不到这么多天算同一时间） |
 | `linked` | 分数线之后，看最前面 `top` 条候选，向它们的存储要最相似的记忆（后端的可选方法 `neighbours`），把相似度不低于 `minimum` 的、还不是候选的最多 `max_added` 条接在最后，且只在候选数低于本次请求的 `limit` 时；没有 `neighbours` 的存储什么都不加。它在分数线之后才起作用，一条候选都没有就什么也不加（该安静时仍然安静） | `top`（默认 2，1 到 5）、`max_added`（0 到 5，0 就是关掉；不写时是 2，`profile` 是 `"precise"` 时是 0；写了的数在任何档位下都优先）、`minimum`（默认 0.60，0 到 1）、`profile`（不写，或 `"broad"`、`"precise"`：它跟着的召回档位，只决定 `max_added` 不写时的默认；`[recall] profile` 会加到没有自己写的 `linked` 上。它只在 `broad` 档下量过，`precise` 要少而准的答案，所以那一档默认不加） |
 | `date_range` | 从问题里认出日期说法（“上周”“去年冬天”“last month”），属于那段日子的候选排到前面（`mode = "prefer"`，交换分数）或只留它们（`"only"`）；没有这样的候选时，向有 `dated` 的存储要那段日子里最新的几条补进来。不在默认的一套里；没有日期说法时什么都不做。见 [dates.md](dates.md) | `mode`、`add`（0..8，默认 4）、`add_when`（`"none"`、`"always"`）、`add_for`（`"past"`、`"any"`）、`future`、`utc_offset_hours` |
+| `mood` | 请求的 `context["mood"]` 是 `sad`、`angry`、`anxious`、`tired`、`lonely`、`happy` 之一时，向有 `by_mood` 的存储要字段 `mood` 等于它的最新几条记忆（日子新的在前），把还不在答案里的最多 `add` 条补进来，不管这句话和它们有没有共同的词。一条记忆最多一种心情，心情只有这六种；网关不会猜心情，是调用方在召回请求里说。`context` 里没有心情或不是那六个之一时原样放行、不读存储；一个候选都没有时也起作用。`when_full = "replace"`（默认）：限额里最后的 `add` 个位置留给这种心情。已经排在这几个位置上的这种心情的候选留在原处（算在 `add` 里），剩下的位置给不在答案里的最新几条；其中搜索已经搜到、但排在限额之外的，是往前提（同一个候选，不重复列出）。排在这几个位置前面的这种心情的候选不动，也不算数。`"skip"`：只补限额还剩的，候选已经够限额就什么都不做。不在默认的一套里 | `add`（0..4，默认 2）、`when_full`（`"replace"`、`"skip"`） |
 | `record_audience` | 记忆自己的受众（字段 `audience`）比这个客户端的受众窄就丢掉，没有受众按 `owner` 算；存储不记录字段或没打过标记（`checks_audience` 不是 `True`）时放行；`linked` 接上的记忆也检查。`enforces` 是 `("record_audience",)`：受众不是 `owner` 的客户端要有它，见 [configuration.md](configuration.md#每条记录的受众)。放在 `fill_text` 前面，不显示的记忆就不用读全文 | 无 |
 | `source_weight` | 分数乘上来源权重，让一种来源排在另一种前面 | `weights`、`default` |
 | `drop_marker` | 丢掉带标记串的记忆（比如写入自检留下的）。不在默认的一套里 | `markers` |

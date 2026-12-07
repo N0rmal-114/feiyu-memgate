@@ -331,7 +331,7 @@ class ProvenanceTests(Case):
 
         gw = self.build(guards=[RedactGuard(), Look()])
         message = {"role": "user", "content": "I like tea", "time": "2026-11-14T12:00:00+08:00",
-                   "speaker": "guest", "mood": "dropped"}
+                   "speaker": "guest", "colour": "dropped"}
         self.assertEqual(gw.remember("o", {"messages": [message]}).status, 200)
         expected = [{"role": "user", "content": "I like tea", "time": "2026-11-14T12:00:00+08:00", "speaker": "guest"}]
         self.assertEqual(seen, [expected])

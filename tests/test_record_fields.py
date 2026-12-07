@@ -29,7 +29,7 @@ from .test_backend_embedding import DIMS, FakeEmbeddingServer, fake_vector
 from .test_forgetting_engine import DAY, T0, EngineCase, FakeStore
 
 ALL = {"speaker": "mia", "about": "tom", "channel": "kitchen", "audience": "group", "origin": "said",
-       "event_date": "2026-03-01", "kind": "event", "superseded_by": "mem-7"}
+       "event_date": "2026-03-01", "kind": "event", "mood": "tired", "superseded_by": "mem-7"}
 SOME = {"speaker": "mia", "channel": "kitchen"}
 TEA = "I like green tea a lot"
 TEA2 = "I like green tea very much"
@@ -115,8 +115,8 @@ class CleanFieldsTest(unittest.TestCase):
 
     def test_an_unknown_key_is_refused_by_name(self):
         with self.assertRaises(ValueError) as caught:
-            clean_fields({"speaker": "mia", "mood": "x"})
-        self.assertIn("mood", str(caught.exception))
+            clean_fields({"speaker": "mia", "colour": "x"})
+        self.assertIn("colour", str(caught.exception))
 
     def test_a_value_must_be_a_non_empty_string_of_at_most_128_characters(self):
         for bad in (1, True, 1.5, ["a"], b"x", "", {"a": 1}):
@@ -293,23 +293,23 @@ class RecordCases:
 
     def test_an_unknown_key_raises_and_stores_nothing(self):
         with self.assertRaises(ValueError):
-            self.be.put(TEA, ref="a", fields={"mood": "x"})
+            self.be.put(TEA, ref="a", fields={"colour": "x"})
         with self.assertRaises(ValueError):
             self.be.put(TEA, ref="a", fields={"speaker": ""})
         with self.assertRaises(ValueError):
             self.be.remember([{"role": "user", "content": TEA, "fields": SOME},
-                              {"role": "user", "content": TEA2, "fields": {"mood": "x"}}])
+                              {"role": "user", "content": TEA2, "fields": {"colour": "x"}}])
         if self.has_put_many:
             with self.assertRaises(ValueError):
                 self.be.put_many([{"text": TEA, "ref": "x", "fields": SOME},
-                                  {"text": TEA2, "ref": "y", "fields": {"mood": "x"}}])
+                                  {"text": TEA2, "ref": "y", "fields": {"colour": "x"}}])
         self.assertEqual(self.count(), 0)
         self.assertEqual(self.be.find("green tea", 5), [])
 
     def test_a_bad_put_leaves_the_old_memory_and_its_fields(self):
         self.be.put(TEA, ref="a", fields=ALL)
         with self.assertRaises(ValueError):
-            self.be.put(TEA2, ref="a", fields={"mood": "x"})
+            self.be.put(TEA2, ref="a", fields={"colour": "x"})
         self.assertEqual(self.be.record("a")["fields"], ALL)
         self.assertEqual(self.be.read("a"), TEA)
 
@@ -367,9 +367,9 @@ class EmbeddingRecordTest(RecordCases, unittest.TestCase):
     def test_invalid_fields_cost_no_embeddings_request(self):
         before = len(self.server.requests)
         with self.assertRaises(ValueError):
-            self.be.put(TEA, fields={"mood": "x"})
+            self.be.put(TEA, fields={"colour": "x"})
         with self.assertRaises(ValueError):
-            self.be.remember([{"role": "user", "content": TEA, "fields": {"mood": "x"}}])
+            self.be.remember([{"role": "user", "content": TEA, "fields": {"colour": "x"}}])
         self.assertEqual(len(self.server.requests), before)
 
     def test_the_cache_follows_a_replace_with_other_fields(self):

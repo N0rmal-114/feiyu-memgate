@@ -121,7 +121,7 @@ python -c "import secrets; print(secrets.token_urlsafe(32))"
 | `audience` | 见“受众”一节 | 这个客户端展示的内容会被谁看到：`"owner"`、`"group"`、`"public"`。启动时拿它和 `recall` 里每个存储的受众核对 |
 | `explain` | `false` | 允许这个客户端用 `POST /v1/explain`：召回之外还能看到每条候选的分数和被哪一步拿掉。必须是布尔值；只给主人级别的客户端：要有 `recall`，受众是 `owner`，否则启动报错，见 [security.md](security.md) |
 | `origins` | `["said", "tool"]` | 这个客户端写入的消息可以写哪些 `origin`（来历）：`"said"`、`"tool"`、`"curated"`、`"derived"` 里的若干个，其他的值启动报错；可以写 `[]`（一个来历都不许写）。消息写了不在这里的来历，整个请求 403 `forbidden`。来历只是宿主自己说的记录，网关不凭它给任何权限 |
-| `fields` | `[]` | 召回的每一项里带上哪些记忆字段（`"speaker"`、`"about"`、`"channel"`、`"audience"`、`"origin"`、`"event_date"`、`"kind"` 里的若干个，其他的值启动报错）。不写时召回的回答和以前一模一样。受众不是 `owner` 的客户端不能列 `speaker` 和 `about`（只有主人级的客户端能看到一条记忆说的是谁），启动报错 |
+| `fields` | `[]` | 召回的每一项里带上哪些记忆字段（`"speaker"`、`"about"`、`"channel"`、`"audience"`、`"origin"`、`"event_date"`、`"kind"`、`"mood"` 里的若干个，其他的值启动报错）。不写时召回的回答和以前一模一样。受众不是 `owner` 的客户端不能列 `speaker` 和 `about`（只有主人级的客户端能看到一条记忆说的是谁），启动报错 |
 | `daily_writes` | 不限 | 每天最多写几次（多租户按租户分别计） |
 | `daily_writes_total` | 不限 | 整个客户端每天最多写几次（多租户是所有租户合计） |
 | `rate_limit` | `60` | 每分钟最多几次请求（多租户按租户分别计） |
@@ -387,6 +387,8 @@ stages = [
 ```
 
 **`date_range`：按“上周”“去年冬天”找记忆。** 不在默认的一套里，要用自己写进 `stages`（放在 `relative_score` 后面、`record_audience` 前面），例如 `{ type = "date_range", utc_offset_hours = 8 }`。选项、“今天”怎么定、认得哪些说法见 [dates.md](dates.md)；量过的效果和选择的过程见 [design/2026-12-04-date-phrases.md](design/2026-12-04-date-phrases.md)。
+
+**`mood`：按主人此刻的心情找记忆。** 同样不在默认的一套里，要用自己写进 `stages`（放在 `relative_score` 后面、`superseded` 和 `record_audience` 前面；和 `date_range` 一起用时放在 `date_range` 后面），例如 `{ type = "mood", add = 2 }`。记忆写入时可以带字段 `mood`（六种之一），召回请求的 `context` 里说主人此刻的心情（`"mood": "tired"`），这一步就把为这个心情写的最新几条补进来，哪怕这句话和它们没有共同的词。选项 `add`（0 到 4，默认 2）、`when_full`（`"replace"` 默认或 `"skip"`）见 [pieces.md](pieces.md)。网关不会猜心情；请求没有说心情，这一步什么都不做。
 
 用遗忘曲线时，接上的记忆交出去了，就和别的记忆一样算“交付”：`freshness` 的 `credit` 规则照常对它们起作用（`"all"` 记一次“用到”，`"none"` 不记，`"top"` 只记相似度不低于最高者 `credit_ratio` 倍的；接上的记忆的相似度是它排在后面的那个分数，所以 `"top"` 下通常不记），见 [forgetting.md](forgetting.md)。`linked` 要放在 `freshness` 后面。
 
