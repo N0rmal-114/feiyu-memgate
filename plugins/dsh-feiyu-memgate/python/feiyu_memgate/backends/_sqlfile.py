@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS memories (
     origin TEXT,
     event_date TEXT,
     kind TEXT,
+    mood TEXT,
     superseded_by TEXT%s
 );
 """
@@ -237,6 +238,37 @@ def dated_rows(read, stored, start, end, limit, budget, ctl):
         db.set_progress_handler(stop.progress, 1000)
         try:
             rows = db.execute(sql, (start, end, limit)).fetchall()
+        except sqlite3.Error:
+            if stop.cancelled:
+                raise BackendError("cancelled") from None
+            if stop.should_stop():
+                raise BackendError("timed out before the memories were listed") from None
+            raise BackendError("the memories could not be listed") from None
+        finally:
+            db.set_progress_handler(None, 0)
+    if stop.cancelled:
+        raise BackendError("cancelled")
+    return [(r[0], r[1], r[2], fields_of(r[3:])) for r in rows]
+
+
+def mood_rows(read, stored, mood, limit, budget, ctl):
+    """[(ref, text, date, fields)] of the memories whose `mood` column equals `mood`, newest day first (a memory without
+    a day after those with one), a tie in the order of the ref, at most `limit`: ONE statement over the mood and day
+    columns. `stored` is what ensure_fields gave: a table without the `mood` column has no memory of a mood, and the
+    answer is an empty list without a statement. BackendError as dated_rows() raises it."""
+    stop = _Stop(time.monotonic() + budget, ctl)
+    if budget <= 0 or stop.should_stop():
+        raise BackendError("cancelled" if stop.cancelled else "timed out before the memories were listed")
+    if "mood" not in stored:
+        return []
+    day = _DAY_WITH_FIELDS if "event_date" in stored else _DAY_WITHOUT_FIELDS
+    columns = field_columns(stored)
+    sql = ("SELECT ref, text, date%s FROM (SELECT ref, text, date%s, %s AS day FROM memories WHERE mood = ?) "
+           "ORDER BY day IS NULL, day DESC, ref ASC LIMIT ?" % (columns, columns, day))
+    with read(stop.deadline) as db:
+        db.set_progress_handler(stop.progress, 1000)
+        try:
+            rows = db.execute(sql, (mood, limit)).fetchall()
         except sqlite3.Error:
             if stop.cancelled:
                 raise BackendError("cancelled") from None

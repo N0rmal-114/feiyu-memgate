@@ -87,16 +87,16 @@ another backend object or process (to the same file) raises `gen` and is noticed
 backend's own writer included, so it cannot be compared between pooled readers.)
 
 Record fields: the `memories` table also has a nullable TEXT column for each of model.FIELDS (speaker, about, channel,
-audience, origin, event_date, kind, superseded_by). `put`, the dict items of `put_many` ("fields") and the messages of
-`remember` (key "fields") may carry them; the hits of `find` and `neighbours` return them in `Hit.fields`, and
-`records()` / `record(ref)` return them with the memory. Fields never reach the embeddings endpoint: only the text is
-embedded. A store made before they existed gets the columns when it is opened writable (and `info` record_version
-"2"); opened read-only it is left alone, answers without fields and `stores_fields` is False. A file that has the
-older fields but not `superseded_by` (the last, the ref of the memory that replaced this one) gets that column the
-same way; read-only it keeps all it had and has no marks. `set_fields(ref, changes)` changes named fields of one
-memory and nothing else (base.py): no vector, no cue, no request to the endpoint. Today's named-column `INSERT OR
-REPLACE INTO memories (ref, text, created_at, date, vector) ...` still works on the new table (the row then has no
-fields).
+audience, origin, event_date, kind, mood, superseded_by). `put`, the dict items of `put_many` ("fields") and the
+messages of `remember` (key "fields") may carry them; the hits of `find` and `neighbours` return them in
+`Hit.fields`, and `records()` / `record(ref)` return them with the memory. Fields never reach the embeddings
+endpoint: only the text is embedded. A store made before they existed gets the columns when it is opened writable
+(and `info` record_version "2"); opened read-only it is left alone, answers without fields and `stores_fields`
+is False. A file that has the older fields but not `superseded_by` (the last, the ref of the memory that replaced
+this one) gets that column the same way; read-only it keeps all it had and has no marks. `set_fields(ref, changes)`
+changes named fields of one memory and nothing else (base.py): no vector, no cue, no request to the endpoint. Today's
+named-column `INSERT OR REPLACE INTO memories (ref, text, created_at, date, vector) ...` still works on the new table
+(the row then has no fields).
 
 Recall cues (`stores_cues`): a memory may carry 1 to 6 short phrases that say when it should come to mind
 (`put(..., cues=...)`, a dict item of `put_many` ("cues"), the message key "cues" of `remember`). They are kept in
@@ -140,9 +140,9 @@ from ..errors import BackendError
 from ..registry import register
 from . import _sqlfile
 from ._sqlfile import SCAN_BATCH, Readers
-from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, clamp01, cue_list, dated_args,  # noqa: F401
-                   field_changes, item_cues, kept_messages, make_hit, message_cues, message_fields, new_receipt,
-                   parse_item, parse_record, receipt_ref, require_writable)
+from .base import (DEFAULT_BUDGET, MAX_MOOD_SCAN, MemoryBackend, as_roles, clamp01, cue_list,  # noqa: F401
+                   dated_args, field_changes, item_cues, kept_messages, make_hit, message_cues, message_fields,
+                   mood_args, near_arg, new_receipt, parse_item, parse_record, receipt_ref, require_writable)
 from .base import today as _today
 
 PRESETS = (
@@ -462,6 +462,7 @@ class EmbeddingBackend(MemoryBackend):
     warning for a model that has none. max_readers (read connections, default 8)."""
 
     tracks_writes = False  # a write is final as soon as remember() returns
+    mood_near = True  # by_mood(..., near=text) orders the memories of a mood by their similarity to the text
     # Scores are floor/ceil-mapped relevance: with floor 0.40 and ceil 0.80 a min_score of 0.50 is a cosine
     # of 0.60 (bge-m3, chosen on bench/dev by the balanced rule of bench/dev_eval.py). These two class values
     # are the generic ones; every instance sets its own from the preset of its model (see __init__).
@@ -959,6 +960,59 @@ class EmbeddingBackend(MemoryBackend):
         rows = _sqlfile.dated_rows(self._read, self._stored, start, end, limit, budget, ctl)
         return [make_hit(ref, 0.0, text, date, {}, fields) for ref, text, date, fields in rows]
 
+    def by_mood(self, mood, limit, timeout=None, ctl=None, near=None):
+        """The memories whose field `mood` equals `mood`, newest day first (a memory without a day after those with
+        one), a tie in the order of the ref, at most `limit` (1 to 50), as Hit objects with a score of 0.0 (see
+        base.py). One SQL statement over the mood and day columns; no vector is read and the embeddings endpoint is
+        not called. A file without the `mood` column answers []. BackendError when out of time or cancelled.
+
+        With `near` (a text of 1 to MAX_NEAR characters; `mood_near` is True) the memories of the mood come in the
+        order of their similarity to it, highest first, a tie newest day first and then the ref, and the Hit.score
+        is that similarity: what find(near) would score the memory (the same query vector, from the query cache, so
+        a text that was just searched for costs no second embeddings request, and the memory's vector and cue
+        vectors scored by `_cosine`, the rule find() uses; the order is that of the cosine itself, so it holds below
+        `floor` too, where every score is 0.0). ONE statement lists the newest MAX_MOOD_SCAN memories of
+        the mood, the vectors come from the cache as find() gets them; a memory whose vector is missing comes last
+        with a score of 0.0. BackendError when `near` cannot be embedded, its vector is not of the store's size,
+        time runs out or the call is cancelled: never a partial or differently ordered answer. A text of blanks
+        only has nothing to be close to: it is answered as no `near` is, and a mood with no memory is answered []
+        without an embeddings request."""
+        mood, limit = mood_args(mood, limit)
+        near = near_arg(near)
+        budget = self._timeout if timeout is None else max(0.0, float(timeout))
+        if near is None or not near.strip():
+            rows = _sqlfile.mood_rows(self._read, self._stored, mood, limit, budget, ctl)
+            return [make_hit(ref, 0.0, text, date, {}, fields) for ref, text, date, fields in rows]
+        deadline = time.monotonic() + budget
+        rows = _sqlfile.mood_rows(self._read, self._stored, mood, MAX_MOOD_SCAN, budget, ctl)
+        if not rows:
+            return []
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise BackendError("deadline exceeded")
+        qvec = self._query_vector(near, left, ctl)
+        snapshot, cues, _version = self._loaded(deadline, self.use_cues)
+        vectors = dict(snapshot)
+        # (memory has no vector, minus the cosine, position in the listing: its own order is the tie order). The order
+        # is the cosine itself, not the score: below `floor` every score is 0.0, and the closest is still the closest.
+        scored = []
+        for at, (ref, _text, _date, _fields) in enumerate(rows):
+            if time.monotonic() > deadline:
+                raise BackendError("deadline exceeded")
+            if getattr(ctl, "cancelled", False):
+                raise BackendError("cancelled")
+            vec = vectors.get(ref)
+            if vec is None:
+                scored.append((True, 0.0, at))
+                continue
+            if len(vec) != len(qvec):
+                raise BackendError("embedding size differs from the store")
+            scored.append((False, -self._cosine(qvec, vec, cues.get(ref))[0], at))
+        scored.sort()
+        return [make_hit(rows[at][0], 0.0 if missing else self._score(-rest), rows[at][1], rows[at][2], {},
+                         rows[at][3])
+                for missing, rest, at in scored[:limit]]
+
     def read(self, ref, timeout=None, ctl=None):
         with self._read() as db:
             row = db.execute("SELECT text FROM memories WHERE ref = ?", (ref,)).fetchone()
@@ -1049,6 +1103,20 @@ class EmbeddingBackend(MemoryBackend):
         best = heapq.nlargest(2, (_sumprod(qvec, vec) for vec in vectors))
         return sum(best) / len(best)
 
+    def _cosine(self, qvec, vec, owned):
+        """(cosine, through_a_cue) of one memory for the query vector `qvec`: the cosine of its text vector `vec`, or
+        the cosine of its cues (`owned`, its cue vectors, or nothing) when that is higher. The one rule of find()
+        and of by_mood() with `near`."""
+        cosine = _sumprod(qvec, vec)
+        if owned:
+            # more cues, more chances that two of them match by accident: the bar rises with each
+            # cue beyond the third
+            cue = (self._cue_cosine(qvec, owned) - self.cue_margin
+                   - self.cue_margin_step * max(0, len(owned) - FREE_CUES))
+            if cue > cosine:
+                return cue, True
+        return cosine, False
+
     def find(self, query, limit, timeout=None, ctl=None):
         """Up to `limit` hits, best first; memories at or below `floor` cosine are left out.
         BackendError when the endpoint fails or the budget runs out (never a partial ranking)."""
@@ -1074,16 +1142,9 @@ class EmbeddingBackend(MemoryBackend):
             if time.monotonic() > deadline:
                 raise BackendError("deadline exceeded")
             for ref, vec in snapshot[start:start + SCORE_CHECK_EVERY]:
-                cosine = _sumprod(qvec, vec)
-                owned = cues.get(ref)
-                if owned:
-                    # more cues, more chances that two of them match by accident: the bar rises with each
-                    # cue beyond the third
-                    cue = (self._cue_cosine(qvec, owned) - self.cue_margin
-                           - self.cue_margin_step * max(0, len(owned) - FREE_CUES))
-                    if cue > cosine:
-                        cosine = cue
-                        via.add(ref)
+                cosine, through = self._cosine(qvec, vec, cues.get(ref))
+                if through:
+                    via.add(ref)
                 scored.append((cosine, ref))
         return self._top_hits(scored, limit, deadline, via, cues)
 

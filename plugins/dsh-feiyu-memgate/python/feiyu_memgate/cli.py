@@ -1381,7 +1381,7 @@ def cmd_mcp(args):
         server = serve(client, reader, writer, log=_mcp_log, version=__version__, language=args.language,
                        tenant_id=tenant_id, speaker=args.speaker, context=context, recall_limit=limit,
                        read_only=args.read_only, cues=args.cues, replaces=args.replaces,
-                       bare_block=args.bare_block, with_instructions=args.instructions)
+                       moods=args.moods, bare_block=args.bare_block, with_instructions=args.instructions)
     except KeyboardInterrupt:
         pass
     finally:
@@ -1446,6 +1446,8 @@ def build_parser():
     p.add_argument("--recall-limit", metavar="N", help="搜索工具默认返回的条数，1 到 10（默认 8）")
     p.add_argument("--read-only", action="store_true", help="只提供搜索工具")
     p.add_argument("--cues", action="store_true", help="记住工具多一个可选的 cues 参数")
+    p.add_argument("--moods", action="store_true",
+                   help="记住工具多一个可选的 mood 参数，搜索工具多一个可选的 mood 参数（用户此刻的心情）")
     p.add_argument("--replaces", action="store_true",
                    help="记住工具多一个可选的 replaces 参数（要配合客户端设置 replace）")
     p.add_argument("--instructions", action="store_true", help="向宿主提供一段使用说明")

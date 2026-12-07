@@ -601,6 +601,38 @@ test('superseded and record_audience are in the recall stages in every combinati
   assert.equal(combinations, 32)
 })
 
+test('advanced.toolMoods: off, the stages are exactly as before; on, { type = "mood" } stands directly before superseded in every combination of the switches, with no options', () => {
+  const stagesOf = (advanced) => parseStages(configFor(advanced))
+  const names = (stages) => stages.map((s) => (typeof s === 'object' ? s.type : s))
+  let combinations = 0
+  for (const forgetting of [false, true]) {
+    for (const newerFirst of [false, true]) {
+      for (const linkedRecall of [false, true]) {
+        for (const dateRecall of [false, true]) {
+          const advanced = { forgetting, newerFirst, linkedRecall, dateRecall }
+          const label = JSON.stringify(advanced)
+          const off = stagesOf(advanced)
+          assert.deepEqual(stagesOf({ ...advanced, toolMoods: false }), off, label)
+          assert.ok(!names(off).includes('mood'), label)
+          const on = stagesOf({ ...advanced, toolMoods: true })
+          const at = names(on).indexOf('mood')
+          assert.equal(names(on).filter((s) => s === 'mood').length, 1, label)
+          assert.deepEqual(on[at], { type: 'mood' }, `${label}: no options`)
+          assert.equal(on[at + 1], 'superseded', label)
+          const before = on[at - 1]
+          assert.equal(typeof before === 'object' ? before.type : before, dateRecall ? 'date_range' : linkedRecall ? 'linked' : newerFirst ? 'newer_first' : 'relative_score', label)
+          assert.deepEqual(on.filter((s, i) => i !== at), off, `${label}: nothing else changes`)
+          combinations += 1
+        }
+      }
+    }
+  }
+  assert.equal(combinations, 16)
+  // The text of the stage in the file.
+  const line = configFor({ toolMoods: true }).split('\n').find((l) => l.startsWith('stages = '))
+  assert.match(line, /"linked", \{ type = "date_range", utc_offset_hours = -?[\d.]+ \}, \{ type = "mood" \}, "superseded"/)
+})
+
 test('the client of the managed gateway has replace = true with advanced.toolReplaces on, and no such key otherwise', () => {
   const clientOf = (advanced) => sectionOf(gatewayConfig({ port: 4321, dataDir: path.join(os.tmpdir(), 'dsh-memgate-replace'), settings: readConfig({ advanced }), utcOffsetHours: 8 }).text, 'clients.dsh')
   assert.ok(!clientOf({}).some((l) => l.startsWith('replace')), 'off is the default')

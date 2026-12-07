@@ -3,7 +3,7 @@
 // registers them when their switches are on. Domain outcomes are values, never errors, and every reply
 // says only what is known ("unsure" never reads as success). Logs name kinds of failure only, never a
 // memory, a query or a token.
-import { KINDS, validEventDate } from './client.js'
+import { KINDS, MOODS, validEventDate } from './client.js'
 import { codePointLength, pyStrip } from './query.js'
 import { cleanCues, kindOf, MAX_CUES, MAX_QUERY_CHARS, MAX_REPLACE_CHARS, MAX_REMEMBER_CHARS, REQUEST_CONTEXT, speakerAccount } from './shared.js'
 import { localTime } from './time.js'
@@ -65,10 +65,28 @@ export function createTools({ settings, language, client, formatter, blockFormat
       'Copy that stored memory here word for word, exactly as it was shown to you. Leave it out when the old memory is still true, or when you were not shown it.',
   }
 
+  // The argument of advanced.toolMoods on memgate_remember and the one on memgate_search. Model-facing text, English like
+  // the rest of the schema; both descriptions were tested as written, so they are not to be reworded.
+  const REMEMBER_MOOD_PARAMETER = {
+    type: 'string',
+    enum: MOODS,
+    description:
+      'The mood of the user in which this memory is especially worth recalling, because it says how the user behaves in that mood, what helps them then, or what to avoid. ' +
+      'One of: sad, angry, anxious, tired, lonely, happy. Most memories have nothing to do with a mood: leave it out for them.',
+  }
+  const SEARCH_MOOD_PARAMETER = {
+    type: 'string',
+    enum: MOODS,
+    description:
+      "The user's own mood right now, when it is clear from the conversation, stated or implied by what happened: one of sad, angry, anxious, tired, lonely, happy. " +
+      "Leave it out when there is no clear mood, for a plain question, and when the feelings are somebody else's.",
+  }
+
   function rememberDefinition() {
     const fields = settings().advanced.toolFields === true
     const cues = settings().advanced.toolCues === true
     const replaces = settings().advanced.toolReplaces === true
+    const moods = settings().advanced.toolMoods === true
     const properties = {
       text: {
         type: 'string',
@@ -81,6 +99,7 @@ export function createTools({ settings, language, client, formatter, blockFormat
     if (fields) Object.assign(properties, structuredClone(FIELD_PARAMETERS))
     if (cues) properties.cues = structuredClone(CUES_PARAMETER)
     if (replaces) properties.replaces = structuredClone(REPLACES_PARAMETER)
+    if (moods) properties.mood = structuredClone(REMEMBER_MOOD_PARAMETER)
     return {
       name: TOOL_REMEMBER,
       description:
@@ -123,6 +142,8 @@ export function createTools({ settings, language, client, formatter, blockFormat
             if (typeof args?.kind === 'string' && KINDS.includes(args.kind)) opts.kind = args.kind
             if (validEventDate(args?.event_date)) opts.eventDate = args.event_date
           }
+          // A mood the model gave that is not one of the six is dropped; the memory is still stored.
+          if (s.advanced.toolMoods === true && typeof args?.mood === 'string' && MOODS.includes(args.mood)) opts.mood = args.mood
           // Recall cues the model gave are cleaned; unusable ones are dropped and the memory is still stored.
           if (s.advanced.toolCues === true) {
             const cues = cleanCues(args?.cues)
@@ -153,6 +174,11 @@ export function createTools({ settings, language, client, formatter, blockFormat
   }
 
   function searchDefinition() {
+    const properties = {
+      query: { type: 'string', description: `What to look for, in a few words or a sentence (at most ${MAX_QUERY_CHARS} characters).` },
+      limit: { type: 'integer', description: 'Most memories to return, 1 to 10. Defaults to the plugin setting.' },
+    }
+    if (settings().advanced.toolMoods === true) properties.mood = structuredClone(SEARCH_MOOD_PARAMETER)
     return {
       name: TOOL_SEARCH,
       description:
@@ -160,10 +186,7 @@ export function createTools({ settings, language, client, formatter, blockFormat
         'says when nothing was found, or says that memory is unavailable.',
       parameters: {
         type: 'object',
-        properties: {
-          query: { type: 'string', description: `What to look for, in a few words or a sentence (at most ${MAX_QUERY_CHARS} characters).` },
-          limit: { type: 'integer', description: 'Most memories to return, 1 to 10. Defaults to the plugin setting.' },
-        },
+        properties,
         required: ['query'],
         additionalProperties: false,
       },
@@ -187,7 +210,10 @@ export function createTools({ settings, language, client, formatter, blockFormat
           const c = client(limit)
           if (!c) return outcome('unavailable', t.searchUnavailable)
           const s = settings()
-          const detail = await c.recallDetail(query, { signal: exec?.signal, context: REQUEST_CONTEXT.search, speaker: speakerAccount(s.advanced) })
+          // A mood the model gave goes in the label as a new object (the constant is frozen); any other value is dropped
+          // and the search goes on with the plain label.
+          const context = s.advanced.toolMoods === true && typeof args?.mood === 'string' && MOODS.includes(args.mood) ? { ...REQUEST_CONTEXT.search, mood: args.mood } : REQUEST_CONTEXT.search
+          const detail = await c.recallDetail(query, { signal: exec?.signal, context, speaker: speakerAccount(s.advanced) })
           if (!detail) return outcome('unavailable', t.searchUnavailable)
           // Under advanced.blockTone 'bare' no sentence; 'strict' is about the current message, so a search keeps the usual one.
           const fmt = s.advanced.blockTone === 'bare' ? blockFormatter(s, lang) : formatter(lang)

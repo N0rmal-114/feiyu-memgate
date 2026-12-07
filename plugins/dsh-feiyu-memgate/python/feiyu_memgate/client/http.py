@@ -136,7 +136,7 @@ def _clean_messages(messages):
             if not isinstance(value, str) or len(value) > cap:
                 return None
             item[key] = value
-        for key in REQUEST_FIELDS:  # channel, origin, event_date, kind, audience: the gateway's own check
+        for key in REQUEST_FIELDS:  # channel, origin, event_date, kind, audience, mood: the gateway's own check
             value = m.get(key)
             if value is None:
                 continue
@@ -365,7 +365,7 @@ class MemoryClient:
 
     def remember_messages(self, messages, deadline=None, tenant_id=None, *, context=None):
         """Store a list of {"role": "user"|"assistant", "content": str} messages (optional
-        "time", "speaker", "about", "channel", "origin", "event_date", "kind" and "audience" strings, each
+        "time", "speaker", "about", "channel", "origin", "event_date", "kind", "mood" and "audience" strings, each
         checked by the gateway's own rule; a null counts as absent), "cues" (a list of 1 to 6 short strings that
         say when the memory should come to mind; stripped, repeats dropped, sent only when valid) and "replaces" (1 to
         3 quotes, each 1 to 500 characters, of stored memories the new one makes out of date; one string counts as a
@@ -398,30 +398,31 @@ class MemoryClient:
         return {UNSURE: "unsure", LIMITED: "limited"}.get(outcome, "failed"), None
 
     def remember_status(self, text, deadline=None, tenant_id=None, *, context=None, speaker=None, origin=None,
-                        kind=None, event_date=None, replaces=None):
+                        kind=None, event_date=None, replaces=None, mood=None):
         """Store one user-side memory. Returns "saved", "skipped" (the gateway looked at it
         and kept nothing: a guard or the store filtered it out), "failed" (definitely not
         stored), "limited" (the day's cap is used up; definitely not stored) or "unsure"
         (sent, but no confirmation; it may have been stored).
 
         deadline is an absolute time.monotonic() value; nothing is sent after it. `speaker`, `origin`,
-        `kind`, `event_date` and `replaces` (quotes of stored memories this one makes out of date, see
+        `kind`, `mood`, `event_date` and `replaces` (quotes of stored memories this one makes out of date, see
         remember_messages) go on that one message when given; one that breaks the gateway's rule makes the call
         "failed".
         """
         if not isinstance(text, str) or not text.strip():
             return "failed"
         message = {"role": "user", "content": text, "speaker": speaker, "origin": origin, "kind": kind,
-                   "event_date": event_date}
+                   "event_date": event_date, "mood": mood}
         if replaces is not None:
             message["replaces"] = replaces
         return self.remember_messages([message], deadline, tenant_id, context=context)
 
     def remember(self, text, tenant_id=None, *, context=None, speaker=None, origin=None, kind=None,
-                 event_date=None, replaces=None):
+                 event_date=None, replaces=None, mood=None):
         """True when the gateway confirmed the write."""
         return self.remember_status(text, tenant_id=tenant_id, context=context, speaker=speaker, origin=origin,
-                                    kind=kind, event_date=event_date, replaces=replaces) == "saved"
+                                    kind=kind, event_date=event_date, replaces=replaces,
+                                    mood=mood) == "saved"
 
     def report_used(self, items, tenant_id=None, timeout=USED_TIMEOUT):
         """Tell the gateway which recalled memories the reply really relied on, so only those

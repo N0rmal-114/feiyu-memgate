@@ -37,7 +37,8 @@ const MAX_CONTEXT_VALUE_CHARS = 200 // gateway limit of a context string value's
 const CHANNEL = /^[a-z0-9][a-z0-9_.:-]{0,63}$/
 const ORIGINS = ['said', 'tool', 'curated', 'derived']
 export const KINDS = ['identity', 'preference', 'event', 'plan', 'entity']
-const FIELD_KEYS = ['speaker', 'about', 'channel', 'audience', 'origin', 'event_date', 'kind', 'superseded_by'] // the keys of a row's "fields"
+export const MOODS = ['sad', 'angry', 'anxious', 'tired', 'lonely', 'happy'] // the six moods of the gateway (model.py MOODS), in its order
+const FIELD_KEYS = ['speaker', 'about', 'channel', 'audience', 'origin', 'event_date', 'kind', 'mood', 'superseded_by'] // the keys of a row's "fields"
 const MAX_RESPONSE_BYTES = 256 * 1024
 const MAX_ERROR_BYTES = 4096
 
@@ -104,7 +105,7 @@ function validField(key, value) {
   if (typeof value !== 'string') return false
   if (key === 'channel') return CHANNEL.test(value)
   if (key === 'event_date') return validEventDate(value)
-  return (key === 'origin' ? ORIGINS : KINDS).includes(value)
+  return (key === 'origin' ? ORIGINS : key === 'mood' ? MOODS : KINDS).includes(value)
 }
 
 const count = (value) => (Number.isInteger(value) && value > 0 ? value : 0)
@@ -129,7 +130,7 @@ function cleanMessages(messages) {
       if (typeof value !== 'string' || codePointLength(value) > cap) return null
       item[key] = value
     }
-    for (const key of ['channel', 'origin', 'event_date', 'kind']) {
+    for (const key of ['channel', 'origin', 'event_date', 'kind', 'mood']) {
       const value = m[key]
       if (value === null || value === undefined) continue
       if (!validField(key, value)) return null
@@ -474,7 +475,7 @@ export function createClient({ url, token, fetch: fetchImpl = globalThis.fetch, 
 
   // opts.time: the message's own time ("2026-11-17T20:15:03+09:00", at most 40 characters), which the
   // gateway uses to date the memory. Not a Python option: the Python client's remember() takes no time.
-  // opts.speaker, opts.origin, opts.kind, opts.eventDate: the message's own "speaker", "origin", "kind" and
+  // opts.speaker, opts.origin, opts.kind, opts.mood, opts.eventDate: the message's own "speaker", "origin", "kind", "mood" and
   // "event_date" when given; the gateway checks them as cleanMessages does. opts.cues: a list of recall cues
   // (shared.js cleanCues), sent as the message's "cues" when any is usable. opts.replaces: quotes of stored memories this
   // one makes untrue (shared.js cleanReplaces), sent as "replaces"; opts.onReplaced is told the count the gateway answers.
@@ -485,6 +486,7 @@ export function createClient({ url, token, fetch: fetchImpl = globalThis.fetch, 
     if (typeof opts?.speaker === 'string') message.speaker = opts.speaker
     if (typeof opts?.origin === 'string') message.origin = opts.origin
     if (typeof opts?.kind === 'string') message.kind = opts.kind
+    if (typeof opts?.mood === 'string') message.mood = opts.mood
     if (typeof opts?.eventDate === 'string') message.event_date = opts.eventDate
     // Recall cues: cleaned here (unusable ones dropped, the first six kept); none left, no key.
     const cues = cleanCues(opts?.cues)

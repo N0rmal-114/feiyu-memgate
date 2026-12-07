@@ -73,6 +73,15 @@
    - **关闭时。** 工具、请求和回复都和以前完全一样；配置里只留着召回步骤。
    - **量过的。** 在项目闲聊测试集留出的一半上，由只看到这段工具定义的模型来标记（混合检索，每轮最多 8 条）：问到已经变了的事实时，新记忆被带出的比例从 86.5% 升到 91.7%，只带出旧记忆、没有新记忆的情况从 5.2% 降到 0，旧记忆排在新记忆前面的情况从 31.2% 降到 1.0%；语义检索下分别是 87.5% 升到 95.8%、8.3% 降到 0、35.4% 降到 1.0%。48 处真实的变化模型标对了 46 处，72 次写入里标错 1 条。一条记忆里有两件事、只变了其中一件时，旧记忆被带出的比例和以前一样（混合 70.8%，语义 83.3%）。没有碰到被标记的记忆的消息，拿到的记忆和以前完全相同。
    - 限制见下。
+15. **实验功能，默认关闭：记忆工具可填写心情。** 累了或孤单的人，需要的记忆和平时不一样，而消息的字面往往看不出来。打开 `advanced.toolMoods` 后，两个工具都多一个可选参数 `mood`，取值为 `sad`, `angry`, `anxious`, `tired`, `lonely`, `happy` 之一（这六个是固定的）。`memgate_remember`：用户处于哪种心情时，这条记忆特别值得想起，因为它说明了那时他怎么表现、什么有帮助、要避免什么；多数记忆没有心情。`memgate_search`：用户此刻自己的心情，只在对话里看得出来时填写；普通的提问和别人的心情不填。聊天模型在它本来就要发出的工具调用里填写，所以不额外调用模型，插件自己也不猜心情。
+   - **发送的内容。** `memgate_remember` 里有效的 `mood` 作为消息的 `mood` 发出；别的值丢掉，记忆照常保存。`memgate_search` 里有效的 `mood` 放进召回请求的 `context`，和来源标记在一起；别的值丢掉，搜索照常进行。
+   - **召回步骤。** 开关打开期间，生成的网关配置里多一个 `mood` 步骤，直接放在 `superseded` 前面（有 `date_range` 时在它之后），用网关自己的默认值：最多补入 2 条为这种心情写的记忆，即使查询和它们没有共同字词。上下文里没有心情时，这个步骤什么都不做。
+   - **内置网关**在开关改动时重启，两个工具立即重新注册。外部网关插件什么都不配置：它的召回步骤里要有 `mood`（它不在网关的默认步骤里），否则那边会忽略搜索里的心情。
+   - **自动召回不变。** 它从不声明心情，只有通过工具的搜索才会。
+   - **“记忆”标签页**在展开后写出已存记忆的心情，紧跟在类型后面。标签页不能设置或改动它。
+   - **量过的效果。** 在项目自己的聊天测试集上量过（留出的一半；记忆上的心情和搜索时的心情，都由只看到这两段参数说明的语言模型填写；每个人有两种心情各有五条记忆）：带着某种心情说的话，为这种心情写的记忆被带出的比例，关键词检索从 6% 升到 57%，混合检索从 64% 升到 80%。代价：模型对 14% 的日常闲话也填了心情，这样的搜索会多带出最多两条心情记忆；本该什么都不带的搜索，保持为空的比例，关键词检索从 94% 降到 90%，混合检索从 27% 降到 25%。测试里每句话都用工具搜索了一次；聊天模型会不会去搜索，以及真实的聊天，都没有量过。
+   - **关闭时。** 两个工具、请求和网关的配置都和以前完全一样。
+   - 限制见下。
 
 ## 要求
 
@@ -115,7 +124,7 @@ dsh plugin --profile desktop add dsh-feiyu-memgate
 - **`/memgate` 聊天命令。** 见[/memgate 命令](#memgate-命令)。
 - **profile 的配置文件。** profile 的 `cordis.patch.yml` 里的 `feiyu-memgate` 这一行。另外两种方式也把改动存在这里。家目录级的补丁或 `--patch` 覆盖层如果设置了同一行，它们优先；会被它们盖掉的改动会被拒绝。
 
-多数设置立即生效。改动 `gateway.mode`、`gateway.python`、`gateway.dataDir`、检索方式或正在使用的向量接口设置、`retrieval.hybrid`（只在它改变网关实际运行的内容时；在 `keyword` 下不会）、`advanced.profile`、`advanced.dailyWrites`、`advanced.redaction`、`advanced.newerFirst`、`advanced.linkedRecall`、`advanced.dateRecall`、`advanced.excerpts`、`advanced.forgetting`、`advanced.speakerAccount`、`advanced.coreMemory`、`advanced.coreAutoPick`、`advanced.toolReplaces` 会重启网关，每日写入上限的计数随之重新开始。聊天体验的十项设置（`advanced.skipRepeats`、`advanced.showAge`、`advanced.failureNote`、`advanced.captureMinChars`、`advanced.blockTone`、`advanced.maxNewPerTurn`、`advanced.relevanceCheck`、`advanced.relevanceProvider`、`advanced.relevanceModel`、`advanced.relevanceTimeoutMs`）每一轮都重新读取，不会重启网关；第二个块的七项设置（`advanced.afterthought`、`advanced.afterthoughtMax`、`advanced.conversationPool`、`advanced.poolSize`、`advanced.recentPool`、`advanced.recentSize`、`advanced.recentDays`）也一样，打开或关掉其中一项功能，它的监听会立刻注册或移除；改动 `advanced.language` 会按新的语言重新注册系统提示词里的那一段。关掉一项功能，它在 DSH 里注册的东西就被移除。`advanced.toolFields`、`advanced.toolCues` 和 `advanced.toolReplaces` 决定 `memgate_remember` 工具有哪些参数：改动其中任何一个，该工具都立即重新注册；其中只有 `advanced.toolReplaces` 还会重启网关（它改变网关的客户端）。只有 `modules.autoRecall`、`modules.rememberTool`、`modules.searchTool`、`modules.autoCapture` 中至少有一个开着时，网关才会运行。
+多数设置立即生效。改动 `gateway.mode`、`gateway.python`、`gateway.dataDir`、检索方式或正在使用的向量接口设置、`retrieval.hybrid`（只在它改变网关实际运行的内容时；在 `keyword` 下不会）、`advanced.profile`、`advanced.dailyWrites`、`advanced.redaction`、`advanced.newerFirst`、`advanced.linkedRecall`、`advanced.dateRecall`、`advanced.excerpts`、`advanced.forgetting`、`advanced.speakerAccount`、`advanced.coreMemory`、`advanced.coreAutoPick`、`advanced.toolReplaces`、`advanced.toolMoods` 会重启网关，每日写入上限的计数随之重新开始。聊天体验的十项设置（`advanced.skipRepeats`、`advanced.showAge`、`advanced.failureNote`、`advanced.captureMinChars`、`advanced.blockTone`、`advanced.maxNewPerTurn`、`advanced.relevanceCheck`、`advanced.relevanceProvider`、`advanced.relevanceModel`、`advanced.relevanceTimeoutMs`）每一轮都重新读取，不会重启网关；第二个块的七项设置（`advanced.afterthought`、`advanced.afterthoughtMax`、`advanced.conversationPool`、`advanced.poolSize`、`advanced.recentPool`、`advanced.recentSize`、`advanced.recentDays`）也一样，打开或关掉其中一项功能，它的监听会立刻注册或移除；改动 `advanced.language` 会按新的语言重新注册系统提示词里的那一段。关掉一项功能，它在 DSH 里注册的东西就被移除。`advanced.toolFields`、`advanced.toolCues` 和 `advanced.toolReplaces` 决定 `memgate_remember` 工具有哪些参数：改动其中任何一个，该工具都立即重新注册；其中只有 `advanced.toolReplaces` 还会重启网关（它改变网关的客户端）。`advanced.toolMoods` 给两个工具各加一个参数：改动它，两个工具都立即重新注册，并且也会重启网关（它改变网关的召回步骤）。只有 `modules.autoRecall`、`modules.rememberTool`、`modules.searchTool`、`modules.autoCapture` 中至少有一个开着时，网关才会运行。
 
 | 设置 | 作用 | 默认值 | 备注 |
 |---|---|---|---|
@@ -168,6 +177,7 @@ dsh plugin --profile desktop add dsh-feiyu-memgate
 | `advanced.toolFields` | 开启后，`memgate_remember` 工具多两个可选参数：记忆的类型（身份、偏好、事件、计划、实体）和事情发生的日期，由模型填写，和记忆一起保存。 | 关 | 关闭时工具的参数和以前完全一样。模型填的值无效时丢弃该值，记忆照常保存。改动后工具立即重新注册。 |
 | `advanced.toolCues` | 实验性功能。开启后，`memgate_remember` 工具多一个可选参数 `cues`：3 到 6 个简短的词句，由聊天模型在同一次工具调用里写出，说明在什么时刻这条记忆该被想起，即使没有人提到它。网关把它们和记忆一起保存，并按它们检索。 | 关 | 不额外调用模型。关闭时，工具、请求和内置网关的配置都和以前完全一样。只有开着它、通过工具保存的记忆才有线索。改动后工具立即重新注册，不重启网关。只做过离线测量，见第 13 条和“限制”。 |
 | `advanced.toolReplaces` | 实验性功能。开启后，`memgate_remember` 工具多一个可选参数 `replaces`：聊天模型把新记忆所取代的那条已存记忆，一字不改地抄在这里。网关给最像的那条打上标记；召回时，新的那条直接排在旧的前面，什么都不会被隐藏或删除，标记可以在“记忆”标签页取消。 | 关 | 不额外调用模型。关闭时，工具、请求和回复都和以前完全一样。改动后工具立即重新注册，并重启内置网关（它的客户端会有 `replace = true`）；外部网关的客户端要自己配置 `replace = true`，否则那边会忽略这个参数。只做过离线测量，见第 14 条和“限制”。 |
+| `advanced.toolMoods` | 实验性功能。开启后，两个工具都多一个可选参数 `mood`，取值为 `sad`、`angry`、`anxious`、`tired`、`lonely`、`happy` 之一（这六个是固定的）：`memgate_remember` 说明用户处于哪种心情时这条记忆特别值得想起，`memgate_search` 说明用户此刻自己的心情。聊天模型在它本来就要发出的工具调用里填写。搜索时说出心情，网关最多带出 2 条为这种心情写的记忆，即使查询和它们没有共同字词。 | 关 | 不额外调用模型。自动召回不变：它从不声明心情。关闭时，两个工具、请求和网关的配置都和以前完全一样。改动后两个工具立即重新注册，并重启内置网关（多一个召回步骤 `mood`）；外部网关要自己配上 `mood` 步骤，否则那边会忽略搜索里的心情。见第 15 条。 |
 | `advanced.coreMemory` | 实验性功能。每次对话一开始，不管你的第一条消息在说什么，都把几条关于你的记忆交给模型。几条由你在设置页面挑选；`advanced.coreAutoPick` 没打开时，不会再给别的。 | 关 | 需要 `modules.autoRecall`。核心记忆块会让上下文变长。改动它会重启内置网关；用外部网关时见[外部网关](#外部网关)。见第 12 点和“限制”。 |
 | `advanced.coreAutoPick` | 实验性功能。打开后，保存时类型为 `identity` 的记忆也会自动放进核心记忆，不用你来选。 | 关 | 需要 `advanced.coreMemory`。只有开着 `advanced.toolFields` 时，记忆才有类型。默认关闭：在项目自己的测试里，它没有让回复变好，闲聊时还更常提起记忆（见“限制”）。改动它会重启内置网关（它会在 `[standing]` 里写 `rule = "identity"`）；用外部网关时见[外部网关](#外部网关)。 |
 
@@ -201,7 +211,7 @@ dsh plugin --profile desktop add dsh-feiyu-memgate
 
 用 `advanced.coreMemory` 时，网关的管理者要自己配三样东西，插件不会为外部网关生成它们。网关要有 `[standing]` 表和一个 `state` 状态文件；插件用的这个客户端要写 `standing = true`（读核心记忆）和 `standing_edit = true`（设置页面上的选择要用），受众是 `owner`，`platforms` 里要有 `dsh`；网关还要有人员对照表（`[identity]`），所有者名下列着 `advanced.speakerAccount` 的账号，和 0.4.0 里说过的一样（同一个账号和平台，`only_for` 写所有者）。按类型自动选（`advanced.coreAutoPick`）是网关自己的规则：只有 `[standing]` 里有 `rule = "identity"` 才会发生，插件只替内置网关写这一行。少了任何一样，网关会拒绝请求，插件就显示核心记忆“不支持”，不给核心记忆块，每 10 分钟才再问一次，日志里只记一次。
 
-用 `advanced.toolReplaces` 时，客户端要有 `replace = true`；外部网关插件不会替你写，没有它，网关会忽略 `replaces` 参数（记忆照常保存）。网关的召回步骤 `superseded` 在它的默认步骤里：自己写了步骤清单的网关要把它放进去。用“记忆”标签页时，这个客户端还要写 `manage = true`。网关只让所有者用它，所以上面对所有者的条件同样适用（人员对照表、`advanced.speakerAccount`、`platforms` 里有 `dsh`）。少了它，网关会拒绝请求，标签页就说明这个客户端需要 `manage = true`。
+用 `advanced.toolReplaces` 时，客户端要有 `replace = true`；外部网关插件不会替你写，没有它，网关会忽略 `replaces` 参数（记忆照常保存）。网关的召回步骤 `superseded` 在它的默认步骤里：自己写了步骤清单的网关要把它放进去。用 `advanced.toolMoods` 时，网关的召回步骤里要有 `mood`，它不在默认步骤里；没有它，搜索里的心情会被忽略（记忆照常带着心情保存）。用“记忆”标签页时，这个客户端还要写 `manage = true`。网关只让所有者用它，所以上面对所有者的条件同样适用（人员对照表、`advanced.speakerAccount`、`platforms` 里有 `dsh`）。少了它，网关会拒绝请求，标签页就说明这个客户端需要 `manage = true`。
 
 几个程序共用一个网关，或者你想让存储密钥不进 DSH 进程时，优先用它。网关说的是明文 HTTP，所以只在本机或可信的网络里用，或者在前面加 TLS。插件不跟随重定向，令牌不会发到别的地址。
 
@@ -299,6 +309,7 @@ profile 的 `cordis.patch.yml` 里，一行会整个替换同一个 `id` 那一�
 | `memgate_remember` 两个可选参数（类型、事情发生的日期）的说明 | `advanced.toolFields` 开启时 | `advanced.toolFields` |
 | `memgate_remember` 可选参数 `cues` 的说明 | `advanced.toolCues` 开启时 | `advanced.toolCues` |
 | `memgate_remember` 可选参数 `replaces` 的说明，以及回复里说明有多少条记忆被标记为被取代的那句话 | `advanced.toolReplaces` 开启时 | `advanced.toolReplaces` |
+| `memgate_remember` 和 `memgate_search` 可选参数 `mood` 的说明 | `advanced.toolMoods` 开启时 | `advanced.toolMoods` |
 | 筛选记忆用的提示词（只发给做筛选的模型） | `advanced.relevanceCheck` 开启时 | `advanced.relevanceCheck` |
 | 核心记忆块开头的说明语句 | `advanced.coreMemory` 开启时，对话的第一个回合和压缩之后的第一个回合 | `advanced.coreMemory`；`advanced.blockTone` 设为 `bare` 时不附这句 |
 
@@ -337,7 +348,7 @@ profile 的 `cordis.patch.yml` 里，一行会整个替换同一个 `id` 那一�
 - **身份密钥文件。** 数据文件夹里的 `identity.key` 是内置网关为未登记的说话人生成替身码用的密钥。缺失时自动创建，内容是 32 个随机字节写成的 64 位十六进制字符，每次启动网关时读取，只通过环境变量交给网关进程，不写入配置文件、日志、状态和设置页面返回的内容。删除它只会让未登记说话人的替身码变成新的，已存记忆里的 `owner` 不受影响。它属于数据文件夹，备份该文件夹时应一并备份。
 - **召回的记忆会发给你的模型服务商。** 记忆块是提示词的一部分，所以它和别的消息一样，会发给这段对话使用的模型服务。
 - **`endpoint` 模式下离开电脑的内容。** 每条保存或复制的记忆的文本，以及每次召回的查询，都会发给你在 `retrieval.url` 里配置的向量接口。接口密钥通过环境变量交给网关，不写进文件。`external` 模式下，请求发往 `external.url` 里的地址。
-- **每个请求带一个来源标记。** 每次召回和保存记忆的请求都带一个 `context` 标记，写明请求来自 DSH，以及由什么触发（`turn`、`search`、`followup`、`tool`、`capture`、`trial`、`core` 之一）。标记里没有对话内容。内置网关不读它；自己部署网关时，自己写的召回步骤和写入守卫可以用它。
+- **每个请求带一个来源标记。** 每次召回和保存记忆的请求都带一个 `context` 标记，写明请求来自 DSH，以及由什么触发（`turn`、`search`、`followup`、`tool`、`capture`、`trial`、`core` 之一）。标记里没有对话内容。内置网关不读它；自己部署网关时，自己写的召回步骤和写入守卫可以用它。打开“记忆工具可填写心情”（`advanced.toolMoods`）后，模型通过 `memgate_search` 发出的搜索还可能带 `mood`，是六个固定词之一，由聊天模型选定，内置网关的召回步骤 `mood` 会读它；别的请求都不带，标记里也没有对话里的任何别的内容。
 - **日志只记失败的种类。** 插件不会在日志里写查询、记忆文本或令牌。
 - **翻看记忆。** “记忆”标签页向网关要一页页的记忆、一条记忆的全文，以及改一条记忆的线索。记忆原文、线索、搜索词和编号都放在发给插件那条只有所有者能访问的路由的 POST 正文里（绝不放进地址），再由它只发给网关；一样都不写入日志。原文只显示在所有者自己的设置页面里。
 - **试一下召回。** 输入的句子会发给网关，和一次召回相同。网关返回的记忆原文，包括这次没有给出的，只显示在所有者自己的设置页面里，不写入日志。
@@ -356,6 +367,7 @@ profile 的 `cordis.patch.yml` 里，一行会整个替换同一个 `id` 那一�
 - **核心记忆只做过离线测量。** 在项目自己的测试集上，用嵌入检索的存储，回复需要的那条长期事实摆在模型面前的比例，从 51.4% 提高到 62.5%。回复上另做了一次检验（开发集，写回复和评判的都是同一系列的小模型）：让评判只回答“这份回复顾到那条必须知道的事实了吗”。核心记忆恰好是你该指定的那几条时，顾到的回复从 63.9% 升到 93.1%，和事实相抵触的从 9.7% 降到 0；只靠自动选的那几条时是 68.1%，和同一份材料再写一遍的差别（69.4%）分不开，没有量出效果。代价也量到了：和记忆无关的闲聊里，回复带出某条记忆里的细节的，从 14.6% 升到 33.3%。真实聊天里没有量过。它要有你自己的选择，或者打开 `advanced.coreAutoPick` 并且有带类型的记忆，才有东西可给：两样都没有，核心记忆就是空的，什么也不给。它会让上下文变长，记忆也和别的记忆块一样发给你的模型服务商。
 - **召回线索只做过离线测量。** 第 13 条里的数字来自项目自己的聊天测试集（留出的一半）。线索和测试话语都是语言模型写的，所以真实的聊天会差一些。只有开着 `advanced.toolCues`、通过工具保存的记忆才有线索；自动记录的消息和以前的记忆没有。没有在真实的聊天里试过。这个好处有代价，随检索方式而不同：关键词检索下，没有东西可想起时网关保持安静的次数变少（没有线索 89.6%，每条记忆 3 条线索 83.3%，6 条 66.7%），所以线索越多，寒暄时带出的无关记忆越多；混合检索下反而更常保持安静（31.2%、39.6%、54.2%）。上面“3 条、6 条”的数，线索是照一页长说明写的。**这个开关让聊天模型看到的只有工具参数里的一段短说明**，只凭那一段写出来的线索（每条记忆 4 条）在留出的一半上是：关键词检索直接 17.4% → 29.9%，没有东西可想起时保持安静 89.6% → 89.6%；混合检索直接 66.7% → 72.9%，交出去的记忆里相关的 46.5% → 50.9%，安静 31.2% → 54.2%，点名的话找回 94.1% → 92.2%；语义检索直接 67.4% → 74.3%，安静 20.8% → 27.1%。这一组更接近实际会得到的效果。线索由聊天模型来写，它可能写出不贴切的线索。
 - **被取代的旧记忆只做过离线测量，测试时模型只看到工具定义，没有在真实的聊天里试过。** 在项目闲聊测试集留出的一半上，48 处真实的变化模型标对了 46 处，72 次写入里标错 1 条。 原话必须和存着的文字很接近：网关拿它和找到的记忆比较（字符对重合度至少 0.8），所以模型没有被展示过的记忆标不了，偏得太远的原话什么也标不上（回复会这样说）。一条记忆里说了两件事、其中一件变了的，会被整条标记，所以才什么都不隐藏：新的那条排在它前面，旧的那条照样交付。只有开着 `advanced.toolReplaces`、通过工具保存的记忆才能带原话。
+- **记忆工具可填写心情，没有在真实的聊天里试过。** 聊天模型要在对话里看出心情并填写；插件自己不猜，所以模型没有说出的心情什么也带不出，说错了则会带出为另一种心情写的记忆。只有开着 `advanced.toolMoods`、通过工具保存的记忆才能带心情；自动记录的消息和以前的记忆没有。这个步骤一次搜索最多补入 2 条记忆。
 - **没有在真实的聊天里验证过。** 0.3.1 的这些改动（不重复给记忆、今天的日期和“多久以前”、记忆的写法说明、自动记录的过滤、召回失败的说明）由单元测试和模拟宿主的测试覆盖，没有在和真实模型的对话里验证过。模型是否照新的说明去写记忆、块里的日期和“多久以前”是否让回答变好，没有测量。宿主怎样对待 `notice` 形式的插件消息，没有在真实宿主里检查过。
 - **“今天”是这台电脑上的日期。** 记忆块按本机的时钟写明今天；时钟或时区不对，“多久以前”就不对。一条记忆的“多久以前”从网关存下的日期算起：0.3.1 保存的记忆是消息自己时间的日期，更早保存的是 UTC 日期。
 - **只有模型选择保存的记忆才存在**，除非你打开 `modules.autoCapture`。网关按传入的原文存储，打开屏蔽敏感信息时去掉敏感信息。它不抽取事实，不归并记忆，也不把旧记忆标成过时。较新的记忆只是排在较旧的前面。
@@ -365,7 +377,7 @@ profile 的 `cordis.patch.yml` 里，一行会整个替换同一个 `id` 那一�
 - **遗忘是实验性的**，只在模拟里测过。
 - **真实环境测试。** 在 Windows 11 上已安装的 DeepSeek Harness 0.2.2-rc.1 里，用一个隔离的配置测过：插件能加载，内置网关用 PATH 上的 Python 启动，设置页面能显示和保存，状态接口和模型接口只回应所有者的会话，聊天命令可用；装上向量插件和 bge-small-zh-v1.5 后用的是 local 检索方式，换了说法的问题能找到对应的记忆。通过设置页面从 npm 安装向量插件也测过，测的是拒绝依赖的安装脚本这条路：向量插件装好并启用，模型下载完成，检索方式换成 local（允许脚本的那条路没有跑过）。0.3.0 的混合检索也在一个隔离的配置里跑过，向量接口用的是本机的一个替身服务，不是真实模型：`endpoint` 方式打开 `retrieval.hybrid` 后，网关以混合存储启动，关键词存储里的记忆被复制到向量文件和关键词索引两边；宿主停止时从向量文件里删掉一条，下次启动索引同步去掉了这一条。在这个从源码目录链接插件的配置里，设置页面的表单显示“宿主暂未提供此插件的设置表单”（0.2.0 在这里也是这样），所以新开关在表单里的显示没有实际看到，开关是通过 profile 文件设置的。没有测过：macOS 和 Linux 桌面、桌面应用自己的窗口（用的是同一宿主的 web 配置）、和真实模型的对话（自动召回和两个工具只在测试里和对着网关测过，没有在实际聊天里用过）。
 - **其他版本和系统。** 可接受范围内的其他 DSH 版本、其他操作系统和其他 Python 构建，都没有在真实宿主里测过。
-- 当前版本是 0.5.1（只换了更快的内置网关，找到的记忆和分数与 0.5.0 相同），每个版本改了什么见[更新记录](https://github.com/N0rmal-114/feiyu-memgate/blob/main/plugins/dsh-feiyu-memgate/CHANGELOG.md)。0.5.0 改了几项默认行为：关键词检索对英文和数字改成按整个词匹配，不再按相邻两个字母比（不能改回去；升级后第一次启动会重建一次关键词索引，重建之后旧版本的插件打不开）；比一次召回的整个字数预算还长的记忆，改为交一段最多 600 字的节选（`advanced.excerpts`）；消息里提到“上周”这类日期说法时，按日期找那段时间的记忆（`advanced.dateRecall`）；插件等网关启动的时间从 20 秒放宽到 60 秒（没有对应的设置）。0.4.0 改了几项默认行为：每次召回最多交 8 条记忆（原来是 5 条，`advanced.recallLimit`）；每次写入和召回都带上说话人账号（`advanced.speakerAccount`），每条记忆多存说话人、来源和受众；`advanced.profile` 设为 `precise` 时，关联召回不再加入记忆。0.3.2 改了一项默认行为：用语义检索时，记忆块里可能多出最多两条和最先查到的两条相连的记忆，用 `advanced.linkedRecall` 可以关掉。0.3.1 改了几项默认行为，每一项都有开关：不重复给同一条记忆（`advanced.skipRepeats`），记忆块写明今天的日期和每条记忆是多久以前的事（`advanced.showAge`），召回失败时告诉模型（`advanced.failureNote`），自动记录跳过无关紧要的消息（`advanced.captureMinChars`）。系统提示词里的说明和 `memgate_remember` 的描述多讲了怎么写记忆，保存的记忆带上本地时间。内置网关也更新到同一版本。
+- 当前版本是 0.5.2（新增实验性开关 `advanced.toolMoods`，默认关闭，不打开就没有任何变化），每个版本改了什么见[更新记录](https://github.com/N0rmal-114/feiyu-memgate/blob/main/plugins/dsh-feiyu-memgate/CHANGELOG.md)。0.5.0 改了几项默认行为：关键词检索对英文和数字改成按整个词匹配，不再按相邻两个字母比（不能改回去；升级后第一次启动会重建一次关键词索引，重建之后旧版本的插件打不开）；比一次召回的整个字数预算还长的记忆，改为交一段最多 600 字的节选（`advanced.excerpts`）；消息里提到“上周”这类日期说法时，按日期找那段时间的记忆（`advanced.dateRecall`）；插件等网关启动的时间从 20 秒放宽到 60 秒（没有对应的设置）。0.4.0 改了几项默认行为：每次召回最多交 8 条记忆（原来是 5 条，`advanced.recallLimit`）；每次写入和召回都带上说话人账号（`advanced.speakerAccount`），每条记忆多存说话人、来源和受众；`advanced.profile` 设为 `precise` 时，关联召回不再加入记忆。0.3.2 改了一项默认行为：用语义检索时，记忆块里可能多出最多两条和最先查到的两条相连的记忆，用 `advanced.linkedRecall` 可以关掉。0.3.1 改了几项默认行为，每一项都有开关：不重复给同一条记忆（`advanced.skipRepeats`），记忆块写明今天的日期和每条记忆是多久以前的事（`advanced.showAge`），召回失败时告诉模型（`advanced.failureNote`），自动记录跳过无关紧要的消息（`advanced.captureMinChars`）。系统提示词里的说明和 `memgate_remember` 的描述多讲了怎么写记忆，保存的记忆带上本地时间。内置网关也更新到同一版本。
 
 ## 故障排查
 
@@ -384,4 +396,4 @@ profile 的 `cordis.patch.yml` 里，一行会整个替换同一个 `id` 那一�
 
 ## 许可
 
-MIT，见 [LICENSE](LICENSE)。`python/` 里内置的网关是同一作者的项目 [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate)，许可相同（[python/LICENSE](python/LICENSE)）。版本是 0.5.1，提交是 `7111811636a0bbd9ad44688e5170953525107d2d`，记录在 [python/GATEWAY_VERSION.json](python/GATEWAY_VERSION.json) 里。
+MIT，见 [LICENSE](LICENSE)。`python/` 里内置的网关是同一作者的项目 [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate)，许可相同（[python/LICENSE](python/LICENSE)）。版本是 0.5.1，提交是 `611482865ea470c790b72b13b9a553f100540f17`，记录在 [python/GATEWAY_VERSION.json](python/GATEWAY_VERSION.json) 里。

@@ -231,6 +231,10 @@ export function gatewayConfig({ port, dataDir, settings, facts = {}, utcOffsetHo
   // superseded right after date_range (after linked, newer_first or relative_score when those are off): the memory that
   // replaces a marked one stands directly before it. Always there, no setting: with no mark it changes nothing, and
   // marks can also come from the gateway's own command line.
+  // advanced.toolMoods: the mood stage directly before superseded (after date_range when it is there). No options: the
+  // gateway's defaults (add 2, when_full "replace", pick "newest") are the measured ones. It does nothing for a request whose
+  // context states no mood, and only the search tool ever states one.
+  if (policy.toolMoods === true) stages.push({ type: 'mood' })
   stages.push('superseded')
   // record_audience right after superseded, before fill_text.
   stages.push('record_audience')

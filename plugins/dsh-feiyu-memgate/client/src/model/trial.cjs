@@ -31,6 +31,7 @@ const ERRORS = {
 // The values of a record's origin and kind the page has a word for (the keys are 'trial.origin.' and 'trial.kind.' plus the value).
 const ORIGINS = ['said', 'tool', 'curated', 'derived']
 const KINDS = ['identity', 'preference', 'event', 'plan', 'entity']
+const MOODS = ['sad', 'angry', 'anxious', 'tired', 'lonely', 'happy'] // the keys are 'trial.mood.' plus the value
 
 // A score that moved by less than this on its way is shown once.
 const MOVED = 0.005
@@ -87,6 +88,7 @@ function factsOf(fields) {
   if (has(fields.channel)) facts.push({ key: 'trial.field.channel', values: { channel: fields.channel } })
   if (ORIGINS.includes(fields.origin)) facts.push({ key: 'trial.origin.' + fields.origin, values: {} })
   if (KINDS.includes(fields.kind)) facts.push({ key: 'trial.kind.' + fields.kind, values: {} })
+  if (MOODS.includes(fields.mood)) facts.push({ key: 'trial.mood.' + fields.mood, values: {} })
   if (has(fields.event_date)) facts.push({ key: 'trial.field.eventDate', values: { date: fields.event_date } })
   return facts
 }

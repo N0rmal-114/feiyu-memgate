@@ -12,7 +12,8 @@ import datetime
 from typing import Any, NamedTuple
 
 from ..client.block import BlockFormatter
-from ..model import MAX_CUES, MAX_REPLACES, clean_cues, clean_replaces
+from ..gateway.validate import MAX_CONTEXT_KEYS
+from ..model import MAX_CUES, MAX_REPLACES, MOODS, clean_cues, clean_replaces, valid_mood
 
 TOOL_SEARCH = "memgate_search"
 TOOL_REMEMBER = "memgate_remember"
@@ -43,6 +44,7 @@ TEXTS = {
                        % MAX_REPLACES,
         "replacedOne": "已把 1 条旧记忆标记为被取代。",
         "replacedMany": "已把 %d 条旧记忆标记为被取代。",
+        "badMood": "没有保存：mood 不合规，只能是 %s 之一。" % "、".join(MOODS),
     },
     "en": {
         "saved": "Saved: the memory store accepted it.",
@@ -66,6 +68,7 @@ TEXTS = {
                        "trimming." % MAX_REPLACES,
         "replacedOne": "1 stored memory was marked as replaced.",
         "replacedMany": "%d stored memories were marked as replaced.",
+        "badMood": "Not saved: the mood is not usable: it must be one of %s." % ", ".join(MOODS),
     },
 }
 
@@ -106,6 +109,16 @@ CUES_DESCRIPTION = (
     "memory and avoid its own key words: for \"the user loves ice cream\" write \"hot weather\", \"wanting "
     "something sweet after work\", \"walking past a convenience store\", not \"likes ice cream\". Do not invent "
     "facts.")
+
+# The text of the optional arguments `mood` (switch --moods); tested as written.
+REMEMBER_MOOD_DESCRIPTION = (
+    "The mood of the user in which this memory is especially worth recalling, because it says how the user behaves in "
+    "that mood, what helps them then, or what to avoid. One of: %s. Most memories have nothing to do with a mood: "
+    "leave it out for them." % ", ".join(MOODS))
+SEARCH_MOOD_DESCRIPTION = (
+    "The user's own mood right now, when it is clear from the conversation, stated or implied by what happened: one "
+    "of %s. Leave it out when there is no clear mood, for a plain question, and when the feelings are somebody "
+    "else's." % ", ".join(MOODS))
 
 _INSTRUCTIONS = {
     "zh": ("这个服务器提供关于用户的长期记忆。回答可能取决于用户以前说过的事（偏好、认识的人、计划、发生过的事）时，"
@@ -152,6 +165,8 @@ class MemoryTools:
     read_only     offer only memgate_search
     cues          memgate_remember takes the optional argument `cues`
     replaces      memgate_remember takes the optional argument `replaces` (needs the client setting `replace`)
+    moods         memgate_remember takes the optional argument `mood` (the mood the memory is for) and memgate_search
+                  the optional argument `mood` (the user's own mood now, sent as context["mood"] of the recall)
     bare_block    the memory block has no opening instruction sentence
     clock         a function giving the current datetime (aware, or naive local time); default: now, local zone
 
@@ -162,7 +177,7 @@ class MemoryTools:
     """
 
     def __init__(self, client, *, language="zh", tenant_id=None, speaker=None, context=None, recall_limit=8,
-                 read_only=False, cues=False, replaces=False, bare_block=False, clock=_local_clock):
+                 read_only=False, cues=False, replaces=False, moods=False, bare_block=False, clock=_local_clock):
         if language not in TEXTS:
             raise ValueError("language must be one of: " + ", ".join(sorted(TEXTS)))
         if isinstance(recall_limit, bool) or not isinstance(recall_limit, int) \
@@ -177,6 +192,7 @@ class MemoryTools:
         self.read_only = bool(read_only)
         self.cues = bool(cues)
         self.replaces = bool(replaces)
+        self.moods = bool(moods)
         self.bare_block = bool(bare_block)
         self.clock = clock
         self._texts = TEXTS[language]
@@ -196,14 +212,22 @@ class MemoryTools:
         if self.replaces:
             remember_properties["replaces"] = {"type": "array", "items": {"type": "string"},
                                                "maxItems": MAX_REPLACES, "description": REPLACES_DESCRIPTION}
+        if self.moods:
+            remember_properties["mood"] = {"type": "string", "enum": list(MOODS),
+                                           "description": REMEMBER_MOOD_DESCRIPTION}
+        search_properties: dict[str, dict[str, Any]] = {
+            "query": {"type": "string", "description": QUERY_DESCRIPTION},
+            "limit": {"type": "integer", "description": LIMIT_DESCRIPTION}}
+        if self.moods:
+            search_properties["mood"] = {"type": "string", "enum": list(MOODS),
+                                         "description": SEARCH_MOOD_DESCRIPTION}
         tools = [{
             "name": TOOL_SEARCH,
             "title": self._titles[TOOL_SEARCH],
             "description": SEARCH_DESCRIPTION,
             "inputSchema": {
                 "type": "object",
-                "properties": {"query": {"type": "string", "description": QUERY_DESCRIPTION},
-                               "limit": {"type": "integer", "description": LIMIT_DESCRIPTION}},
+                "properties": search_properties,
                 "required": ["query"],
                 "additionalProperties": False,
             },
@@ -262,7 +286,13 @@ class MemoryTools:
             limit = self.recall_limit
         elif isinstance(limit, bool) or not isinstance(limit, int) or not MIN_LIMIT <= limit <= MAX_LIMIT:
             return self._result("badLimit", "invalid")
-        detail = self.client.recall_detail(query, tenant_id=self.tenant_id, context=self.context,
+        context = self.context
+        mood = arguments.get("mood")
+        if self.moods and valid_mood(mood):  # a value that is not a mood is left out: the search goes on without one
+            # a context that has no room for one more key is sent as it is: the gateway would refuse the whole recall
+            if "mood" in (context or {}) or len(context or {}) < MAX_CONTEXT_KEYS:
+                context = dict(context or {}, mood=mood)
+        detail = self.client.recall_detail(query, tenant_id=self.tenant_id, context=context,
                                            speaker=self.speaker, limit=limit)
         if not detail:
             return self._result("searchUnavailable", "unavailable")
@@ -302,6 +332,10 @@ class MemoryTools:
             if cues is None:
                 return self._result("badCues", "invalid")
             message["cues"] = cues
+        if self.moods and arguments.get("mood") is not None:
+            if not valid_mood(arguments["mood"]):
+                return self._result("badMood", "invalid")
+            message["mood"] = arguments["mood"]
         replaced = None
         if self.replaces and arguments.get("replaces") is not None:
             replaces = clean_replaces(arguments["replaces"])

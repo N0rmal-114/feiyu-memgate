@@ -826,7 +826,7 @@ test('a changed setting shows the Changed tag and a Reset that calls reset(key);
 
 test('an experimental setting shows the Experimental tag, in both languages; the others do not', () => {
   const experimental = ALL_FIELDS.filter((f) => f.experimental).map((f) => f.k)
-  assert.deepEqual(experimental.sort(), ['advanced.afterthought', 'advanced.conversationPool', 'advanced.coreAutoPick', 'advanced.coreMemory', 'advanced.recentPool', 'advanced.relevanceCheck', 'advanced.toolCues', 'advanced.toolReplaces'])
+  assert.deepEqual(experimental.sort(), ['advanced.afterthought', 'advanced.conversationPool', 'advanced.coreAutoPick', 'advanced.coreMemory', 'advanced.recentPool', 'advanced.relevanceCheck', 'advanced.toolCues', 'advanced.toolMoods', 'advanced.toolReplaces'])
   for (const lang of LANGS) {
     for (const field of ALL_FIELDS) {
       const tags = withClass(renderRow(field.k, { lang }), 'fmg-tag').map(textOf)

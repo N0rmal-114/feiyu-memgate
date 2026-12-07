@@ -13,6 +13,8 @@ import path from 'node:path'
 import { createClient } from '../src/client.js'
 import { readConfig } from '../src/config.js'
 import { IDENTITY_KEY_ENV, TOKEN_ENV, gatewayConfig, runMirror } from '../src/gateway.js'
+import { TOOL_REMEMBER, TOOL_SEARCH, applyPlugin } from '../src/plugin.js'
+import { createFakeHost } from './helpers/fake-host.js'
 
 // Helper processes are unref'd on purpose (they must never keep a host alive). In a test file nothing else
 // holds the event loop open while one is awaited, and Node 22 then ends the file with "Promise resolution
@@ -310,7 +312,7 @@ test('real gateway, generated configuration: the owner lists, searches and reads
 
 // ------------------------------------------------------------------ recall by date phrase
 
-// The generated configuration, served by the real gateway; fn gets a client and the output so far.
+// The generated configuration, served by the real gateway; fn gets a client and where the gateway listens.
 async function withGeneratedGateway(advanced, fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-memgate-e2e-dates-'))
   const port = await freePort()
@@ -338,7 +340,7 @@ async function withGeneratedGateway(advanced, fn) {
       if (!health) await sleep(150)
     }
     assert.ok(health, 'the gateway did not come up with the generated configuration:\n' + output.slice(0, 2000))
-    return await fn(client)
+    return await fn(client, { url: `http://127.0.0.1:${port}`, token: TOKEN })
   } finally {
     if (!exited) {
       child.kill()
@@ -415,5 +417,37 @@ test('real gateway, keyword store, advanced.toolReplaces on: remember A, remembe
     assert.equal(await client.rememberStatus(newer, { speaker, origin: 'tool', replaces: [older], onReplaced: (n) => counts.push(n) }), 'saved')
     assert.deepEqual(counts, [], 'no count: the gateway did not act on it')
     assert.deepEqual(await recalled(client), [older])
+  })
+})
+
+// ------------------------------------------------------------------ mood on the memory tools
+
+// The two tools of the plugin, the real client, the real gateway with the generated configuration. The memory shares no word with
+// the query, so only the mood stage can bring it, and only for a search that names a mood.
+test('real gateway, keyword store, advanced.toolMoods on: a memory saved through the remember tool with mood tired is found by a search through the search tool that passes mood tired, and not by the same search without a mood', { skip: HYBRID_SKIP, timeout: 120000 }, async () => {
+  const memory = 'When the user is worn out, give short answers and skip the extras'
+  const unrelated = 'rough day at work'
+  await withGeneratedGateway({ toolMoods: true }, async (client, { url, token }) => {
+    const host = createFakeHost()
+    applyPlugin(host.ctx, { gateway: { mode: 'external' }, external: { url, token }, advanced: { language: 'en', toolMoods: true, redaction: false } }, { importHost: false })
+    const remember = host.tools.get(TOOL_REMEMBER)
+    const search = host.tools.get(TOOL_SEARCH)
+    assert.ok(remember.parameters.properties.mood && search.parameters.properties.mood, 'both tools carry the argument')
+    const saved = await remember.execute({ text: memory, mood: 'tired' }, {})
+    assert.equal(saved.status, 'saved', JSON.stringify(saved))
+    // A query with a word of the memory proves the store is searchable; it needs no mood.
+    let ready = null
+    for (let i = 0; i < 40 && ready?.status !== 'found'; i++) {
+      ready = await search.execute({ query: 'short answers' }, {})
+      if (ready.status !== 'found') await sleep(250)
+    }
+    assert.equal(ready.status, 'found', JSON.stringify(ready))
+    const withMood = await search.execute({ query: unrelated, mood: 'tired' }, {})
+    assert.equal(withMood.status, 'found', JSON.stringify(withMood))
+    assert.ok(withMood.text.includes(memory), withMood.text)
+    const without = await search.execute({ query: unrelated }, {})
+    assert.equal(without.status, 'none', JSON.stringify(without))
+    const other = await search.execute({ query: unrelated, mood: 'happy' }, {})
+    assert.equal(other.status, 'none', 'another mood does not bring it: ' + JSON.stringify(other))
   })
 })

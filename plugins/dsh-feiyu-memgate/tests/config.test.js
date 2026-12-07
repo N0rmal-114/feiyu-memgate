@@ -16,7 +16,7 @@ test('defaults', () => {
     advanced: {
       recallLimit: 8, recallTimeoutMs: 4000, language: 'auto', skipRepeats: true, linkedRecall: true, dateRecall: true, excerpts: true, showAge: true, failureNote: true, captureMinChars: 4, blockTone: 'normal', maxNewPerTurn: 0, relevanceCheck: false, relevanceProvider: '', relevanceModel: '', relevanceTimeoutMs: 3000,
       afterthought: false, afterthoughtMax: 2, conversationPool: false, poolSize: 3, recentPool: false, recentSize: 3, recentDays: 7,
-      profile: 'broad', dailyWrites: 50, redaction: true, newerFirst: true, forgetting: false, speakerAccount: 'dsh:local', toolFields: false, toolCues: false, toolReplaces: false, coreMemory: false, coreAutoPick: false,
+      profile: 'broad', dailyWrites: 50, redaction: true, newerFirst: true, forgetting: false, speakerAccount: 'dsh:local', toolFields: false, toolCues: false, toolReplaces: false, toolMoods: false, coreMemory: false, coreAutoPick: false,
     },
   })
   assert.ok(Object.isFrozen(DEFAULTS.modules))
@@ -167,7 +167,7 @@ test('the chat settings: three switches that are on and a character count of 4, 
   assert.deepEqual(group.fields.map((f) => f.key), [
     'recallLimit', 'recallTimeoutMs', 'language', 'skipRepeats', 'linkedRecall', 'dateRecall', 'excerpts', 'showAge', 'failureNote', 'captureMinChars', 'blockTone', 'maxNewPerTurn', 'relevanceCheck', 'relevanceProvider', 'relevanceModel', 'relevanceTimeoutMs',
     'afterthought', 'afterthoughtMax', 'conversationPool', 'poolSize', 'recentPool', 'recentSize', 'recentDays',
-    'profile', 'dailyWrites', 'redaction', 'newerFirst', 'forgetting', 'speakerAccount', 'toolFields', 'toolCues', 'toolReplaces', 'coreMemory', 'coreAutoPick',
+    'profile', 'dailyWrites', 'redaction', 'newerFirst', 'forgetting', 'speakerAccount', 'toolFields', 'toolCues', 'toolReplaces', 'toolMoods', 'coreMemory', 'coreAutoPick',
   ])
   for (const key of ['advanced.skipRepeats', 'advanced.showAge', 'advanced.failureNote']) {
     const field = SETTING_KEYS[key]
@@ -423,7 +423,7 @@ test('unit is a word in both languages on integer fields only; experimental mark
   })
   const experimental = Object.entries(SETTING_KEYS).filter(([, field]) => field.experimental !== undefined)
   for (const [name, field] of experimental) assert.deepEqual([name, field.kind, field.experimental], [name, 'boolean', true])
-  assert.deepEqual(experimental.map(([name]) => name), ['advanced.relevanceCheck', 'advanced.afterthought', 'advanced.conversationPool', 'advanced.recentPool', 'advanced.toolCues', 'advanced.toolReplaces', 'advanced.coreMemory', 'advanced.coreAutoPick'])
+  assert.deepEqual(experimental.map(([name]) => name), ['advanced.relevanceCheck', 'advanced.afterthought', 'advanced.conversationPool', 'advanced.recentPool', 'advanced.toolCues', 'advanced.toolReplaces', 'advanced.toolMoods', 'advanced.coreMemory', 'advanced.coreAutoPick'])
 })
 
 test('advanced.coreMemory: an experimental switch, off by default, with plain texts in both languages', () => {
@@ -563,6 +563,32 @@ test('advanced.toolReplaces: an experimental switch, off by default, right after
   const dict = buildConfigSchema(recordingSchema()).dict.advanced.dict
   assert.ok(dict.toolReplaces)
   for (const word of ['needs', 'unit', 'experimental']) assert.ok(!JSON.stringify(dict.toolReplaces).includes(`"${word}"`), word)
+})
+
+test('advanced.toolMoods: an experimental switch, off by default, right after toolReplaces, with help in both languages that carries the measured numbers', () => {
+  const group = FIELDS.find((g) => g.group === 'advanced')
+  const keys = group.fields.map((f) => f.key)
+  assert.equal(keys[keys.indexOf('toolReplaces') + 1], 'toolMoods')
+  const field = SETTING_KEYS['advanced.toolMoods']
+  assert.deepEqual([field.kind, field.default, field.experimental, field.secret, field.needs], ['boolean', false, true, undefined, undefined])
+  assert.deepEqual(field.label, { en: 'Mood on the memory tools', zh: '记忆工具可填写心情' })
+  for (const language of ['en', 'zh']) {
+    const help = field.help[language]
+    assert.ok(help.includes('memgate_remember') && help.includes('memgate_search'), `${language}: names both tools`)
+    assert.ok(help.includes('mood'), `${language}: names the argument`)
+    for (const mood of ['sad', 'angry', 'anxious', 'tired', 'lonely', 'happy']) assert.ok(help.includes(mood), `${language}: lists ${mood}`)
+    for (const number of ['57%', '6%', '80%', '64%', '14%', '90%', '94%', '25%', '27%']) assert.ok(help.includes(number), `${language}: ${number}`)
+    assert.ok(!/[0-9.]+%/.test(help.replace(/(57|6|80|64|14|90|94|25|27)%/g, '')), `${language}: no other percentage`)
+  }
+  assert.match(field.help.en, /^Experimental\./)
+  assert.match(field.help.zh, /^实验性功能。/)
+  assert.equal(readConfig({}).advanced.toolMoods, false)
+  assert.equal(readConfig({ advanced: { toolMoods: true } }).advanced.toolMoods, true)
+  assert.equal(readConfig({ advanced: { toolMoods: 'yes' } }).advanced.toolMoods, false)
+  assert.deepEqual(parseSetting(field, 'on'), { ok: true, value: true })
+  const dict = buildConfigSchema(recordingSchema()).dict.advanced.dict
+  assert.ok(dict.toolMoods)
+  for (const word of ['needs', 'unit', 'experimental']) assert.ok(!JSON.stringify(dict.toolMoods).includes(`"${word}"`), word)
 })
 
 test('advanced.excerpts: a boolean, on by default, right after dateRecall, not experimental, with help in both languages', () => {

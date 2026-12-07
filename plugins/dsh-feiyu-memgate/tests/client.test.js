@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import net from 'node:net'
-import { createClient, validContext } from '../src/client.js'
+import { createClient, MOODS, validContext } from '../src/client.js'
 import { cleanCues } from '../src/shared.js'
 
 const TOKEN = 'tok-test-fake-0123456789'
@@ -1298,3 +1298,42 @@ test('listMemories and getMemory keep the field superseded_by of a replaced memo
     assert.equal((await client.getMemory({ speaker: 'dsh:local', source: 'memories', id: 'm-1' })).memory.fields.superseded_by, 'm-2')
   })
 })
+
+// ------------------------------------------------------------------ mood (the plugin's advanced.toolMoods)
+
+test('MOODS: the six words of the gateway, in its order', () => {
+  assert.deepEqual(MOODS, ['sad', 'angry', 'anxious', 'tired', 'lonely', 'happy'])
+})
+
+test('remember: a mood goes through when it is one of the six, and the message is refused for any other; null and undefined count as absent', () =>
+  withServer(usual, async (client, server) => {
+    for (const mood of MOODS) assert.equal(await client.rememberMessages([{ role: 'user', content: 'x', mood }]), 'saved', mood)
+    assert.deepEqual(server.requests[3].json, { messages: [{ role: 'user', content: 'x', mood: 'tired' }] })
+    assert.equal(await client.rememberMessages([{ role: 'user', content: 'x', mood: null }, { role: 'user', content: 'y', mood: undefined }]), 'saved')
+    assert.deepEqual(server.requests[6].json, { messages: [{ role: 'user', content: 'x' }, { role: 'user', content: 'y' }] })
+    const before = server.requests.length
+    for (const mood of ['Sad', 'bored', '', false, 5, ['sad']]) assert.equal(await client.rememberMessages([{ role: 'user', content: 'x', mood }]), 'failed', JSON.stringify(mood))
+    assert.equal(server.requests.length, before, 'nothing leaves the machine')
+  }))
+
+test('rememberStatus: the mood option goes into its one message as mood, after kind and event_date; one that is not a string is absent, a wrong word fails the call', () =>
+  withServer(usual, async (client, server) => {
+    assert.equal(await client.rememberStatus('a fact', { kind: 'plan', eventDate: '2026-12-01', mood: 'lonely' }), 'saved')
+    assert.equal(server.requests[0].raw.toString('utf8'), '{"messages":[{"role":"user","content":"a fact","event_date":"2026-12-01","kind":"plan","mood":"lonely"}]}')
+    await client.rememberStatus('a fact', { mood: 5 })
+    assert.equal(server.requests[1].raw.toString('utf8'), '{"messages":[{"role":"user","content":"a fact"}]}')
+    assert.equal(await client.rememberStatus('a fact', { mood: 'bored' }), 'failed')
+    assert.equal(server.requests.length, 2)
+  }))
+
+test('a row keeps the field mood when it is a string, in the explain answer and in the memories list and read', () =>
+  withServer((req, res) => json(res, 200, req.url === '/v1/memories/get'
+    ? { memory: { source: 'memories', id: 'm-1', text: 'a', length: 1, fields: { kind: 'plan', mood: 'sad', junk: 'x' } } }
+    : req.url === '/v1/memories/list'
+      ? { memories: [{ source: 'memories', id: 'm-1', text: 'a', length: 1, fields: { mood: 'tired' } }], total: 1, offset: 0, stores: [STORE] }
+      : { candidates: [{ ...GOOD, fields: { kind: 'event', mood: 'happy' } }, { ...GOOD, id: 'b', fields: { mood: 5 } }] }), async (client) => {
+    const { candidates } = await client.explainRecall('hello there')
+    assert.deepEqual(candidates.map((c) => c.fields), [{ kind: 'event', mood: 'happy' }, undefined])
+    assert.deepEqual((await client.listMemories({ speaker: 'dsh:local' })).memories[0].fields, { mood: 'tired' })
+    assert.deepEqual((await client.getMemory({ speaker: 'dsh:local', source: 'memories', id: 'm-1' })).memory.fields, { kind: 'plan', mood: 'sad' })
+  }))

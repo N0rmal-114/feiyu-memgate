@@ -12,6 +12,7 @@ import {
 import { createFormatter } from '../src/block.js'
 import { createClient } from '../src/client.js'
 import { DEFAULTS } from '../src/config.js'
+import { REQUEST_CONTEXT } from '../src/shared.js'
 import {
   assistantMessage, createFakeHost, fakeClients, fakeManagers, fakeSession, preStepPayload, tick, userMessage, volatile,
 } from './helpers/fake-host.js'
@@ -3355,4 +3356,160 @@ test('advanced.toolReplaces: it is part of the managed gateway configuration: sw
   assert.equal(managers.created[1].options.settings.advanced.toolReplaces, true)
   assert.equal(await change({ toolReplaces: true }), 2, 'the same value again')
   assert.equal(await change({ toolReplaces: false }), 3, 'off: a new gateway')
+})
+
+// ------------------------------------------------------------------ advanced.toolMoods (mood on the memory tools)
+
+// The two descriptions were tested as written: they must not be reworded.
+const REMEMBER_MOOD_DESCRIPTION = 'The mood of the user in which this memory is especially worth recalling, because it says how the user behaves in that mood, what helps them then, or what to avoid. '
+  + 'One of: sad, angry, anxious, tired, lonely, happy. Most memories have nothing to do with a mood: leave it out for them.'
+const SEARCH_MOOD_DESCRIPTION = "The user's own mood right now, when it is clear from the conversation, stated or implied by what happened: one of sad, angry, anxious, tired, lonely, happy. "
+  + 'Leave it out when there is no clear mood, for a plain question, and when the feelings are somebody else\'s.'
+const MOODS = ['sad', 'angry', 'anxious', 'tired', 'lonely', 'happy']
+
+// The arguments of the search tool as they were before advanced.toolMoods: the schema with the switch off is exactly this.
+const SEARCH_PARAMETERS_BEFORE = {
+  type: 'object',
+  properties: {
+    query: { type: 'string', description: 'What to look for, in a few words or a sentence (at most 500 characters).' },
+    limit: { type: 'integer', description: 'Most memories to return, 1 to 10. Defaults to the plugin setting.' },
+  },
+  required: ['query'],
+  additionalProperties: false,
+}
+
+test('advanced.toolMoods: off, both tools are byte for byte what they were before; on, one optional enum argument more on each, with the exact descriptions, after the others', () => {
+  const off = setup().host.tools
+  assert.equal(JSON.stringify(off.get(TOOL_REMEMBER).parameters), JSON.stringify(REMEMBER_PARAMETERS_BEFORE))
+  assert.equal(JSON.stringify(off.get(TOOL_SEARCH).parameters), JSON.stringify(SEARCH_PARAMETERS_BEFORE))
+  const explicit = setup({ config: { advanced: { language: 'en', toolMoods: false } } }).host.tools
+  assert.equal(JSON.stringify(explicit.get(TOOL_REMEMBER)), JSON.stringify(off.get(TOOL_REMEMBER)))
+  assert.equal(JSON.stringify(explicit.get(TOOL_SEARCH)), JSON.stringify(off.get(TOOL_SEARCH)))
+  assert.ok(!JSON.stringify([...off.values()]).includes('mood'), 'no argument and none of its words in either definition')
+  const on = setup({ config: { advanced: { language: 'en', toolMoods: true } } }).host.tools
+  const remember = on.get(TOOL_REMEMBER)
+  const search = on.get(TOOL_SEARCH)
+  assert.deepEqual(Object.keys(remember.parameters.properties), ['text', 'mood'])
+  assert.deepEqual(remember.parameters.properties.text, REMEMBER_PARAMETERS_BEFORE.properties.text)
+  assert.deepEqual(remember.parameters.properties.mood, { type: 'string', enum: MOODS, description: REMEMBER_MOOD_DESCRIPTION })
+  assert.deepEqual(remember.parameters.required, ['text'])
+  assert.equal(remember.parameters.additionalProperties, false)
+  assert.equal(remember.description, off.get(TOOL_REMEMBER).description, 'the description of the tool itself is not changed')
+  assert.deepEqual(Object.keys(search.parameters.properties), ['query', 'limit', 'mood'])
+  assert.deepEqual(search.parameters.properties.query, SEARCH_PARAMETERS_BEFORE.properties.query)
+  assert.deepEqual(search.parameters.properties.limit, SEARCH_PARAMETERS_BEFORE.properties.limit)
+  assert.deepEqual(search.parameters.properties.mood, { type: 'string', enum: MOODS, description: SEARCH_MOOD_DESCRIPTION })
+  assert.deepEqual(search.parameters.required, ['query'])
+  assert.equal(search.parameters.additionalProperties, false)
+  assert.equal(search.description, off.get(TOOL_SEARCH).description)
+  // After the other optional arguments, so that the existing combinations keep their order.
+  const all = setup({ config: { advanced: { language: 'en', toolFields: true, toolCues: true, toolReplaces: true, toolMoods: true } } }).host.tools.get(TOOL_REMEMBER)
+  assert.deepEqual(Object.keys(all.parameters.properties), ['text', 'kind', 'event_date', 'cues', 'replaces', 'mood'])
+  const zh = setup({ config: { advanced: { language: 'zh', toolMoods: true } } }).host.tools
+  assert.equal(zh.get(TOOL_REMEMBER).parameters.properties.mood.description, REMEMBER_MOOD_DESCRIPTION, 'the language of the plugin does not change the schema')
+  assert.equal(zh.get(TOOL_SEARCH).parameters.properties.mood.description, SEARCH_MOOD_DESCRIPTION)
+})
+
+test('advanced.toolMoods: off, a remember call and a search send exactly what they sent before, whatever the model passes', async () => {
+  const off = setup({ now: () => NOW, handlers: { recall: recallFound } })
+  await off.host.tools.get(TOOL_REMEMBER).execute({ text: 'The user lives in Hangzhou', mood: 'tired' }, {})
+  assert.deepEqual(off.clients.calls.remember[0].opts, { signal: undefined, time: NOW_TIME, context: { channel: 'dsh', via: 'tool' }, speaker: 'dsh:local', origin: 'tool' })
+  await off.host.tools.get(TOOL_SEARCH).execute({ query: 'tea', mood: 'tired' }, {})
+  assert.deepEqual(off.clients.calls.recall[0].opts.context, { channel: 'dsh', via: 'search' })
+})
+
+test('advanced.toolMoods: on, a remember call passes the mood when it is one of the six; any other value is dropped and the memory is still saved', async () => {
+  const { host, clients } = setup({ config: { advanced: { language: 'en', toolMoods: true } }, now: () => NOW })
+  const remember = host.tools.get(TOOL_REMEMBER)
+  const sent = async (args) => {
+    const value = await remember.execute({ text: 'When the user is tired, short answers help', ...args }, {})
+    assert.equal(value.status, 'saved', JSON.stringify(args))
+    return clients.calls.remember.at(-1).opts
+  }
+  for (const mood of MOODS) assert.equal((await sent({ mood })).mood, mood)
+  for (const mood of ['bored', 'Tired', '', ' tired', undefined, null, 5, true, ['tired'], {}]) assert.ok(!('mood' in (await sent({ mood }))), JSON.stringify(mood))
+  assert.ok(!('mood' in (await sent({}))))
+  // Next to the other fields, each as before.
+  const both = setup({ config: { advanced: { language: 'en', toolFields: true, toolMoods: true } }, now: () => NOW })
+  await both.host.tools.get(TOOL_REMEMBER).execute({ text: 'x on its own', kind: 'preference', mood: 'sad' }, {})
+  const { opts } = both.clients.calls.remember[0]
+  assert.deepEqual([opts.kind, opts.mood], ['preference', 'sad'])
+})
+
+test('advanced.toolMoods: on, a search passes the mood in a new context object; any other value leaves the plain context; the frozen constant is never changed', async () => {
+  const { host, clients } = setup({ config: { advanced: { language: 'en', toolMoods: true } }, handlers: { recall: recallFound } })
+  const search = host.tools.get(TOOL_SEARCH)
+  const before = JSON.stringify(REQUEST_CONTEXT)
+  for (const mood of MOODS) {
+    assert.equal((await search.execute({ query: 'tea', mood }, {})).status, 'found')
+    assert.deepEqual(clients.calls.recall.at(-1).opts.context, { channel: 'dsh', via: 'search', mood })
+  }
+  const context = clients.calls.recall.at(-1).opts.context
+  assert.notEqual(context, REQUEST_CONTEXT.search, 'a new object')
+  for (const mood of ['bored', 'Sad', '', undefined, null, 5, ['sad'], {}]) {
+    assert.equal((await search.execute({ query: 'tea', mood }, {})).status, 'found', 'the search goes on')
+    assert.equal(clients.calls.recall.at(-1).opts.context, REQUEST_CONTEXT.search, JSON.stringify(mood))
+  }
+  assert.equal(JSON.stringify(REQUEST_CONTEXT), before)
+  assert.deepEqual(REQUEST_CONTEXT.search, { channel: 'dsh', via: 'search' })
+})
+
+test('advanced.toolMoods: no other request carries a mood: automatic recall, the second lookup and the writes by capture have none', async () => {
+  const reply = 'Oolong, I believe. The spring harvest teas are lovely too.'
+  const auto = setup({ config: { modules: { autoRecall: true, autoCapture: true }, advanced: { language: 'en', toolMoods: true } }, handlers: { recall: async () => found(M_OOLONG) }, now: () => NOW })
+  await conversation(auto.host).turn('What tea do I like in the morning?', reply)
+  for (const call of auto.clients.calls.recall) assert.ok(!('mood' in (call.opts.context ?? {})))
+  for (const call of auto.clients.calls.rememberMessages ?? []) assert.ok(!JSON.stringify(call).includes('"mood"'))
+})
+
+test('advanced.toolMoods: a change of the switch registers both tools again, at once; the same value does not', async () => {
+  const host = createFakeHost()
+  const clients = fakeClients()
+  const managers = fakeManagers()
+  const advanced = volatile({ language: 'en', toolMoods: false })
+  const config = {
+    modules: volatile({ autoRecall: false, rememberTool: true, searchTool: true, promptSection: false, autoCapture: false, commands: false }),
+    advanced,
+    gateway: volatile({ mode: 'external' }),
+    external: volatile(EXTERNAL),
+  }
+  applyPlugin(host.ctx, config, { createClient: clients.createClient, createGatewayManager: managers.createGatewayManager, importHost: false })
+  const first = { remember: host.tools.get(TOOL_REMEMBER), search: host.tools.get(TOOL_SEARCH) }
+  assert.deepEqual(Object.keys(first.search.parameters.properties), ['query', 'limit'])
+  host.emit('loader/volatile-update', [['advanced']])
+  assert.equal(host.tools.get(TOOL_REMEMBER), first.remember, 'the same definitions while the switch is the same')
+  assert.equal(host.tools.get(TOOL_SEARCH), first.search)
+  advanced.set({ language: 'en', toolMoods: true })
+  host.emit('loader/volatile-update', [['advanced']])
+  const second = { remember: host.tools.get(TOOL_REMEMBER), search: host.tools.get(TOOL_SEARCH) }
+  assert.notEqual(second.remember, first.remember)
+  assert.notEqual(second.search, first.search)
+  assert.deepEqual(Object.keys(second.remember.parameters.properties), ['text', 'mood'])
+  assert.deepEqual(Object.keys(second.search.parameters.properties), ['query', 'limit', 'mood'])
+  host.emit('loader/volatile-update', [['advanced']])
+  assert.equal(host.tools.get(TOOL_SEARCH), second.search, 'and again the same')
+  advanced.set({ language: 'en', toolMoods: false })
+  host.emit('loader/volatile-update', [['advanced']])
+  assert.deepEqual(Object.keys(host.tools.get(TOOL_REMEMBER).parameters.properties), ['text'])
+  assert.deepEqual(Object.keys(host.tools.get(TOOL_SEARCH).parameters.properties), ['query', 'limit'])
+})
+
+test('advanced.toolMoods: it is part of the managed gateway configuration: switching it restarts the gateway once, the same value does not', async () => {
+  const host = createFakeHost()
+  const managers = fakeManagers()
+  const advanced = volatile({ toolMoods: false })
+  const plugin = applyPlugin(host.ctx, { gateway: volatile({}), advanced }, { createClient: fakeClients().createClient, createGatewayManager: managers.createGatewayManager, importHost: false })
+  await plugin.settled()
+  const change = async (values) => {
+    advanced.set(values)
+    host.emit('loader/volatile-update', [['advanced']])
+    await plugin.settled()
+    return managers.created.length
+  }
+  assert.equal(managers.created.length, 1)
+  assert.equal(await change({ toolMoods: false }), 1, 'the same value')
+  assert.equal(await change({ toolMoods: true }), 2, 'on: a new gateway')
+  assert.equal(managers.created[1].options.settings.advanced.toolMoods, true)
+  assert.equal(await change({ toolMoods: true }), 2, 'the same value again')
+  assert.equal(await change({ toolMoods: false }), 3, 'off: a new gateway')
 })

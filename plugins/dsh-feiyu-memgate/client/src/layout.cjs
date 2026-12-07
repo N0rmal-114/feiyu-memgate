@@ -36,7 +36,7 @@ const TABS = [
           en: 'What the model and you can use on your own initiative.',
           zh: '模型和你可以主动使用的功能。',
         },
-        fields: ['modules.rememberTool', 'advanced.toolFields', 'advanced.toolCues', 'advanced.toolReplaces', 'modules.searchTool', 'modules.commands'],
+        fields: ['modules.rememberTool', 'advanced.toolFields', 'advanced.toolCues', 'advanced.toolReplaces', 'advanced.toolMoods', 'modules.searchTool', 'modules.commands'],
       },
       {
         id: 'capture',

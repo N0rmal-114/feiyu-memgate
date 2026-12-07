@@ -357,12 +357,12 @@ test('TrialPanel: no candidates says so instead of the summary and the rows; the
 test('the texts: both languages say the same thing, with the same placeholders, and match the specification', () => {
   const dict = plain(shared.internals.dictionaries())
   const keys = Object.keys(dict.en).filter((key) => key.startsWith('trial.'))
-  assert.equal(keys.length, 46) // 42 plus trial.excerpt and trial.excerptSpan, trial.viaCue and trial.dateAdded
+  assert.equal(keys.length, 52) // 42 plus trial.excerpt and trial.excerptSpan, trial.viaCue and trial.dateAdded, and the six words for a mood
   for (const key of keys) {
     assert.ok(key in dict.zh, key)
     assert.deepEqual([...dict.zh[key].matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort(), [...dict.en[key].matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort(), `${key}: placeholders`)
   }
-  assert.equal(Object.keys(dict.zh).filter((key) => key.startsWith('trial.')).length, 46)
+  assert.equal(Object.keys(dict.zh).filter((key) => key.startsWith('trial.')).length, 52)
   assert.equal(dict.zh['trial.run'], '试一下')
   assert.equal(dict.en['trial.run'], 'Try')
   assert.equal(dict.zh['trial.reason.over_limit'], '超过每次最多 {limit} 条')
@@ -371,6 +371,7 @@ test('the texts: both languages say the same thing, with the same placeholders, 
   const asked = new Set(['trial.intro', 'trial.placeholder', 'trial.inputLabel', 'trial.run', 'trial.busy', 'trial.summary', 'trial.none', 'trial.note', 'trial.partial', 'trial.delivered', 'trial.leftOut', 'trial.linked', 'trial.noText', 'trial.excerpt', 'trial.excerptSpan', 'trial.viaCue', 'trial.dateAdded'])
   for (const row of trial.rows(ANSWER)) if (row.reason) asked.add(row.reason.key)
   for (const row of trial.rows(FIELD_ANSWER)) for (const fact of row.facts) asked.add(fact.key)
+  for (const mood of ['sad', 'angry', 'anxious', 'tired', 'lonely', 'happy']) asked.add('trial.mood.' + mood)
   assert.equal(dict.en['trial.field.speaker'], 'Said by {who}')
   assert.equal(dict.zh['trial.field.speaker'], '{who} 说的')
   assert.equal(dict.zh['trial.origin.curated'], '所有者写的')
@@ -604,4 +605,15 @@ test('TrialPanel: a row the date stage added has the tag in both languages, the 
   }
   assert.equal(translatorFor('en', shared)('trial.dateAdded'), 'Found by date')
   assert.equal(translatorFor('zh', shared)('trial.dateAdded'), '按日期带出')
+})
+
+test('rows(): a recalled memory mood is named in its facts, right after its type; a mood the page has no word for is left out', () => {
+  const answer = { ...FIELD_ANSWER, candidates: [
+    cand('p', 'delivered', 0.7, 0.7, { text: 'p', fields: { origin: 'tool', kind: 'preference', mood: 'tired', event_date: '2026-10-20' } }),
+    cand('q', 'delivered', 0.6, 0.6, { text: 'q', fields: { mood: 'bored' } }),
+    cand('r', 'delivered', 0.5, 0.5, { text: 'r', fields: { mood: 'happy' } }),
+  ] }
+  assert.deepEqual(plain(trial.rows(answer)).map((row) => row.facts.map((fact) => fact.key)), [
+    ['trial.origin.tool', 'trial.kind.preference', 'trial.mood.tired', 'trial.field.eventDate'], [], ['trial.mood.happy'],
+  ])
 })

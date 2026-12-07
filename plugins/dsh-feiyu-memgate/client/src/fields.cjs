@@ -1006,6 +1006,20 @@ const FIELDS = [
         "experimental": true
       },
       {
+        "key": "toolMoods",
+        "kind": "boolean",
+        "default": false,
+        "label": {
+          "en": "Mood on the memory tools",
+          "zh": "记忆工具可填写心情"
+        },
+        "help": {
+          "en": "Experimental. When on, both tools take one more optional argument, mood, one of sad, angry, anxious, tired, lonely, happy (these six are fixed). memgate_remember: the mood of the user in which the memory is especially worth recalling (how they behave then, what helps, what to avoid); most memories have none. memgate_search: the user's own mood right now, when it is clear from the conversation; left out for a plain question and when the feelings are somebody else's. The chat model fills them in the tool call it makes anyway, so there is no extra model call. A search that names a mood can bring back up to two memories written for that mood, even when the query shares no word with them. Automatic recall is not changed: it never states a mood. Only memories saved through the tool while this is on can carry a mood. When off, both tools are exactly as before. A change registers both tools again at once and restarts the managed gateway; an external gateway needs the recall stage mood in its own configuration, otherwise the mood in a search is ignored there. Measured on the project's own chat test set (held-out half; the moods on the memories and in the searches were filled in by a language model that saw only these two argument descriptions; for two moods per person there were five memories each): for a message said in a mood, the memory written for that mood came back in 57% of cases instead of 6% with keyword retrieval, and in 80% instead of 64% with hybrid retrieval. The cost: the model also named a mood for 14% of everyday remarks, and such a search brings up to two mood memories along; searches that should bring back nothing stayed empty in 90% of cases instead of 94% with keyword retrieval and in 25% instead of 27% with hybrid retrieval. In that test every message was searched with the tool; whether a chat model searches at all, and real chats, were not measured.",
+          "zh": "实验性功能。打开后，两个工具都多一个可选参数 mood，取值为 sad、angry、anxious、tired、lonely、happy 之一（这六个是固定的）。memgate_remember：用户处于哪种心情时，这条记忆特别值得想起（那时他怎么表现、什么有帮助、要避免什么）；多数记忆没有心情。memgate_search：用户此刻自己的心情，只在对话里看得出来时填写；普通的提问和别人的心情不填。聊天模型在它本来就要发出的工具调用里填写，不额外调用模型。搜索时说出心情，网关最多带出两条为这种心情写的记忆，即使查询和它们没有共同字词。自动召回不变：它从不声明心情。只有开着本项、通过工具保存的记忆才能带心情。关闭时两个工具和以前完全一样。改动后两个工具立即重新注册，并重启托管的网关；外部网关要在自己的配置里加上召回阶段 mood，否则那边会忽略搜索里的心情。在项目自己的聊天测试集上量过（留出的一半；记忆上的心情和搜索时的心情，都由只看到这两段参数说明的语言模型填写；每个人有两种心情各有五条记忆）：带着某种心情说的话，为这种心情写的记忆被带出的比例，关键词检索从 6% 升到 57%，混合检索从 64% 升到 80%。代价：模型对 14% 的日常闲话也填了心情，这样的搜索会多带出最多两条心情记忆；本该什么都不带的搜索，保持为空的比例，关键词检索从 94% 降到 90%，混合检索从 27% 降到 25%。测试里每句话都用工具搜索了一次；聊天模型会不会去搜索，以及真实的聊天，都没有量过。"
+        },
+        "experimental": true
+      },
+      {
         "key": "coreMemory",
         "kind": "boolean",
         "default": false,

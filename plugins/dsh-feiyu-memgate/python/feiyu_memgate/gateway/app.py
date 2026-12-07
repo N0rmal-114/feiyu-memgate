@@ -1170,10 +1170,10 @@ class Gateway:
 
     def remember(self, name, body, bound_tenant=None):
         """Store {"messages": [{"role", "content", "time"?, "speaker"?, "channel"?, "origin"?, "event_date"?,
-        "kind"?, "audience"?, "cues"?}], "tenant_id": str, "context": {...}} for the client `name`. bound_tenant:
-        as for recall().
+        "kind"?, "mood"?, "audience"?, "cues"?}], "tenant_id": str, "context": {...}} for the client `name`.
+        bound_tenant: as for recall().
 
-        Five of the keys are record fields (gateway/fields.py): a store that keeps fields stores them,
+        Six of the keys are record fields (gateway/fields.py): a store that keeps fields stores them,
         together with the audience of every record; the guards see them as the message key "fields". "cues"
         (1 to 6 short phrases, 400 bad_cues when they break the rules) stay a message key: the guards clean
         them, and only a store that declares `stores_cues` is given them; for any other they are dropped."""

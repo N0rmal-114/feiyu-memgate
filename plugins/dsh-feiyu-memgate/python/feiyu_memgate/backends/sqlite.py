@@ -62,7 +62,7 @@ table with the cut of its own scheme (2 or 1). A marker newer than this code kno
 BackendError.
 
 Record fields: the `memories` table also has a nullable TEXT column for each of model.FIELDS (speaker,
-about, channel, audience, origin, event_date, kind, superseded_by). `put` and the messages of `remember` (key
+about, channel, audience, origin, event_date, kind, mood, superseded_by). `put` and the messages of `remember` (key
 "fields") may carry them; `find` returns them in `Hit.fields`, `records()` / `record(ref)` return them with
 the memory. A store made before they existed gets the columns when it is opened writable (and `info`
 record_version "2"); opened read-only it is left alone, answers without fields and `stores_fields` is
@@ -112,7 +112,7 @@ from ._sqlfile import SCAN_BATCH
 from ._sqlfile import Readers as _Readers  # noqa: F401 - the pool lives in _sqlfile, shared with the embedding backend
 from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, cue_list, cue_search_options, dated_args, field_changes,
                    make_hit, message_cues, message_date, message_fields, new_receipt, new_ref, receipt_ref,
-                   require_writable)
+                   mood_args, near_arg, require_writable)
 from .base import today as _today
 
 MAX_QUERY_GRAMS = 600  # distinct query grams looked at (their document frequency is probed)
@@ -530,6 +530,18 @@ class SQLiteBackend(MemoryBackend):
         start, end, limit = dated_args(start, end, limit)
         budget = DEFAULT_BUDGET if timeout is None else max(0.0, float(timeout))
         rows = _sqlfile.dated_rows(self._read, self._stored, start, end, limit, budget, ctl)
+        return [make_hit(ref, 0.0, text, date, {}, fields) for ref, text, date, fields in rows]
+
+    def by_mood(self, mood, limit, timeout=None, ctl=None, near=None):
+        """The memories whose field `mood` equals `mood`, newest day first (a memory without a day after those with
+        one), a tie in the order of the ref, at most `limit` (1 to 50), as Hit objects with a score of 0.0 (see
+        base.py). One SQL statement over the mood and day columns: no text is scanned. A file without the `mood`
+        column answers []. BackendError when out of time or cancelled. `near` is checked and ignored: there is no
+        similarity here (`mood_near` is False)."""
+        mood, limit = mood_args(mood, limit)
+        near_arg(near)
+        budget = DEFAULT_BUDGET if timeout is None else max(0.0, float(timeout))
+        rows = _sqlfile.mood_rows(self._read, self._stored, mood, limit, budget, ctl)
         return [make_hit(ref, 0.0, text, date, {}, fields) for ref, text, date, fields in rows]
 
     def read(self, ref, timeout=None, ctl=None):

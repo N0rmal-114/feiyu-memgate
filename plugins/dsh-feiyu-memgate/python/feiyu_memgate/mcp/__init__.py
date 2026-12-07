@@ -47,14 +47,15 @@ class LoggedTools:
 
 
 def serve(client, reader, writer, *, log, version, language="zh", tenant_id=None, speaker=None, context=None,
-          recall_limit=8, read_only=False, cues=False, replaces=False, bare_block=False, with_instructions=False,
+          recall_limit=8, read_only=False, cues=False, replaces=False, moods=False, bare_block=False,
+          with_instructions=False,
           clock=None):
     """Serve the memory behind `client` over `reader` and `writer` (binary streams) until `reader` ends. `log`
     takes one line (the one line per tool call, and what the protocol layer has to say). Returns the Server, whose
     `broken` tells whether the output went away. Does not close the client."""
     options = {"language": language, "tenant_id": tenant_id, "speaker": speaker, "context": context,
                "recall_limit": recall_limit, "read_only": read_only, "cues": cues, "replaces": replaces,
-               "bare_block": bare_block}
+               "moods": moods, "bare_block": bare_block}
     if clock is not None:
         options["clock"] = clock
     tools = LoggedTools(MemoryTools(client, **options), log)

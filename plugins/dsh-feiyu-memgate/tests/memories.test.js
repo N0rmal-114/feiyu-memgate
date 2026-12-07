@@ -1309,3 +1309,30 @@ test('the texts of the replaced mark exist in both languages with no key falling
     }
   }
 })
+
+// ------------------------------------------------------------------ mood (the plugin's advanced.toolMoods)
+
+const MOOD_WORDS = { sad: ['Sad', '难过'], angry: ['Angry', '生气'], anxious: ['Anxious', '焦虑'], tired: ['Tired', '疲惫'], lonely: ['Lonely', '孤单'], happy: ['Happy', '开心'] }
+
+test('a stored mood: rows() keeps it, detail() names it after the type and before the event date, and a mood the page has no word for is left out', () => {
+  const page = { ok: true, memories: [listed('m-1', 'When tired, short answers help', { fields: { kind: 'preference', mood: 'tired', event_date: '2026-10-20' } }), listed('m-2', 'x', { fields: { mood: 7 } }), listed('m-3', 'y', { fields: { mood: 'bored' } })], total: 3, offset: 0, stores: [] }
+  const [one, two, three] = memories.rows(page)
+  assert.deepEqual(plain(one.fields), { kind: 'preference', mood: 'tired', event_date: '2026-10-20' })
+  assert.deepEqual(plain(two.fields), {}, 'not a string: not kept')
+  assert.deepEqual(plain(memories.detail(one, null)).facts, [{ key: 'trial.kind.preference', values: {} }, { key: 'trial.mood.tired', values: {} }, { key: 'trial.field.eventDate', values: { date: '2026-10-20' } }])
+  assert.deepEqual(plain(memories.detail(one, { source: 'memories', id: 'm-1', text: 'a', length: 1, fields: { mood: 'lonely' } })).facts, [{ key: 'trial.mood.lonely', values: {} }], 'the stored memory is the truth')
+  assert.deepEqual(plain(memories.detail(three, null)).facts, [])
+})
+
+test('MemoriesTab: an open memory shows its mood beside its type, in both languages', () => {
+  for (const lang of LANGS) {
+    const moody = renderTab({ lang, state: openAt(0, { memory: { ...WHOLE_1, fields: { kind: 'plan', mood: 'anxious' } } }) })
+    assert.deepEqual(withClass(withClass(moody.tree, 'fmg-mem__detail')[0], 'fmg-core__facts').map(textOf).join('\n'), [moody.t('trial.kind.plan'), moody.t('trial.mood.anxious')].join('\n'))
+  }
+})
+
+test('the texts: each of the six moods has a word in both languages', () => {
+  const dict = plain(shared.internals.dictionaries())
+  for (const [mood, [en, zh]] of Object.entries(MOOD_WORDS)) assert.deepEqual([dict.en['trial.mood.' + mood], dict.zh['trial.mood.' + mood]], [en, zh], mood)
+  assert.equal(Object.keys(dict.en).filter((key) => key.startsWith('trial.mood.')).length, 6)
+})

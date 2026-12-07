@@ -10,6 +10,8 @@ const { keyOf } = require('./core.cjs')
 
 // The types of a memory the page has a word for (the keys are 'trial.kind.' plus the value, shared with the recall trial).
 const KINDS = ['identity', 'preference', 'event', 'plan', 'entity']
+// The moods of a memory the page has a word for (the keys are 'trial.mood.' plus the value).
+const MOODS = ['sad', 'angry', 'anxious', 'tired', 'lonely', 'happy']
 
 // What the gateway refuses in a cue: a line break of any kind (the same set as Python's str.splitlines()).
 const LINE_BREAK = new RegExp('[\\n\\r\\v\\f\\x1c-\\x1e\\x85' + String.fromCharCode(0x2028, 0x2029) + ']')
@@ -54,11 +56,12 @@ function emptyKey(searching) {
   return searching ? 'memories.noMatch' : 'memories.empty'
 }
 
-/** The type and the event date of a memory, as { key, values } of the page's texts; a value the page has no word for is left out. */
+/** The type, the mood and the event date of a memory, as { key, values } of the page's texts; a value the page has no word for is left out. */
 function factsOf(fields) {
   if (fields === null || typeof fields !== 'object') return []
   const facts = []
   if (KINDS.includes(fields.kind)) facts.push({ key: 'trial.kind.' + fields.kind, values: {} })
+  if (MOODS.includes(fields.mood)) facts.push({ key: 'trial.mood.' + fields.mood, values: {} })
   if (typeof fields.event_date === 'string' && fields.event_date !== '') facts.push({ key: 'trial.field.eventDate', values: { date: fields.event_date } })
   return facts
 }
@@ -71,6 +74,7 @@ function rows(answer) {
     const fields = {}
     if (m.fields !== null && typeof m.fields === 'object') {
       if (typeof m.fields.kind === 'string') fields.kind = m.fields.kind
+      if (typeof m.fields.mood === 'string') fields.mood = m.fields.mood
       if (typeof m.fields.event_date === 'string') fields.event_date = m.fields.event_date
       if (isReplaced(m.fields)) fields.superseded_by = m.fields.superseded_by
     }

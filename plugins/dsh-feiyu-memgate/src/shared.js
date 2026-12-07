@@ -27,7 +27,10 @@ export const MAX_QUERY_CHARS = 500 // gateway limit per query
 
 // The label sent with every recall and remember: where the request comes from and what triggered
 // it. Constants only, nothing from the conversation. The built-in gateway ignores it; an operator's
-// own stages and guards can read it.
+// own stages and guards can read it. With advanced.toolMoods on, a search made through memgate_search may
+// also carry `mood`, one of six fixed words chosen by the chat model (src/tools.js builds that context as a
+// new object; these constants are never changed); no other request does, and nothing else from the
+// conversation is in the label. The built-in gateway's mood stage reads that one key.
 export const REQUEST_CONTEXT = Object.freeze({
   turn: Object.freeze({ channel: 'dsh', via: 'turn' }),
   search: Object.freeze({ channel: 'dsh', via: 'search' }),

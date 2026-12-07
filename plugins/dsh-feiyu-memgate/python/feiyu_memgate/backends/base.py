@@ -11,7 +11,8 @@ import collections.abc
 import datetime
 import uuid
 
-from ..model import FIELDS, MAX_FIELD, Hit, clean_cues, clean_fields, memory_day, valid_event_date  # noqa: F401 - memory_day for the stores
+from ..model import (FIELDS, MAX_FIELD, MOODS, Hit, clean_cues, clean_fields, memory_day,  # noqa: F401 - memory_day for the stores
+                     valid_event_date, valid_mood)
 
 DEFAULT_BUDGET = 10.0  # seconds for one find() when the caller gives none (the backends that use it)
 
@@ -46,6 +47,8 @@ def today():
 
 
 MAX_DATED = 50  # the most memories one dated() call lists
+MAX_NEAR = 2000  # the most characters of the `near` text of a by_mood() call
+MAX_MOOD_SCAN = 1000  # the most memories of one mood a by_mood() call with `near` scores (the newest ones)
 
 
 def dated_args(start, end, limit):
@@ -56,6 +59,24 @@ def dated_args(start, end, limit):
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_DATED:
         raise ValueError("limit must be a whole number from 1 to %d" % MAX_DATED)
     return start, end, limit
+
+
+def mood_args(mood, limit):
+    """(mood, limit) of a by_mood() call, checked: one of model.MOODS and a whole number of memories from 1 to
+    MAX_DATED. ValueError (never carrying the values) when one is not."""
+    if not valid_mood(mood):
+        raise ValueError("mood must be one of %s" % ", ".join(MOODS))
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= MAX_DATED:
+        raise ValueError("limit must be a whole number from 1 to %d" % MAX_DATED)
+    return mood, limit
+
+
+def near_arg(near):
+    """`near` of a by_mood() call, checked: None or a string of 1 to MAX_NEAR characters. ValueError (never carrying
+    the value) when it is neither."""
+    if near is not None and (not isinstance(near, str) or not 1 <= len(near) <= MAX_NEAR):
+        raise ValueError("near must be None or a string of 1 to %d characters" % MAX_NEAR)
+    return near
 
 
 def make_hit(ref, score, text, date, meta, fields=None):
@@ -276,6 +297,32 @@ class MemoryBackend(abc.ABC):
                                            and raises (BackendError) rather than answer partly; it works on a
                                            read-only store. The `date_range` recall stage uses it to list the
                                            memories of a period; a backend without it is simply left out of that.
+        by_mood(mood, limit, timeout=None, ctl=None, near=None)
+                                        -> the memories whose field `mood` equals `mood` (one of model.MOODS;
+                                           ValueError for any other value), newest day first (model.memory_day),
+                                           a memory without a day after those with one, a tie in the order of the
+                                           ref, at most `limit` (1 to 50; ValueError outside it). The Hits carry
+                                           ref, text, date and fields as find() gives them, a score of 0.0 and
+                                           no meta: there is no similarity. A store whose file has no `mood`
+                                           column yet answers with an empty list. It takes the same `timeout` and
+                                           `ctl` as find() and raises (BackendError) rather than answer partly;
+                                           it works on a read-only store. The `mood` recall stage uses it to list
+                                           the memories for the owner's mood; a backend without it is simply left
+                                           out of that.
+                                           `near` is None (the answer above, exactly) or a string of 1 to MAX_NEAR
+                                           (2000) characters (ValueError otherwise, never carrying the value; see
+                                           `near_arg`). A store with `mood_near` True orders the memories of the mood by
+                                           how close they are to that text instead: the similarity find(near) would give
+                                           each (the same query vector, the memory's vector and its cue vectors as
+                                           find() uses them), highest first, a tie newest day first and then the ref
+                                           (the order is the cosine itself, so it holds below the store's floor, where
+                                           every score is 0.0); the Hit.score is that similarity (0..1; without `near`
+                                           it stays 0.0). Up to the newest MAX_MOOD_SCAN (1000) memories of the mood are
+                                           scored, then the best `limit` of them are answered; one whose vector is
+                                           missing comes last. When `near` cannot be embedded, or time runs out, or the
+                                           call is cancelled, BackendError: never a partial or differently ordered
+                                           answer. A store without `mood_near` accepts `near`, checks it and ignores it
+                                           (newest day first, score 0.0).
     """
 
     # True when the backend keeps the `fields` of a memory (put(..., fields=...), a dict item of put_many(), a
@@ -288,6 +335,10 @@ class MemoryBackend(abc.ABC):
     # record(), and may search by them. The gateway hands the message key "cues" only to a backend that says
     # True; for any other the cues are dropped and the write goes on. A backend without it is never given cues.
     stores_cues = False
+    # True when by_mood(..., near=text) orders the memories of a mood by how close they are to `text` (see
+    # by_mood above); False when it takes `near` and ignores it. The `mood` recall stage with `pick = "similar"`
+    # only passes `near` to a store that says True.
+    mood_near = False
     # False makes remember() refuse; the gateway also checks it before writing.
     writable = False
     # True when write_state() can tell what became of a write. The gateway then

@@ -1,7 +1,7 @@
 """From the keys of a request's messages to the record fields a store keeps.
 
 `_valid_messages` has checked each value on its own; here they meet the target store and the client's
-policy. A message of a request may name a `channel`, an `origin`, an `event_date`, a `kind` and an
+policy. A message of a request may name a `channel`, an `origin`, an `event_date`, a `kind`, a `mood` and an
 `audience`. For a store that keeps fields (`stores_fields`) they become the message key "fields", which
 the guards see and the backend stores, together with the audience every record gets: the store's own
 level, or a narrower one the message asks for. For a store that keeps none they are dropped, after the
@@ -118,7 +118,7 @@ def request_fields(messages, *, level, policy, context, keeps, keeps_cues=False,
             channel = asked.get("channel", default_channel)
             if channel is not None:
                 fields["channel"] = channel
-            for key in ("origin", "event_date", "kind"):
+            for key in ("origin", "event_date", "kind", "mood"):
                 if key in asked:
                     fields[key] = asked[key]
             clean["fields"] = fields

@@ -302,6 +302,8 @@ export function createPlugin(ctx, config, deps = {}) {
   let toolFields = null // advanced.toolFields as the registered memgate_remember was built
   let toolCues = null // advanced.toolCues as the registered memgate_remember was built
   let toolReplaces = null // advanced.toolReplaces as the registered memgate_remember was built
+  let toolMoods = null // advanced.toolMoods as the registered memgate_remember was built
+  let searchMoods = null // advanced.toolMoods as the registered memgate_search was built
   // The core memory the gateway last gave (advanced.coreMemory): { key, at, day, items, unsupported }, or null.
   // key says which gateway and account it is from; at and day (the local calendar date) say when.
   let coreCache = null
@@ -450,7 +452,7 @@ export function createPlugin(ctx, config, deps = {}) {
 
   // The settings a gateway is built from; any change restarts it (the account is in its identity table).
   // Recall limits and the language are not among them: they are read per call.
-  const policyOf = (s) => [s.advanced.profile, s.advanced.dailyWrites, s.advanced.redaction, s.advanced.newerFirst, s.advanced.linkedRecall, s.advanced.dateRecall, s.advanced.excerpts, s.advanced.forgetting, speakerAccount(s.advanced), s.advanced.coreMemory, s.advanced.coreAutoPick, s.advanced.toolReplaces]
+  const policyOf = (s) => [s.advanced.profile, s.advanced.dailyWrites, s.advanced.redaction, s.advanced.newerFirst, s.advanced.linkedRecall, s.advanced.dateRecall, s.advanced.excerpts, s.advanced.forgetting, speakerAccount(s.advanced), s.advanced.coreMemory, s.advanced.coreAutoPick, s.advanced.toolReplaces, s.advanced.toolMoods]
   function tierKey(s, tier, f) {
     if (tier === 'endpoint') return [s.retrieval.url, s.retrieval.model, s.retrieval.apiKey]
     // The add-on appearing, changing model, restarting its server or going away changes this key.
@@ -1206,9 +1208,13 @@ export function createPlugin(ctx, config, deps = {}) {
       toolFields = settings().advanced.toolFields === true
       toolCues = settings().advanced.toolCues === true
       toolReplaces = settings().advanced.toolReplaces === true
+      toolMoods = settings().advanced.toolMoods === true
       return ctx.tools.register(rememberDefinition())
     },
-    searchTool: () => ctx.tools.register(searchDefinition()),
+    searchTool: () => {
+      searchMoods = settings().advanced.toolMoods === true
+      return ctx.tools.register(searchDefinition())
+    },
     promptSection: () => {
       const lang = language()
       const dispose = ctx.systemPrompt.section({ name: PROMPT_SECTION, order: PROMPT_ORDER, text: PROMPT_TEXTS[lang], interpolate: false })
@@ -1289,8 +1295,10 @@ export function createPlugin(ctx, config, deps = {}) {
     // The prompt section is text fixed at registration: a change of language registers it again,
     // the way a module switch does.
     if (active.has('promptSection') && promptLanguage !== resolveLanguage(s.advanced.language, deps.locale)) setModule('promptSection', false)
-    // The arguments of memgate_remember are part of its definition: a change of advanced.toolFields, advanced.toolCues or advanced.toolReplaces registers it again.
-    if (active.has('rememberTool') && (toolFields !== (s.advanced.toolFields === true) || toolCues !== (s.advanced.toolCues === true) || toolReplaces !== (s.advanced.toolReplaces === true))) setModule('rememberTool', false)
+    // The arguments of memgate_remember are part of its definition: a change of advanced.toolFields, advanced.toolCues, advanced.toolReplaces or advanced.toolMoods registers it again.
+    if (active.has('rememberTool') && (toolFields !== (s.advanced.toolFields === true) || toolCues !== (s.advanced.toolCues === true) || toolReplaces !== (s.advanced.toolReplaces === true) || toolMoods !== (s.advanced.toolMoods === true))) setModule('rememberTool', false)
+    // So is the argument of memgate_search: a change of advanced.toolMoods registers it again.
+    if (active.has('searchTool') && searchMoods !== (s.advanced.toolMoods === true)) setModule('searchTool', false)
     for (const name of MODULE_NAMES) setModule(name, s.modules[name])
     setModule('recallState', s.modules.autoRecall && (s.advanced.afterthought || s.advanced.conversationPool || s.advanced.recentPool || excerptsTracked(s)))
     // Switching the recent pool off deletes its file (the only thing that does: a plugin that is disposed or
