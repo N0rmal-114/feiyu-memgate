@@ -1,0 +1,1444 @@
+{
+ "items": [
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "今天真的很难过，话都不想多说。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "我心里挺失落的，说不清为什么。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "这几天一直很低落，提不起劲。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "被人这样说，我真的很委屈。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "看到那个结果，我心里凉了半截。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "想起老伴，心里空落落的。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "今晚特别想哭，又不知道为什么。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "我这人就是容易伤心，一点小事也难受。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "事情搞砸了，我很沮丧。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "那件旧毛衣摸着摸着，我就红了眼眶。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "我好失望，本来以为能成的。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "想起小时候的事，心里一阵发酸。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "我现在真的很丧，什么都不想干。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "女儿这阵子不理我，我心里好难受。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "被误会的时候，我心里特别委屈。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "听到这个消息，我心里很痛。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "我觉得自己挺没用的，很灰心。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "小狗走了，我一直缓不过来。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "看着空荡荡的屋子，我很伤心。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": true,
+   "text": "心情一下子落到谷底了。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "老伴的照片还摆在桌上，没人收起来。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "答应来看我的儿子，又说不回来了。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "整理抽屉时翻出了妈妈织的毛线团。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "小区里那棵老槐树被砍掉了，我站了很久。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "攒了三年的积蓄，还是没能保住。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "那只陪了我十几年的猫，今天没有回来。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "老同学的号码打过去，已经成了空号。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "车间里老师傅走了，再没人喊我小名。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "我把奶奶的旧照片翻出来，看了一下午。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "过年的饭桌上，空着一把椅子。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "我照顾的那位老人昨天走了，床位空出来了。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "摊子收得很早，一整天没卖出几样东西。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "最好的朋友搬去外地，走之前连个招呼都没打。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "微信对话停在三个月前，我还是没删。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "老房子的门锁换了，钥匙插不进去了。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "去年这时候，我们还一起吃火锅。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "那张全家福是搬家时弄丢的，找了很久。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "家里的老房子卖掉了，签完字我在门口坐了很久。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "生日那天，手机上一条祝福都没有。"
+  },
+  {
+   "emotion": "sad",
+   "explicit": false,
+   "text": "相亲对象回了一句好的，之后就再没消息。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "气死我了，这帮人根本不讲道理！"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "我真是火大，忍到现在已经忍不了了。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "一想到这事我就烦，火气往上冒。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "他那个态度，我看了就来气。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "烦死了，电话一个接一个打个不停。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "被人这么耍，我实在咽不下这口气。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "我真的被惹毛了，说话都在发抖。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "这破事又来一遍，我烦躁得要命。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "越想越气，恨不得当场跟他吵一架。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "凭什么这样对我，我心里窝火。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "我已经忍无可忍了，火气压不住。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "又被放鸽子，我气得直拍桌子。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "再这么折腾下去，我真要发脾气了。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "对方一句道歉都没有，我愤怒得很。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "听到这话我血一下子涌上来了。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "我气得手都在抖。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "烦透了，这种人我真是一个都看不惯。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "看见他那张脸就窝火。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "我一肚子火没处发。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": true,
+   "text": "被这样乱收费，我怒了！"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "小区门口又有人乱停车，堵死了整条路。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "说好的退款，拖了一个月还没到账。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "前面那辆车突然加塞，还冲我按喇叭。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "孩子在班群里被点名，老师说的全是别人的错。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "辛辛苦苦做的单子，甲方又改成了别的版本。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "同事把我的方案直接改了名字，署上了他自己的。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "外卖送到时洒了一半，客服只回了一句抱歉。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "工地的人又把垃圾堆在我家门口。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "货刚到，就发现少了三箱，供货商不认账。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "我的名字又被写错在证书上，印了五十张。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "邻居的狗又在半夜叫，已经叫了一个星期。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "说好七点来修空调，等到十点人影都没有。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "店里的水管又爆了，房东还在慢悠悠地回消息。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "领导在全组面前点名批评我，还不让解释。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "排队的时候有人硬往前插，队伍一下子乱了。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "饭店给我们上的菜，比菜单上少了两样。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "网上的差评说我缺斤短两，这是有人故意抹黑。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "我的手机号被人冒用，办了好几张卡。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "每次开会都说要统一标准，最后还是我来背锅。"
+  },
+  {
+   "emotion": "angry",
+   "explicit": false,
+   "text": "下雨天那个司机不减速，溅了我一身水。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "我心里七上八下的，总觉得要出事。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "一想到明天的面试，我就坐立不安。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "我很担心孩子的成绩，夜里都睡不踏实。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "心里没底，不知道这一关能不能过。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "我紧张得手心出汗，连话都说不利索。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "总觉得有什么事要发生，心慌慌的。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "我很焦虑，每天都在想钱的事。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "一想到体检报告，我就提心吊胆。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "我怕得厉害，万一出了岔子怎么办。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "脑子里全是各种担心，停不下来。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "我有点惶恐，这么大的单子我接不住。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "这次手术结果还没出来，我心里直打鼓。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "我慌得很，怕自己撑不到发工资那天。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "考试前夜，我紧张得一直在翻书。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "我心里发慌，总觉得身上有什么地方不对劲。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "越临近交稿，我越是焦躁不安。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "一听到敲门声，我就吓了一跳，心跳很快。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "我很担忧，这个月的房租还没着落。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "心里揣着事，我整晚都没睡好。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": true,
+   "text": "面对这个新工作，我既兴奋又忐忑。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "化验单上有个指标偏高，医生让下周再来复查。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "孩子还没回家，电话也打不通，已经晚上十点了。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "体检结果还没下来，我一直在刷别人的病例。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "公司说要裁人，名单还没公布。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "店租快到期了，房东一直不回我电话。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "半夜被噩梦惊醒，醒来就再也睡不着。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "老家来电话说父亲住院了，我连车票都没买到。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "合同上的条款我看了三遍，还是不敢签。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "明天要上台讲话，稿子背到第五遍了。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "银行短信说卡里异常交易，我反复核对了好几次。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "女儿发烧到三十九度，药吃了还不退。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "手机上一个陌生号码连着打了五个电话。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "装修款已经超了，工人还要继续追加。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "驾照的科目三还没过，考试日期越来越近。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "每次交班前，我都要把病人数据检查好几遍。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "项目的验收日期定在明天，材料还差一份。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "新招的人要上岗了，我却还在改培训手册。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "门口停着一辆没见过的车，我不敢出门。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "公司群里突然发通知，要求明早九点前交报告。"
+  },
+  {
+   "emotion": "anxious",
+   "explicit": false,
+   "text": "房东说要涨房租，具体涨多少还没说。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "我累得快散架了，一躺下就不想动。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "这段时间压力大，人都快被掏空了。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "真的撑不住了，每天都是硬扛过来的。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "我太疲惫了，连说话的力气都没有。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "身子已经透支了，我感觉自己在耗电。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "每天忙到半夜，人累得像一块抹布。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "我真的好累，觉得自己快要垮了。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "精力耗光了，现在只想瘫着。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "我这几天没怎么睡，困得眼皮打架。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "实在扛不住了，浑身都没劲。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "感觉自己被榨干了，一点能量都没有。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "天天这么熬，我的体力已经见底了。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "心累，干什么都提不起精神。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "我已经累到麻木了，身体像灌了铅。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "忙到现在才歇口气，腰疼得直不起来。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "我快要撑不下去了，真的太累了。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "脑子已经转不动了，整个人发懵。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "上了一天的班，回到家只想倒头就睡。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "这一个月我几乎没休息，人已经麻木了。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": true,
+   "text": "我很累，累得连饭都懒得做。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "连着上了十二个小时的夜班，腿已经肿了。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "手机闹钟响了三遍，我还是没能爬起来。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "一天站下来，脚底板像要裂开了。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "客人一批接一批，中午到现在都没坐下过。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "三个孩子轮流生病，我已经一周没睡整觉了。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "晚上十一点才吃上饭，碗还没洗就趴在桌上。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "工地的活赶进度，一天干到天黑才收工。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "带着两个娃跑了一整天医院，回家连门都懒得关。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "白天跑货，晚上对账，这个月每天只睡四小时。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "改了二十版稿子，电脑屏幕我都快看不清了。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "早上六点起床给老人做早饭，到现在水都没喝一口。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "接了三个单子同时催，我一天只吃了一顿饭。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "连续站了八个小时手术台，手臂都抬不起来。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "家里的洗衣机坏了，我手洗了一大盆衣服。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "拉了一下午的货，肩膀酸得抬不起来。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "课排得满满的，晚上批作业批到凌晨一点。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "农忙的活还没干完，我整个人都散架了。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "刚下班又去接孩子，路上趴在方向盘上打了个盹。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "午饭都是站着吃的，已经连续三天了。"
+  },
+  {
+   "emotion": "tired",
+   "explicit": false,
+   "text": "跑了一天的快递，电瓶车都没力气骑了。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "我一个人待着，觉得特别孤单。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "好想有个人陪我说说话。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "家里静悄悄的，我心里空得很。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "没有人跟我聊天，我感觉自己被世界忘了。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "好寂寞啊，一整天都没人跟我说话。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "我很孤独，想找个人聊聊天。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "一个人吃饭，连个说话的人都没有，挺冷清的。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "老了身边没个人，心里特别冷清。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "我真想有人陪陪我，哪怕只是坐着。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "这座城市这么大，我却找不到一个能说话的人。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "一个人过节，心里空落落的特别孤单。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "好想找个人说说心里话，可身边没人。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "每天回家都是一个人，孤单得让人发慌。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "我觉得自己像是被丢下了，没人惦记。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "电视开着，但我还是觉得屋里太安静了。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "我好想有人叫我一声，哪怕是打个电话。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "朋友都忙着自己的事，只剩我一个人。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "夜里醒来，身边空荡荡的，特别想有人陪。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "我很想念老朋友，可是大家都散了。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": true,
+   "text": "一个人的日子，真的挺寂寞的。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "周末又是一个人在家，手机里没有一条新消息。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "群里聊得热闹，没有一个人@我。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "过年一家人都回来了，我只能一个人吃泡面。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "晚饭做了两人份，又倒掉了一份。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "老同事都退休了，逢年过节群里也安静了。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "出差住酒店，关了灯，屋里只有空调声。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "女儿去了外地上学，家里只剩我和那盆绿萝。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "手机相册翻了一遍，没有一张是跟人合影的最近照片。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "下班路上没人说话，电梯里只有我自己。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "收摊后街上空无一人，只有我的推车在响。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "我在朋友圈发了条动态，一整天没人点赞。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "搬到新城市一个月了，还没有一个认识的人。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "早上起来第一个说话的，是冰箱里的电机声。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "节日的电话，今年一个都没打进来。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "父母住得远，视频里只能看见他们的半张脸。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "病房里只有我一个人，护工去吃饭了。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "群里大家都在约饭，没人想到叫我。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "孩子睡了，屋子里就剩下我一个人发呆。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "工地宿舍里，一起来的老乡都回去了，只剩我一个。"
+  },
+  {
+   "emotion": "lonely",
+   "explicit": false,
+   "text": "每次生日都是自己给自己点根蜡烛。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "我太开心了，今天终于考过了！"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "收到好消息，我乐得合不拢嘴。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "这次项目拿了第一，我心里美滋滋的。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "我好兴奋，想马上告诉所有人！"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "真是太幸福了，日子终于有了盼头。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "今天心情特别好，走路都带风。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "我高兴得跳了起来，简直不敢相信。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "有了这份成绩，我觉得自己真的很有成就感。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "太爽了，攒了这么久的努力终于有回报了。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "我笑得停不下来，今天真是值了。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "心里乐开了花，想请大家吃顿饭。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "我对自己很满意，这一年没白忙。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "太开心啦，孩子终于把钢琴考级过了！"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "能重新站上台，我激动得手都在抖。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "这个好消息让我整天都哼着歌。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "我真的很得意，客户当场就签了单。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "终于拿到了驾照，我兴奋了一整天。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "今天心情明媚，什么烦心事都没有。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "我激动得说不出话，把奖状拍了好几张照片。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": true,
+   "text": "能和家人一起过个好年，我特别满足。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "老师说我的论文被录用了，我请大家喝奶茶。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "孙子第一次自己走到了门口，我举着手机录了半天。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "店里今天营业额破了纪录，我数钱数到手软。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "我的小说在平台上签约了，第一笔稿费到账。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "终于把欠的房贷还清了，我站在阳台上吹风。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "女儿在比赛中拿了金牌，全场都在鼓掌。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "客户发来好评截图，还点名夸我的服务。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "体检报告全部正常，医生笑着说一切都很好。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "孩子第一次自己骑车上学，我偷偷跟在后面看。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "我的画作被挑中在街道展览，贴在墙上了。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "老板突然给我涨了工资，还说要重点培养我。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "三年的考试终于过了最后一科。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "摊子的新招牌做好了，客人排队拍照。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "一早醒来，院子里的桂花开了满树。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "收到录取通知书，全家人围着看了一遍又一遍。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "工地上完成了最难的一段，大家都在拍手。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "我的菜谱被上了热搜，粉丝留言涨得飞快。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "小区的歌咏比赛拿了一等奖，大妈们在广场跳舞。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "女儿考了全班第一，我把成绩单贴到冰箱上。"
+  },
+  {
+   "emotion": "happy",
+   "explicit": false,
+   "text": "我收到了朋友寄来的礼物，是我念叨了很久的那本书。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "plain",
+   "text": "明天几点出门合适？"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "plain",
+   "text": "帮我记一下周三要交材料。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "plain",
+   "text": "下午三点的号，我是先去挂号还是先去拿药？"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "plain",
+   "text": "冰箱里还有几个鸡蛋，晚上要做什么菜？"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "plain",
+   "text": "请问这个表格要怎么填写？"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "plain",
+   "text": "快递大概什么时候能到？"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "plain",
+   "text": "周末的家长会改到几点了？"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "plain",
+   "text": "把这份合同发我一下，我看看。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "plain",
+   "text": "房租这个月是月初交还是月底交？"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "plain",
+   "text": "帮我查一下这趟车的发车时间。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "plain",
+   "text": "晚上的班是八点开始还是九点？"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "plain",
+   "text": "今天要买的东西我列了个单子，你帮我看看有没有漏的。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "plain",
+   "text": "下周三下午的培训，地点在哪个楼？"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "plain",
+   "text": "水电费的缴费截止日期是哪天？"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "other-person",
+   "text": "我们组长今天被客户气坏了。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "other-person",
+   "text": "表妹考砸了，在家里一直哭。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "other-person",
+   "text": "隔壁王阿姨最近总睡不好，说是在担心儿子。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "other-person",
+   "text": "我老公的同事累倒进了医院。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "other-person",
+   "text": "邻居家的小孩最近一直闷在屋里，没人跟他玩。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "other-person",
+   "text": "我侄子这次拿了奖，他爸妈高兴得不行。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "other-person",
+   "text": "她这几天被婆婆念叨得厉害，在电话里一直叹气。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "other-person",
+   "text": "那个排队的老头在窗口吵起来了。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "other-person",
+   "text": "同事的爸爸住院了，她这两天没怎么吃东西。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "other-person",
+   "text": "孩子的同学今天在班上哭了一场。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "other-person",
+   "text": "护士站那边有人说，夜班的同事快扛不住了。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "other-person",
+   "text": "我妈在群里说，她老同学走了，她很难过。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "other-person",
+   "text": "朋友家的小宝贝闹着要找爸爸，大家都哄不住。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "topic",
+   "text": "最近天气有点热。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "topic",
+   "text": "楼下新开了一家面馆。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "topic",
+   "text": "小区门口那家花店换了招牌。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "topic",
+   "text": "听说这个电视剧已经播到第二季了。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "topic",
+   "text": "城东那边要修一条新地铁线。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "topic",
+   "text": "这个菜市场的鱼比超市便宜。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "topic",
+   "text": "今年的苹果个头还挺大的。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "topic",
+   "text": "老街上那棵银杏树开始掉叶子了。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "topic",
+   "text": "手机新出了个颜色，挺好看的。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "topic",
+   "text": "我妈家的阳台上养了很多花。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "topic",
+   "text": "收音机里在播一首老歌。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "topic",
+   "text": "厂区附近新修了一个公园。"
+  },
+  {
+   "emotion": "neutral",
+   "explicit": null,
+   "kind": "topic",
+   "text": "这本书的封面换了个版本。"
+  }
+ ]
+}

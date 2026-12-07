@@ -198,6 +198,7 @@ bench/chat/
   timecases.py         量 dated、updates、partials 和带固定“今天”的普通题：dated、updates、partials、regular
   DATE-PHRASES.md      日期词的意思：每个词在某一天指哪一段时间
   replies/             回复质量的评估：脚本和任务单（见下面“回复质量”）
+  mood/                按情绪补记忆的实验：情绪扩展、练习句、标签、脚本和结果（见下面“按情绪补记忆”）
   dev/<世界>.json      开发集：选规则、调参数只看这里
   test/                测试集：冻结，不看着它调任何东西；不在仓库里
 ```
@@ -234,6 +235,10 @@ python -B bench/chat/validate.py bench/chat/dev
 ## 召回线索
 
 `cues/` 里是给开发集每条记忆写的召回线索（三套写法，都是语言模型写的），用 `run.py --cues <文件夹>` 带着线索写入再量。说明见 [cues/README.md](cues/README.md)，结果见 [docs/design/2026-12-04-recall-cues.md](../../docs/design/2026-12-04-recall-cues.md)。
+
+## 按情绪补记忆
+
+`mood/` 里是一次单独的实验：每个世界加 4 条“主人处在某种情绪里时”的记忆、8 句带情绪的话和 4 句不该触发的话，量“记忆带情绪标签、检索时说出主人此刻的情绪”能多带出多少该带的记忆，判错时代价多大。材料、比较过的做法、事先写下的规则和结果都在 [mood/README.md](mood/README.md)；网关里对应的是检索步骤 `mood`（[docs/pieces.md](../../docs/pieces.md)），默认不启用。
 
 ## 怎么量
 
