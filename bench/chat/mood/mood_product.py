@@ -31,6 +31,7 @@ def main():
     parser.add_argument("--classifiers", nargs="+", required=True)
     parser.add_argument("--cues", nargs="*")
     parser.add_argument("--when-full", default="replace")
+    parser.add_argument("--pick", help="the stage option `pick` (left out of the stage's options when not given)")
     parser.add_argument("--out")
     parser.add_argument("--misses", action="store_true", help="print world and case id of every missed mood case")
     args = parser.parse_args()
@@ -55,7 +56,10 @@ def main():
                 for name in stages_module.DEFAULT_STAGES:
                     specs.append(name)
                     if name == "linked":
-                        specs.append({"type": "mood", "when_full": args.when_full})
+                        spec = {"type": "mood", "when_full": args.when_full}
+                        if args.pick:
+                            spec["pick"] = args.pick
+                        specs.append(spec)
                 config = {"stores": {"private": self.spec},
                           "clients": {"owner": {"recall": ["private"], "write": "private", "rate_limit": 1000000}},
                           "recall": {"profile": profile, "stages": specs}}
@@ -119,7 +123,8 @@ def main():
                                 print("miss", who, name, case["id"], "told", said, "final", record["final"],
                                       "plain", plain["final"])
                             rows[who]["mood"].append({"hit": case["direct"][0] in record["final"],
-                                                      "explicit": case["explicit"], "items": len(record["final"])})
+                                                      "explicit": case["explicit"], "items": len(record["final"]),
+                                                      "crowd": case["id"].startswith("mood-c")})
                         elif group == "neutral":
                             rows[who]["neutral"].append({"added": bool(added),
                                                          "any": bool(added) or bool(gold & set(record["final"]))})
@@ -134,8 +139,18 @@ def main():
     def share(items, key, keep=lambda row: True):
         items = [row for row in items if keep(row)]
         return round(100.0 * sum(1 for row in items if row[key]) / len(items), 1)
-    print("%s, cues %s, when_full %s; memories with a mood: %d" % (
-        args.backend, "on" if args.cues else "off", args.when_full, tagged))
+    print("%s, cues %s, when_full %s, pick %s; memories with a mood: %d" % (
+        args.backend, "on" if args.cues else "off", args.when_full, args.pick or "(default)", tagged))
+    crowd = any(row["crowd"] for row in rows["none"]["mood"])
+    if crowd:
+        print("| mood told by | new cases (c) | old mood cases (e) | old, explicit | old, implicit |")
+        print("|---|---|---|---|---|")
+        for who in names:
+            items = rows[who]["mood"]
+            print("| %s | %s | %s | %s | %s |" % (
+                who, share(items, "hit", lambda r: r["crowd"]), share(items, "hit", lambda r: not r["crowd"]),
+                share(items, "hit", lambda r: not r["crowd"] and r["explicit"]),
+                share(items, "hit", lambda r: not r["crowd"] and not r["explicit"])))
     print("| mood told by | mood hit | explicit | implicit | items | neutral added | quiet | precision | assoc hit | named | follow-up | most items |")
     print("|---|---|---|---|---|---|---|---|---|---|---|---|")
     out = {}
