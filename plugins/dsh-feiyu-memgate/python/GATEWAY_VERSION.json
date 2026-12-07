@@ -1,12 +1,12 @@
 {
   "package": "feiyu-memgate",
   "repository": "https://github.com/N0rmal-114/feiyu-memgate",
-  "version": "0.5.1",
-  "commit": "611482865ea470c790b72b13b9a553f100540f17",
+  "version": "0.5.2",
+  "commit": "334d31f1a0cd1c42c97603f08a7ddfe7fee94629",
   "dirty": false,
   "files": {
     "LICENSE": "5ced0abe92eb65e7bdceda54797958785c6523fb7e927bb5fb4851d4e9c9865a",
-    "feiyu_memgate/__init__.py": "836757409df3499f77f7ef261be0526e5f8e377963218b25ce89c345c21eb6e6",
+    "feiyu_memgate/__init__.py": "d3c110583e3d59597e4239a0048df7051564b36b260752ffc2bf20549751a02f",
     "feiyu_memgate/__main__.py": "13a1a5b340cdcfc1902b62be90e508c7c71886000d5bf087e7854aadf09fb35e",
     "feiyu_memgate/backends/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "feiyu_memgate/backends/_sqlfile.py": "e447ae0e0e0729ae837c4cc605cadc9e026d25135db9414be5ba15abed03ec10",

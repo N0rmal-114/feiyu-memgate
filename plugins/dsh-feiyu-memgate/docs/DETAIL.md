@@ -194,4 +194,4 @@ dsh plugin --profile <name> add dsh-feiyu-memgate
 
 ## 许可
 
-MIT。内置的网关是同一作者的项目 [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate)，许可相同，版本 0.5.1，提交 `611482865ea470c790b72b13b9a553f100540f17`。
+MIT。内置的网关是同一作者的项目 [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate)，许可相同，版本 0.5.2，提交 `334d31f1a0cd1c42c97603f08a7ddfe7fee94629`。

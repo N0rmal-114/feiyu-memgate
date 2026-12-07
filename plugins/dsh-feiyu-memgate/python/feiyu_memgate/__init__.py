@@ -9,7 +9,7 @@ from .errors import BackendError, ConfigError, WriteRejected
 from .registry import available, create, register
 from .model import Candidate, Hit
 
-__version__ = "0.5.1"
+__version__ = "0.5.2"
 
 __all__ = [
     "BackendError", "ConfigError", "WriteRejected", "Candidate", "Hit",

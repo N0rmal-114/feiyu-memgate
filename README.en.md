@@ -428,7 +428,7 @@ Version 0.5.2. Running the tests needs no installation:
 python -m unittest discover -s tests -t .
 ```
 
-The gateway currently has 4435 tests and the two plugins another 1092; they run automatically on Linux and Windows for every push and pull request. The gateway's approach comes from the version that actually ran in the project it was extracted from, but note the following:
+The gateway currently has 4435 tests and the two plugins another 1093; they run automatically on Linux and Windows for every push and pull request. The gateway's approach comes from the version that actually ran in the project it was extracted from, but note the following:
 
 - This version, after the rework into a framework, has not yet run in production for a long time.
 - The forgetting curve has been verified only in simulation and is off by default.

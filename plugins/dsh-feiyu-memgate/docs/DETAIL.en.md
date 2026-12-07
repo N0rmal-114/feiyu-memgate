@@ -194,4 +194,4 @@ Start with `/memgate status`. If no Python is found, install Python 3.11 or late
 
 ## Licence
 
-MIT. The bundled gateway is the same author's project [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate), under the same licence, version 0.5.1 at commit `611482865ea470c790b72b13b9a553f100540f17`.
+MIT. The bundled gateway is the same author's project [feiyu-memgate](https://github.com/N0rmal-114/feiyu-memgate), under the same licence, version 0.5.2 at commit `334d31f1a0cd1c42c97603f08a7ddfe7fee94629`.
