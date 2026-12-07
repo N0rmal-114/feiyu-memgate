@@ -2,7 +2,9 @@
 
 网关的版本记录。DSH 插件有自己的一份：[plugins/dsh-feiyu-memgate/CHANGELOG.md](plugins/dsh-feiyu-memgate/CHANGELOG.md)，里面每一版都写着它内置的是网关的哪个提交。还没有进版本的改动，写在最上面的“未发布”一节里。
 
-## 未发布
+## 0.5.2
+
+日期：2026-12-07。
 
 ### 新增
 

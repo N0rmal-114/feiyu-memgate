@@ -10,7 +10,7 @@
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="Runtime dependencies: standard library only" src="https://img.shields.io/badge/runtime%20deps-stdlib%20only-2E7D32">
   <img alt="License MIT" src="https://img.shields.io/badge/license-MIT-555555">
-  <img alt="Version 0.5.1" src="https://img.shields.io/badge/status-0.5.1-B26A00">
+  <img alt="Version 0.5.2" src="https://img.shields.io/badge/status-0.5.2-B26A00">
 </p>
 
 # feiyu-memgate
@@ -422,7 +422,7 @@ This feature has been verified only in simulation. Traffic was generated from a 
 
 ## Status and limits
 
-Version 0.5.1. Running the tests needs no installation:
+Version 0.5.2. Running the tests needs no installation:
 
 ```bash
 python -m unittest discover -s tests -t .

@@ -10,7 +10,7 @@
   <img alt="Python 3.11+" src="https://img.shields.io/badge/python-3.11%2B-3776AB">
   <img alt="运行时依赖：仅标准库" src="https://img.shields.io/badge/runtime%20deps-stdlib%20only-2E7D32">
   <img alt="许可证 MIT" src="https://img.shields.io/badge/license-MIT-555555">
-  <img alt="版本 0.5.1" src="https://img.shields.io/badge/status-0.5.1-B26A00">
+  <img alt="版本 0.5.2" src="https://img.shields.io/badge/status-0.5.2-B26A00">
 </p>
 
 # feiyu-memgate
@@ -420,7 +420,7 @@ stages = ["min_score", { type = "recency_stage:Recency", half_life_days = 30 }, 
 
 ## 现状与限制
 
-版本 0.5.1。运行测试不需要安装任何东西：
+版本 0.5.2。运行测试不需要安装任何东西：
 
 ```bash
 python -m unittest discover -s tests -t .

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "feiyu-memgate"
-version = "0.5.1"
+version = "0.5.2"
 description = "A pluggable memory gateway for chat agents: pick the pieces you want, write the ones you miss."
 readme = "README.md"
 requires-python = ">=3.11"
