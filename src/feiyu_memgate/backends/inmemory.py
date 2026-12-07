@@ -37,7 +37,7 @@ from ..errors import BackendError
 from ..registry import register
 from ..model import AUDIENCES, Hit, clean_fields
 from .base import (MemoryBackend, cue_list, cue_search_options, dated_args, field_changes, make_hit, memory_day,
-                   message_cues, message_date, message_fields, mood_args, new_receipt, new_ref, receipt_ref,
+                   message_cues, message_date, message_fields, mood_args, near_arg, new_receipt, new_ref, receipt_ref,
                    require_writable)
 
 
@@ -198,11 +198,13 @@ class InMemoryBackend(MemoryBackend):
         found.sort(key=lambda row: row[0], reverse=True)
         return [make_hit(ref, 0.0, text, date, {}, fields) for _day, ref, text, date, fields in found[:limit]]
 
-    def by_mood(self, mood, limit, timeout=None, ctl=None):
+    def by_mood(self, mood, limit, timeout=None, ctl=None, near=None):
         """The memories whose field `mood` equals `mood`, newest day first (a memory without a day after those with
         one), a tie in the order of the ref, at most `limit` (1 to 50), as Hit objects with a score of 0.0 (see
-        base.py). Nothing here can run out of time, so `timeout` and `ctl` are not used."""
+        base.py). Nothing here can run out of time, so `timeout` and `ctl` are not used. `near` is checked and
+        ignored: there is no similarity here (`mood_near` is False)."""
         mood, limit = mood_args(mood, limit)
+        near_arg(near)
         with self._lock:
             found = []
             for ref, (text, date) in self._items.items():

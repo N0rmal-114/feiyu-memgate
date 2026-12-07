@@ -136,15 +136,19 @@
 
 ## 哪些后端有 `by_mood`（给 `mood` 召回步骤用）
 
-可选方法 `by_mood(mood, limit, timeout=None, ctl=None)`：列出字段 `mood` 等于 `mood` 的记忆（`mood` 是 `model.MOODS` 的六个之一：`sad`、`angry`、`anxious`、`tired`、`lonely`、`happy`，别的值抛 `ValueError`），日子新的在前（日子的算法同 `dated`，`model.memory_day`），没有日子的排在有日子的后面，同一天按 ref 的顺序，最多 `limit` 条（1 到 50，别的值抛 `ValueError`）。返回的 `Hit` 带 `ref`、`text`、`date`、`fields`，`score` 是 `0.0`，没有相似度。出错抛 `BackendError`，不交一半的答案；只读的存储也能用。一条记忆最多一种心情，心情只有这六种，由写入的人说，网关不会猜。接口见 [api.md](api.md)，用它的步骤见 [pieces.md](pieces.md)。
+可选方法 `by_mood(mood, limit, timeout=None, ctl=None, near=None)`：列出字段 `mood` 等于 `mood` 的记忆（`mood` 是 `model.MOODS` 的六个之一：`sad`、`angry`、`anxious`、`tired`、`lonely`、`happy`，别的值抛 `ValueError`），日子新的在前（日子的算法同 `dated`，`model.memory_day`），没有日子的排在有日子的后面，同一天按 ref 的顺序，最多 `limit` 条（1 到 50，别的值抛 `ValueError`）。返回的 `Hit` 带 `ref`、`text`、`date`、`fields`，`score` 是 `0.0`，没有相似度。出错抛 `BackendError`，不交一半的答案；只读的存储也能用。一条记忆最多一种心情，心情只有这六种，由写入的人说，网关不会猜。接口见 [api.md](api.md)，用它的步骤见 [pieces.md](pieces.md)。
+
+`near` 是 `None`（和上面说的完全一样）或 1 到 `MAX_NEAR`（2000，在 `backends/base.py`）个字符的字符串，别的值抛 `ValueError`（异常里不带这个值）。一个后端把类属性 `mood_near` 设成 `True`，表示它能把这个心情的记忆按“和这段文字有多近”排：给了 `near`，就按相似度从高到低排，相似度一样时日子新的在前、再按 ref；`Hit.score` 就是这个相似度（0 到 1，没有 `near` 时还是 `0.0`）。排的是余弦相似度本身，不是换算后的分数：低于 `floor` 的记忆分数都是 `0.0`，它们之间仍然是更近的在前。这个相似度就是 `find(near, ...)` 会给这条记忆的那个：同一个查询向量（走存储的查询缓存，刚搜过的 `near` 不会再请求一次 embeddings 接口）、记忆自己的向量，以及存储按线索搜索时它的线索向量，算法和 `find` 是同一段代码。这个心情的记忆最多看最新的 `MAX_MOOD_SCAN`（1000）条，全部打分后取最近的 `limit` 条；向量缺失的那条排在最后，分数 `0.0`。`near` 没法向量化、向量的长度和存储的不一样、时间用完或调用被取消，一律抛 `BackendError`，不交一半的、或排得不一样的答案。全是空白的 `near` 当作没有给；这个心情一条记忆也没有时直接返回 `[]`，不请求 embeddings 接口。`mood_near` 是 `False` 的后端（`MemoryBackend` 的默认值）接受 `near`、检查它、然后忽略它：日子新的在前，分数 `0.0`。
 
 | 后端 | 有没有 | 怎么做 |
 |---|---|---|
-| `sqlite` | 有 | 一条 SQL 在 `mood` 列和两个日子列上做完，不扫文字；时间一到或调用被取消就中断这条语句。库文件里还没有 `mood` 列（旧文件，只读打开时不会补）就返回 `[]` |
-| `embedding` | 有 | 同上，读 `memories` 表；不读向量，也不请求 embeddings 接口 |
-| `inmemory` | 有 | 在内存里的记忆上做 |
-| `hybrid` | 有（里面至少有一个子后端有时） | 和 `dated` 一样交给向量那一路（没有就是第一个有 `by_mood` 的子后端），时限和 `ctl` 照它自己接受的传；子后端出错这次调用就出错。一个子后端都没有时，`hybrid` 也没有这个属性 |
+| `sqlite` | 有（`mood_near` 为 `False`） | 一条 SQL 在 `mood` 列和两个日子列上做完，不扫文字；时间一到或调用被取消就中断这条语句。库文件里还没有 `mood` 列（旧文件，只读打开时不会补）就返回 `[]` |
+| `embedding` | 有（`mood_near` 为 `True`） | 不给 `near`：同上，读 `memories` 表；不读向量，也不请求 embeddings 接口。给了 `near`：一条 SQL 列出这个心情最新的 `MAX_MOOD_SCAN` 条，查询向量走查询缓存，记忆向量和线索向量从内存缓存取（和 `find` 取的是同一份，代数的处理也一样），打分后按上面的顺序交出最近的 `limit` 条 |
+| `inmemory` | 有（`mood_near` 为 `False`） | 在内存里的记忆上做；`near` 检查后忽略 |
+| `hybrid` | 有（里面至少有一个子后端有时） | 和 `dated` 一样交给向量那一路（没有就是第一个有 `by_mood` 的子后端），时限和 `ctl` 照它自己接受的传；子后端出错这次调用就出错。`hybrid` 的 `mood_near` 就是它交给的那个子后端的 `mood_near`：`near` 只在那个子后端的 `mood_near` 为真时才传给它，否则不带 `near` 去问（日子新的在前）。一个子后端都没有时，`hybrid` 也没有这个属性（`mood_near` 是 `False`） |
 | `openviking` | 没有 | `mood` 对它什么都不补 |
+
+`mood` 召回步骤的选项 `pick = "similar"` 只对 `mood_near` 为 `True` 的存储传 `near`（见 [pieces.md](pieces.md)）。
 
 字段 `mood` 是 `model.FIELDS` 里 `kind` 后面的一列：旧的库文件在可写打开时用 `ALTER TABLE` 补上这一列，只读打开时不动文件、读出来就没有这个字段。
 

@@ -6,7 +6,8 @@ import time
 import unittest
 
 from feiyu_memgate import registry
-from feiyu_memgate.backends.base import MemoryBackend
+from feiyu_memgate.backends.base import MAX_NEAR, MemoryBackend
+from feiyu_memgate.backends.embedding import EmbeddingBackend
 from feiyu_memgate.backends.inmemory import InMemoryBackend
 from feiyu_memgate.client import LocalClient
 from feiyu_memgate.config import build_gateway
@@ -16,6 +17,8 @@ from feiyu_memgate.core.recall import RecallContext, recall
 from feiyu_memgate.errors import ConfigError
 from feiyu_memgate.gateway.app import Gateway
 from feiyu_memgate.model import MOODS, Candidate, ClientPolicy, Hit
+
+from tests.test_backend_embedding import FakeEmbeddingServer
 
 MARK = "superseded_by"
 
@@ -106,12 +109,58 @@ class Case(unittest.TestCase):
         return [c.ref for c in items]
 
 
+class NearStore(MoodStore):
+    """A store that can order the memories of a mood by similarity, as the test scripts it (`likeness`: ref -> score):
+    it records every near it is given."""
+
+    mood_near = True
+
+    def __init__(self, likeness=None, **options):
+        super().__init__(**options)
+        self.likeness = dict(likeness or {})
+        self.nears = []
+        self.asked = []
+
+    def by_mood(self, mood, limit, timeout=None, ctl=None, near=None):
+        self.nears.append(near)
+        self.asked.append(limit)
+        hits = super().by_mood(mood, 50, timeout, ctl)
+        if near is None:
+            return hits[:limit]
+        hits.sort(key=lambda h: -self.likeness.get(h.ref, 0.0))  # stable: a tie keeps the newest first
+        return [Hit(ref=h.ref, score=self.likeness.get(h.ref, 0.0), text=h.text, date=h.date, fields=h.fields)
+                for h in hits[:limit]]
+
+
+def near_store(likeness=None, refs=("t1", "t2", "t3", "t4"), **options):
+    """A NearStore holding the tired memories `refs` ("t<n>" is of day n of March)."""
+    store = NearStore(likeness, **options)
+    for ref in refs:
+        n = int(ref[1:])
+        store.put(WORDS[n], ref=ref, date="2026-03-0%d" % n, fields={"mood": "tired"})
+    return store
+
+
 # ------------------------------------------------------------------ options and registration
 
 class OptionsTest(unittest.TestCase):
     def test_the_defaults(self):
         stage = stages.Mood()
-        self.assertEqual((stage.add, stage.when_full), (2, "replace"))
+        self.assertEqual((stage.add, stage.when_full, stage.pick), (2, "replace", "newest"))
+
+    def test_pick_is_newest_or_similar(self):
+        for pick in ("newest", "similar"):
+            self.assertEqual(stages.Mood(pick=pick).pick, pick)
+        for bad in ("Similar", "oldest", "", None, 1, True, ["similar"], "newest "):
+            with self.subTest(pick=bad), self.assertRaises(ConfigError):
+                stages.Mood(pick=bad)
+        stage = registry.create("recall_stage", {"type": "mood", "pick": "similar", "add": 1})
+        self.assertEqual((stage.add, stage.pick), (1, "similar"))
+        with self.assertRaises(ConfigError):
+            registry.create("recall_stage", {"type": "mood", "pick": "random"})
+
+    def test_the_cap_on_the_text_is_the_one_of_the_stores(self):
+        self.assertEqual(stages.MOOD_MAX_NEAR, MAX_NEAR)
 
     def test_the_ranges(self):
         for options in ({"add": 0}, {"add": 4}, {"add": 2}, {"when_full": "skip"}, {"when_full": "replace"}):
@@ -568,6 +617,207 @@ class FailureTest(Case):
 
 
 # ------------------------------------------------------------------ in a recall
+
+class PickTest(Case):
+    def test_newest_never_passes_near_to_any_store(self):
+        for stage in (stages.Mood(), stages.Mood(pick="newest")):
+            store = near_store({"t1": 0.9, "t2": 0.8})
+            out, _ = self.prepare(stage, [], stores={"s": store})
+            self.assertEqual(self.ids(out), ["t4", "t3"])
+            self.assertEqual(store.nears, [None])
+
+    def test_similar_passes_the_query_of_the_request_to_a_store_that_can_use_it(self):
+        near, plain = near_store({"t1": 0.9}), tired_store()
+        out, _ = self.prepare(stages.Mood(pick="similar"), [], stores={"near": near, "plain": plain})
+        self.assertEqual(near.nears, ["a message that says what happened"])
+        self.assertEqual(plain.calls, [("tired", 2)])
+        self.assertEqual(self.notes, ["mood"])  # the plain store was asked as always: no fault
+        self.assertEqual(self.lines, [])
+        self.assertEqual(len(out), 2)
+
+    def test_a_store_without_mood_near_is_asked_as_it_is_today(self):
+        # MoodStore.by_mood takes no `near` at all: passing one would be a TypeError, so a fault
+        store = tired_store(3)
+        out, _ = self.prepare(stages.Mood(pick="similar"), [], stores={"s": store})
+        self.assertEqual(self.ids(out), ["t3", "t2"])
+        self.assertEqual(self.lines, [])
+
+    def test_a_store_whose_mood_near_is_not_true_is_not_given_near(self):
+        store = tired_store(3)
+        store.mood_near = "yes"
+        out, _ = self.prepare(stages.Mood(pick="similar"), [], stores={"s": store})
+        self.assertEqual(self.ids(out), ["t3", "t2"])
+        self.assertEqual(self.lines, [])
+
+    def test_with_one_store_that_orders_by_similarity_the_two_most_similar_are_added_even_when_oldest(self):
+        store = near_store({"t1": 0.9, "t2": 0.8, "t3": 0.1, "t4": 0.05})
+        out, _ = self.prepare(stages.Mood(pick="similar"), [], stores={"s": store})
+        self.assertEqual(self.ids(out), ["t1", "t2"])
+        self.assertEqual(self.ids(self.prepare(stages.Mood(), [], stores={"s": tired_store()})[0]), ["t4", "t3"])
+
+    def test_the_stores_are_asked_for_as_many_as_before(self):
+        store = near_store({"t1": 0.9})
+        self.prepare(stages.Mood(pick="similar"), [cand("o", 0.5)], stores={"s": store})
+        self.assertEqual(store.asked, [3])  # add 2 + the 1 candidate of the answer, as with "newest"
+
+    def test_those_that_came_with_a_similarity_first_then_the_others_newest_day_first(self):
+        near = near_store({"t1": 0.2, "t2": 0.9}, refs=("t1", "t2"))
+        plain = MoodStore()
+        plain.put("new one", ref="p-new", date="2026-04-01", fields={"mood": "tired"})
+        plain.put("old one", ref="p-old", date="2026-01-01", fields={"mood": "tired"})
+        for stores in ({"plain": plain, "near": near}, {"near": near, "plain": plain}):  # the order of the stores
+            out, _ = self.prepare(stages.Mood(add=4, pick="similar"), [], stores=stores)
+            self.assertEqual(self.ids(out), ["t2", "t1", "p-new", "p-old"])
+        out, _ = self.prepare(stages.Mood(add=4, pick="similar"), [], stores={"plain": plain})
+        self.assertEqual(self.ids(out), ["p-new", "p-old"])
+        out, _ = self.prepare(stages.Mood(add=3, pick="similar"), [], stores={"plain": plain, "near": near})
+        self.assertEqual(self.ids(out), ["t2", "t1", "p-new"])
+
+    def test_a_hit_of_a_near_call_with_a_zero_score_is_still_one_that_came_with_a_similarity(self):
+        near = near_store({"t1": 0.2}, refs=("t1", "t2"))  # t2: no likeness told, score 0.0
+        plain = MoodStore()
+        plain.put("new one", ref="p-new", date="2026-04-01", fields={"mood": "tired"})
+        out, _ = self.prepare(stages.Mood(add=3, pick="similar"), [], stores={"plain": plain, "near": near})
+        self.assertEqual(self.ids(out), ["t1", "t2", "p-new"])
+
+    def test_a_tie_of_similarity_keeps_the_order_of_the_stores_then_the_stores_own(self):
+        first = near_store({"t1": 0.5, "t2": 0.5}, refs=("t1", "t2"))
+        second = near_store({"t3": 0.5, "t4": 0.5}, refs=("t3", "t4"))
+        for stores, expected in (({"a": first, "b": second}, ["t2", "t1", "t4", "t3"]),
+                                 ({"b": second, "a": first}, ["t4", "t3", "t2", "t1"])):
+            out, _ = self.prepare(stages.Mood(add=4, pick="similar"), [], stores=stores)
+            self.assertEqual(self.ids(out), expected)
+
+    def test_a_tie_among_the_others_is_the_order_of_the_stores_then_the_stores_own(self):
+        a, b = MoodStore(), MoodStore()
+        for store, refs in ((a, ("a1", "a2")), (b, ("b1", "b2"))):
+            for ref in refs:
+                store.put(ref, ref=ref, date="2026-03-01", fields={"mood": "tired"})
+        out, _ = self.prepare(stages.Mood(add=4, pick="similar"), [], stores={"b": b, "a": a})
+        self.assertEqual(self.ids(out), ["b1", "b2", "a1", "a2"])
+
+    def test_the_added_candidates_get_the_spread_scores_not_the_similarity(self):
+        store = near_store({"t1": 0.9, "t2": 0.8})
+        out, _ = self.prepare(stages.Mood(pick="similar"), [cand("o", 0.6), cand("p", 0.4)], stores={"s": store},
+                              limit=3)
+        scores = {c.ref: c.score for c in out}
+        self.assertEqual([c.ref for c in sorted(out, key=lambda c: -c.score)], ["o", "t1", "t2", "p"])
+        self.assertNotIn(0.9, scores.values())
+        self.assertNotIn(0.8, scores.values())
+        self.assertTrue(all(0.0 <= s <= 1.0 for s in scores.values()))
+        added = {c.ref: c for c in out if c.meta.get("by_mood")}
+        self.assertEqual(sorted(added), ["t1", "t2"])
+        self.assertTrue(scores["t1"] > scores["t2"])
+
+    def test_a_candidate_in_the_answer_is_not_added_and_one_behind_the_limit_is_moved_up(self):
+        store = near_store({"t1": 0.9, "t2": 0.8, "t3": 0.7})
+        tired = {"mood": "tired"}
+        behind = cand("t3", 0.1, fields=tired)
+        cands = [cand("t1", 0.9, fields=tired), cand("x", 0.5), cand("y", 0.4), behind]
+        out, _ = self.prepare(stages.Mood(pick="similar"), cands, stores={"s": store}, limit=3)
+        self.assertEqual(self.ids(out), ["t1", "t2", "t3", "x", "y"])
+        self.assertIs(out[2], behind)
+        self.assertEqual([c.ref for c in out if c.meta.get("by_mood")], ["t2", "t3"])
+
+    def test_a_near_call_that_raises_is_a_fault_and_the_answer_still_comes(self):
+        bad = near_store({"t1": 0.9}, fail=True)
+        good = MoodStore()
+        good.put("t", ref="g", date="2026-03-01", fields={"mood": "tired"})
+        out, _ = self.prepare(stages.Mood(pick="similar"), [cand("o", 0.5)], stores={"bad": bad, "good": good})
+        self.assertEqual(self.ids(out), ["o", "g"])
+        self.assertEqual(self.notes, ["mood", "mood-failed"])
+        self.assertEqual(self.lines, ["piece-error client=- mood-failed stage=mood where=by_mood error=RuntimeError"])
+        self.assertEqual(bad.nears, ["a message that says what happened"])
+
+    def test_a_query_that_is_empty_blank_too_long_or_not_a_string_is_asked_without_near(self):
+        for query in ("", "   ", "x" * (MAX_NEAR + 1), None, 5):
+            with self.subTest(query=query if not isinstance(query, str) else len(query)):
+                store = near_store({"t1": 0.9, "t2": 0.8})
+                ctx = self.ctx({"s": store})
+                ctx.query = query
+                out = stages.Mood(pick="similar").prepare([], ctx)
+                self.assertEqual(self.ids(out), ["t4", "t3"])
+                self.assertEqual(store.nears, [None])
+                self.assertEqual(self.lines, [])
+
+    def test_a_query_of_the_most_characters_is_passed(self):
+        store = near_store({"t1": 0.9, "t2": 0.8})
+        ctx = self.ctx({"s": store})
+        ctx.query = "q" * MAX_NEAR
+        out = stages.Mood(pick="similar").prepare([], ctx)
+        self.assertEqual(self.ids(out), ["t1", "t2"])
+        self.assertEqual(store.nears, ["q" * MAX_NEAR])
+
+    def test_a_request_without_a_mood_calls_no_store_whatever_the_pick(self):
+        store = near_store({"t1": 0.9})
+        for context in ({}, {"mood": "bored"}):
+            out, _ = self.prepare(stages.Mood(pick="similar"), [cand("o", 0.5)], stores={"s": store}, context=context)
+            self.assertEqual(self.ids(out), ["o"])
+        self.assertEqual((store.nears, store.asked), ([], []))
+
+    def test_a_hit_that_is_of_another_mood_is_still_not_believed(self):
+        class Wrong(NearStore):
+            def by_mood(self, mood, limit, timeout=None, ctl=None, near=None):
+                return [Hit(ref="w", score=0.99, text="t", date="2026-05-01", fields={"mood": "happy"}),
+                        Hit(ref="r", score=0.5, text="t", date="2026-05-01", fields={"mood": mood})]
+
+        out, _ = self.prepare(stages.Mood(pick="similar"), [], stores={"s": Wrong()})
+        self.assertEqual(self.ids(out), ["r"])
+
+    def test_a_near_store_whose_score_is_not_a_number_is_a_fault_like_any_bad_answer(self):
+        class Odd(NearStore):
+            def by_mood(self, mood, limit, timeout=None, ctl=None, near=None):
+                return [Hit(ref="a", score=float("nan"), text="t", date="2026-05-01", fields={"mood": mood})]
+
+        good = tired_store(2)
+        out, _ = self.prepare(stages.Mood(pick="similar"), [], stores={"odd": Odd(), "good": good})
+        self.assertEqual(self.ids(out), ["t2", "t1"])
+        self.assertEqual(self.lines, ["piece-error client=- mood-failed stage=mood where=by_mood error=bad-result"])
+
+
+class PickRecallTest(unittest.TestCase):
+    """A real recall over a real EmbeddingBackend and a fake embeddings endpoint."""
+
+    QUERY = "after a night shift I could hardly stand"
+    CLOSE = "after a night shift I could hardly stand up"
+    OTHER = {"t2": "quartz harbor zebra window", "t3": "violet lantern meadow", "t4": "copper orbit bridge"}
+
+    def setUp(self):
+        self.pool = Pool()
+        self.addCleanup(self.pool.close)
+        self.server = FakeEmbeddingServer()
+        self.addCleanup(self.server.stop)
+        self.store = EmbeddingBackend(":memory:", url=self.server.url, model="fake-model", floor=0.0, ceil=1.0)
+        self.addCleanup(self.store.close)
+        self.store.put(self.CLOSE, ref="t1", date="2026-01-01", fields={"mood": "tired"})  # the oldest, the closest
+        for n, (ref, text) in enumerate(sorted(self.OTHER.items()), start=2):
+            self.store.put(text, ref=ref, date="2026-03-0%d" % n, fields={"mood": "tired"})
+        self.store.put("gloomy rain on the harbor", ref="sad", date="2026-04-01", fields={"mood": "sad"})
+
+    def delivered(self, **options):
+        # a line no memory reaches on its own: what the mood stage adds is all there is to deliver
+        names = [{"type": "min_score", "value": 0.999}, registry.create("recall_stage", dict(options, type="mood")),
+                 "record_audience", "fill_text", "redact", "dedupe", "budget"]
+        stage_list = [registry.create("recall_stage", n) if isinstance(n, (str, dict)) else n for n in names]
+        ctx = RecallContext(self.QUERY, 5, pool=self.pool, context={"mood": "tired"}, notes=[])
+        out = recall({"s": self.store}, stage_list, ctx)
+        return [r["text"] for r in out["results"]]
+
+    def test_the_oldest_memory_that_is_closest_to_the_message_is_delivered_with_similar_only(self):
+        newest = self.delivered(pick="newest")
+        similar = self.delivered(pick="similar")
+        self.assertEqual(newest, ["copper orbit bridge", "violet lantern meadow"])
+        self.assertEqual(self.delivered(), newest)
+        self.assertNotIn(self.CLOSE, newest)
+        self.assertEqual(similar[0], self.CLOSE)
+        self.assertEqual(len(similar), 2)
+        self.assertNotIn("gloomy rain on the harbor", similar)  # the memory of another mood
+
+    def test_the_message_costs_one_embeddings_request_for_the_search_and_the_mood_together(self):
+        before = len(self.server.requests)
+        self.delivered(pick="similar")
+        self.assertEqual(len(self.server.requests) - before, 1)
+
 
 class RecallTest(Case):
     def pipeline(self, *extra, **options):

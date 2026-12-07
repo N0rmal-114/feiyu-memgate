@@ -738,6 +738,8 @@ class DateRange(RecallStage):
 MOOD_WAIT = 1.0  # seconds all the listings of one request may take together at most
 MOOD_ADD = 2
 MOOD_WHEN_FULL = ("replace", "skip")
+MOOD_PICKS = ("newest", "similar")
+MOOD_MAX_NEAR = 2000  # the longest query passed to a store as `near` (backends.base.MAX_NEAR)
 
 
 @register("recall_stage", "mood")
@@ -759,6 +761,18 @@ class Mood(RecallStage):
     candidate has meta["by_mood"] = True and the source and store it came from. It acts also when there is no
     candidate at all: a request that names a mood can get an answer where the gateway would have stayed quiet. That
     is the point of the stage.
+
+    `pick = "newest"` (the default) is what is described above: no store is ever called with `near`.
+    `pick = "similar"`: when the owner has many memories for one mood, the newest two say nothing about which of them
+    fits the message, so a store that can order the memories of a mood by how close they are to a text (its
+    `mood_near` is True, docs/backends.md) is asked for the closest ones: `by_mood(mood, ask, timeout, ctl,
+    near=ctx.query)`. A query that is not a string, is blank or is longer than 2000 characters is not passed (the
+    store is asked as with "newest"), and a store without `mood_near` is asked as it is today. The memories found are
+    ordered: first those that came with a similarity (the hits of a `near` call; their score), highest score first;
+    then the others, newest day first; a tie in the order of the stores and then the store's own order. Everything else
+    stays: what counts as "in the answer", the staying and moving rules, `add`, `when_full`, the spread scores (an
+    added candidate gets the spread score, never the similarity), the notes, the faults (a `near` call that fails is
+    the same fault "mood-failed" and the store is skipped) and the time budget.
 
     The limit keeps meaning "at most this many memories". The candidates are ranked by score (the order the recall
     delivers in); the first `limit` of them are the answer as it stands.
@@ -788,18 +802,21 @@ class Mood(RecallStage):
     adds is checked against the audience, read, redacted and counted like any other candidate.
 
     Options: add (0 to 4, default 2; 0 adds nothing: with a mood named the note is still written), when_full
-    ("replace" or "skip"; default "replace").
+    ("replace" or "skip"; default "replace"), pick ("newest" or "similar"; default "newest").
     """
 
     after = ("min_score", "relative_score", "date_range")
 
-    def __init__(self, add=MOOD_ADD, when_full="replace"):
+    def __init__(self, add=MOOD_ADD, when_full="replace", pick="newest"):
         if not _whole(add, 0, 4):
             raise ConfigError("mood: add must be a whole number from 0 to 4")
         if not isinstance(when_full, str) or when_full not in MOOD_WHEN_FULL:
             raise ConfigError("mood: when_full must be one of %s" % ", ".join(MOOD_WHEN_FULL))
+        if not isinstance(pick, str) or pick not in MOOD_PICKS:
+            raise ConfigError("mood: pick must be one of %s" % ", ".join(MOOD_PICKS))
         self.add = add
         self.when_full = when_full
+        self.pick = pick
 
     def prepare(self, candidates, ctx):
         try:
@@ -858,22 +875,26 @@ class Mood(RecallStage):
         return front + staying + added + behind
 
     def _listed(self, answer, mood, room, ctx):
-        """[(source, store, hit)]: the newest `room` memories of `mood` that the stores of the request list and that
-        are not in `answer`, the candidates that would be delivered (a tie: the order of the stores, then the store's
-        own order)."""
+        """[(source, store, hit)]: `room` memories of `mood` that the stores of the request list and that are not in
+        `answer`, the candidates that would be delivered. Pick "newest": the newest day first. Pick "similar": the
+        ones that came with a similarity first, the most similar first, then the others newest first. (A tie: the
+        order of the stores, then the store's own order.)"""
         taken = {(c.source, c.ref) for c in answer}
         ask = min(MAX_DATE_LISTING, room + len(answer))  # enough that the answer cannot crowd the others out
+        query = getattr(ctx, "query", None) if self.pick == "similar" else None
+        near = query if isinstance(query, str) and query.strip() and len(query) <= MOOD_MAX_NEAR else None
         # All the listings together wait at most this long, and never more than half of what is left: a store that
         # hangs must not take the time the stages after this one (and the answer already found) need.
         until = ctx.clock() + min(MOOD_WAIT, max(ctx.time_left(), 0.0) / 2)
-        found = []  # (day, source, store, hit), in the order of the stores and then of each store's listing
+        found = []  # (day, similarity or None, source, store, hit), in the order of the stores and of their listings
         for source, store in (getattr(ctx, "stores", None) or {}).items():
             if _time_gone(ctx, until):
                 break
             if not callable(getattr(store, "by_mood", None)):
                 continue
+            like = {"near": near} if near is not None and getattr(store, "mood_near", False) is True else {}
             ok, result = ctx.run(
-                lambda ctl, s=store: s.by_mood(mood, ask, max(until - ctx.clock(), MIN_LOOKUP), ctl),
+                lambda ctl, s=store, like=like: s.by_mood(mood, ask, max(until - ctx.clock(), MIN_LOOKUP), ctl, **like),
                 store=store, until=until)
             hits = _hits(result) if ok else None
             if hits is None:
@@ -885,9 +906,13 @@ class Mood(RecallStage):
                 if hit.fields.get("mood") != mood or (source, hit.ref) in taken:
                     continue  # a store that lists what it should not, or the same memory twice, is not believed
                 taken.add((source, hit.ref))
-                found.append((memory_day(hit.date, hit.fields) or "", source, store, hit))
-        found.sort(key=lambda item: item[0], reverse=True)  # stable: a tie keeps the order found; no day sorts last
-        return [(source, store, hit) for _, source, store, hit in found[:room]]
+                found.append((memory_day(hit.date, hit.fields) or "", hit.score if like else None,
+                              source, store, hit))
+        # Those that came with a similarity first, the most similar first (the sorts are stable: a tie keeps the order
+        # found); then the others, newest day first (no day sorts last).
+        similar = sorted((item for item in found if item[1] is not None), key=lambda item: -(item[1] or 0.0))
+        others = sorted((item for item in found if item[1] is None), key=lambda item: item[0], reverse=True)
+        return [(source, store, hit) for _, _, source, store, hit in (similar + others)[:room]]
 
 
 SUPERSEDED_MODES = ("after", "drop")

@@ -68,8 +68,8 @@ from .. import registry
 from ..errors import BackendError, ConfigError
 from ..registry import register
 from .base import (DEFAULT_BUDGET, MemoryBackend, as_roles, clamp01, cue_list, field_changes, item_cues,
-                   kept_messages, make_hit, message_cues, message_fields, new_receipt, parse_record, receipt_ref,
-                   require_writable)
+                   kept_messages, make_hit, message_cues, message_fields, near_arg, new_receipt, parse_record,
+                   receipt_ref, require_writable)
 from .base import today as _today
 
 OVERFETCH = 3  # each child is asked for limit * 3 hits so that fusion has material to rank
@@ -270,6 +270,12 @@ class HybridBackend(MemoryBackend):
             self.stores_fields = any(getattr(child, "stores_fields", False) is True for child in self.children)
             # True when every child keeps recall cues (see the module docstring).
             self.stores_cues = all(getattr(child, "stores_cues", False) is True for child in self.children)
+            # True when the child `by_mood` goes to can order by similarity (its own `mood_near`); False when it
+            # cannot, and when no child has `by_mood`.
+            try:
+                self.mood_near = getattr(self._mood_child(), "mood_near", False) is True
+            except AttributeError:
+                self.mood_near = False
             # Cues are searched on the vector side only: next to a child that searches them by vector, cue
             # search by words added nothing on bench/chat and delivered more on remarks with nothing to recall.
             kinds = [getattr(child, "cue_search", None) for child in self.children]
@@ -647,18 +653,29 @@ class HybridBackend(MemoryBackend):
             return child.dated(start, end, limit, **_extras(child.dated, timeout, ctl))
         return dated
 
-    @property
-    def by_mood(self):
-        """`by_mood(mood, limit, timeout=None, ctl=None)` of the vector child, else of the first child that has it,
-        chosen and called exactly as `dated` is (the children hold the same memories, so one answer is the answer;
-        a child that fails fails the call; a hybrid none of whose children offers it does not offer it either)."""
+    def _mood_child(self):
+        """The child `by_mood` goes to: the vector child, else the first child that has it (as `dated` chooses);
+        AttributeError when no child has it."""
         capable = [child for child in self.children if callable(getattr(child, "by_mood", None))]
         if not capable:
             raise AttributeError("by_mood")
-        child = next((c for c in capable if getattr(c, "cue_search", None) == "vector"), capable[0])
+        return next((c for c in capable if getattr(c, "cue_search", None) == "vector"), capable[0])
 
-        def by_mood(mood, limit, timeout=None, ctl=None):
-            return child.by_mood(mood, limit, **_extras(child.by_mood, timeout, ctl))
+    @property
+    def by_mood(self):
+        """`by_mood(mood, limit, timeout=None, ctl=None, near=None)` of the vector child, else of the first child that
+        has it, chosen and called exactly as `dated` is (the children hold the same memories, so one answer is the
+        answer; a child that fails fails the call; a hybrid none of whose children offers it does not offer it
+        either). `near` is checked here and handed to the child only when the child has `mood_near`; any other
+        child is asked without it (newest first)."""
+        child = self._mood_child()
+
+        def by_mood(mood, limit, timeout=None, ctl=None, near=None):
+            near_arg(near)
+            extra = _extras(child.by_mood, timeout, ctl)
+            if near is not None and getattr(child, "mood_near", False) is True:
+                extra["near"] = near
+            return child.by_mood(mood, limit, **extra)
         return by_mood
 
     def _first(self, name):

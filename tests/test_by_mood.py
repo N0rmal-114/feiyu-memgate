@@ -3,15 +3,18 @@
 One set of checks (ByMoodChecks) runs against every store that offers it: sqlite, inmemory, embedding. The hybrid
 store delegates to its vector child (HybridByMoodTest); openviking does not offer it.
 """
+import math
 import os
 import sqlite3
 import tempfile
+import time
 import unittest
 from unittest import mock
 
 from feiyu_memgate import model
 from feiyu_memgate.backends import _sqlfile
-from feiyu_memgate.backends.base import MemoryBackend
+from feiyu_memgate.backends import embedding as embedding_module
+from feiyu_memgate.backends.base import MAX_MOOD_SCAN, MAX_NEAR, MemoryBackend
 from feiyu_memgate.backends.embedding import EmbeddingBackend
 from feiyu_memgate.backends.inmemory import InMemoryBackend
 from feiyu_memgate.backends.openviking import OpenVikingBackend
@@ -19,7 +22,7 @@ from feiyu_memgate.backends.sqlite import SQLiteBackend
 from feiyu_memgate.errors import BackendError
 from feiyu_memgate.model import FIELDS, MOODS, REQUEST_FIELDS, Hit, valid_mood, valid_request_field
 
-from tests.test_backend_embedding import EmbeddingTestBase, FakeCtl, FakeEmbeddingServer
+from tests.test_backend_embedding import EmbeddingTestBase, FakeCtl, FakeEmbeddingServer, fake_vector
 from tests.test_backend_hybrid import hybrid_of
 
 
@@ -173,6 +176,17 @@ class ByMoodChecks:
         with self.assertRaises(PermissionError):
             ro.put("x", ref="x", date="2026-03-02")
 
+    def test_near_is_none_or_a_string_of_one_to_max_near_characters(self):
+        be = self.filled()
+        for good in (None, "x", "a message " * 3, "y" * MAX_NEAR):
+            with self.subTest(near=good if good is None else len(good)):
+                be.by_mood("tired", 5, near=good)
+        secret = "secret-near-text"
+        for bad in ("", "z" * (MAX_NEAR + 1), 5, 1.5, True, b"bytes", ["x"], {"a": 1}, (secret,)):
+            with self.subTest(near=type(bad).__name__), self.assertRaises(ValueError) as caught:
+                be.by_mood("tired", 5, near=bad)
+            self.assertNotIn(secret, str(caught.exception))
+
     def test_a_cancelled_call_raises_instead_of_answering_partly(self):
         be = self.filled()
         ctl = FakeCtl()
@@ -188,7 +202,22 @@ class ByMoodChecks:
         self.assertEqual(self.refs(hits), ["r10", "r5", "r1"])
 
 
-class InMemoryByMoodTest(ByMoodChecks, unittest.TestCase):
+class NearIgnoredChecks:
+    """The stores that cannot order by similarity take `near`, check it and ignore it."""
+
+    def test_the_store_does_not_offer_the_similarity_order(self):
+        self.assertIs(self.store().mood_near, False)
+
+    def test_near_changes_nothing(self):
+        be = self.filled()
+        plain = be.by_mood("tired", 10)
+        near = be.by_mood("tired", 10, near="tired new")
+        self.assertEqual([(h.ref, h.score, h.text, h.date, h.fields, h.meta) for h in near],
+                         [(h.ref, h.score, h.text, h.date, h.fields, h.meta) for h in plain])
+        self.assertEqual([h.score for h in near], [0.0, 0.0, 0.0])
+
+
+class InMemoryByMoodTest(NearIgnoredChecks, ByMoodChecks, unittest.TestCase):
     cancel_raises = False  # the in-memory store does not use `ctl`
 
     def store(self):
@@ -199,7 +228,7 @@ class InMemoryByMoodTest(ByMoodChecks, unittest.TestCase):
         return be
 
 
-class SQLiteByMoodTest(ByMoodChecks, unittest.TestCase):
+class SQLiteByMoodTest(NearIgnoredChecks, ByMoodChecks, unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
@@ -277,6 +306,277 @@ class EmbeddingByMoodTest(EmbeddingTestBase, ByMoodChecks):
         be.close()
         with self.assertRaises(BackendError):
             be.by_mood("tired", 5)
+
+
+def _cosine(a, b):
+    """The cosine of the fake vectors of two texts."""
+    va, vb = fake_vector(a), fake_vector(b)
+    return sum(x * y for x, y in zip(va, vb)) / (math.sqrt(sum(x * x for x in va)) * math.sqrt(sum(y * y for y in vb)))
+
+
+QUERY = "after a night shift I could hardly stand"
+CLOSE = "after a night shift I could hardly stand up"
+MIDDLE = "a long day of questions from relatives"
+FAR = "quartz harbor zebra window"
+
+
+class EmbeddingNearTest(EmbeddingTestBase):
+    """by_mood(..., near=text): the memories of the mood, the closest to the text first."""
+
+    def open(self, **options):
+        options.setdefault("floor", 0.0)
+        options.setdefault("ceil", 1.0)
+        options.setdefault("cue_margin", 0.05)
+        return super().open(**options)
+
+    def filled(self, **options):
+        be = self.open(**options)
+        be.put(CLOSE, ref="old-close", date="2026-01-01", fields=tired())
+        be.put(MIDDLE, ref="mid", date="2026-02-01", fields=tired())
+        be.put(FAR, ref="new-far", date="2026-03-01", fields=tired())
+        be.put(QUERY, ref="other-mood", date="2026-03-05", fields={"mood": "sad"})
+        be.put(QUERY, ref="no-mood", date="2026-03-06")
+        return be
+
+    @staticmethod
+    def refs(hits):
+        return [h.ref for h in hits]
+
+    def test_the_store_offers_the_similarity_order(self):
+        self.assertIs(self.open().mood_near, True)
+        self.assertIs(MemoryBackend.mood_near, False)
+
+    def test_the_memories_come_in_the_order_of_their_similarity_not_of_their_day(self):
+        be = self.filled()
+        by_day = self.refs(be.by_mood("tired", 10))
+        self.assertEqual(by_day, ["new-far", "mid", "old-close"])
+        hits = be.by_mood("tired", 10, near=QUERY)
+        cosines = {"old-close": _cosine(QUERY, CLOSE), "mid": _cosine(QUERY, MIDDLE), "new-far": _cosine(QUERY, FAR)}
+        self.assertEqual(self.refs(hits), sorted(cosines, key=lambda ref: -cosines[ref]))
+        self.assertEqual(self.refs(hits)[0], "old-close")
+        self.assertEqual(self.refs(be.by_mood("tired", 1, near=QUERY)), ["old-close"])
+        self.assertEqual(self.refs(be.by_mood("tired", 2, near=QUERY)), self.refs(hits)[:2])
+
+    def test_the_score_is_the_one_find_gives(self):
+        be = self.filled()
+        hits = be.by_mood("tired", 10, near=QUERY)
+        found = {h.ref: h for h in be.find(QUERY, 20)}
+        for hit in hits:
+            expected = found[hit.ref].score if hit.ref in found else 0.0
+            self.assertAlmostEqual(hit.score, expected, places=9)
+            self.assertTrue(0.0 <= hit.score <= 1.0)
+        self.assertGreater(hits[0].score, 0.5)
+        self.assertEqual(hits[0].fields, tired())
+        self.assertEqual((hits[0].text, hits[0].date), (CLOSE, "2026-01-01"))
+
+    def test_the_score_is_clamped_like_find_clamps_it(self):
+        be = self.open(floor=0.3, ceil=0.6)
+        be.put(QUERY, ref="same", date="2026-01-01", fields=tired())
+        be.put(FAR, ref="far", date="2026-01-02", fields=tired())
+        hits = be.by_mood("tired", 10, near=QUERY)
+        self.assertEqual(hits[0].ref, "same")
+        self.assertEqual(hits[0].score, 1.0)
+        self.assertTrue(all(0.0 <= h.score <= 1.0 for h in hits))
+
+    def test_below_the_floor_the_order_is_still_the_similarity(self):
+        # A message that only tells what happened is often further from every memory of the mood than find() would
+        # deliver; the closest of them is still the one that fits.
+        closer, further = sorted([MIDDLE, FAR], key=lambda text: -_cosine(QUERY, text))
+        floor = _cosine(QUERY, closer) + 0.01
+        self.assertLess(_cosine(QUERY, further), _cosine(QUERY, closer))
+        self.assertLess(floor, 1.0)
+        be = self.open(floor=floor, ceil=1.0)
+        be.put(closer, ref="old-closer", date="2026-01-01", fields=tired())
+        be.put(further, ref="new-further", date="2026-03-01", fields=tired())
+        hits = be.by_mood("tired", 10, near=QUERY)
+        self.assertEqual(self.refs(hits), ["old-closer", "new-further"])
+        self.assertEqual([h.score for h in hits], [0.0, 0.0])
+        self.assertEqual(self.refs(be.by_mood("tired", 1, near=QUERY)), ["old-closer"])
+
+    def test_a_tie_is_the_newest_day_first_then_the_ref(self):
+        be = self.open()
+        be.put(MIDDLE, ref="b", date="2026-02-01", fields=tired())
+        be.put(MIDDLE, ref="a", date="2026-02-01", fields=tired())
+        be.put(MIDDLE, ref="newer", date="2026-02-09", fields=tired())
+        be.put(MIDDLE, ref="undated", fields=tired())
+        be.put(MIDDLE, ref="event", date="2025-01-01", fields=tired(event_date="2026-03-01"))
+        be.put(QUERY, ref="best", date="2020-01-01", fields=tired())
+        self.assertEqual(self.refs(be.by_mood("tired", 10, near=QUERY)),
+                         ["best", "event", "newer", "a", "b", "undated"])
+
+    def test_without_near_the_answer_and_its_zero_scores_are_what_they_were(self):
+        be = self.filled()
+        before = self.server.requests
+        plain = be.by_mood("tired", 10)
+        self.assertEqual(self.refs(plain), ["new-far", "mid", "old-close"])
+        self.assertEqual([h.score for h in plain], [0.0, 0.0, 0.0])
+        self.assertEqual(be.by_mood("tired", 10, near=None), plain)
+        self.assertEqual(len(self.server.requests), len(before))
+
+    def test_a_memory_found_through_its_cues_counts_when_the_store_searches_by_cues(self):
+        for use_cues in (True, False):
+            with self.subTest(use_cues=use_cues):
+                be = self.open(path=":memory:", use_cues=use_cues)
+                be.put(FAR, ref="cued", date="2026-01-01", fields=tired(), cues=[QUERY])
+                be.put(MIDDLE, ref="plain", date="2026-01-02", fields=tired())
+                hits = be.by_mood("tired", 10, near=QUERY)
+                found = {h.ref: h for h in be.find(QUERY, 10)}
+                by_ref = {h.ref: h for h in hits}
+                if use_cues:
+                    self.assertEqual(self.refs(hits)[0], "cued")
+                    self.assertGreater(by_ref["cued"].score, 0.8)
+                    self.assertAlmostEqual(by_ref["cued"].score, found["cued"].score, places=9)
+                else:
+                    self.assertAlmostEqual(by_ref["cued"].score, max(0.0, _cosine(QUERY, FAR)), places=6)
+                    self.assertLess(by_ref["cued"].score, 0.8)
+
+    def test_the_cue_bar_rises_with_the_cues_beyond_the_third_as_in_find(self):
+        be = self.open(path=":memory:", cue_margin=0.0, cue_margin_step=0.1)
+        be.put(FAR, ref="many", date="2026-01-01", fields=tired(), cues=[QUERY, "one", "two", "three", "four"])
+        found = {h.ref: h for h in be.find(QUERY, 10)}
+        hit = be.by_mood("tired", 10, near=QUERY)[0]
+        self.assertAlmostEqual(hit.score, found["many"].score, places=9)
+
+    def test_a_query_just_searched_for_costs_no_second_embeddings_call(self):
+        be = self.filled()
+        be.find(QUERY, 5)
+        calls = len(self.server.requests)
+        be.by_mood("tired", 10, near=QUERY)
+        self.assertEqual(len(self.server.requests), calls)
+        be.by_mood("tired", 10, near="a different message")
+        self.assertEqual(len(self.server.requests), calls + 1)
+        be.by_mood("tired", 10, near="a different message")  # and its vector is kept too
+        self.assertEqual(len(self.server.requests), calls + 1)
+        be.find("a different message", 5)
+        self.assertEqual(len(self.server.requests), calls + 1)
+
+    def test_a_failing_endpoint_raises_backend_error(self):
+        be = self.filled()
+        self.server.set("error")
+        with self.assertRaises(BackendError):
+            be.by_mood("tired", 10, near="never embedded before")
+        self.server.set("garbage")
+        with self.assertRaises(BackendError):
+            be.by_mood("tired", 10, near="never embedded before either")
+        self.server.set("ok")
+        self.assertEqual(len(be.by_mood("tired", 10, near="never embedded before")), 3)
+
+    def test_no_time_and_a_cancelled_call_raise_backend_error(self):
+        be = self.filled()
+        with self.assertRaises(BackendError):
+            be.by_mood("tired", 10, timeout=0.0, near=QUERY)
+        ctl = FakeCtl()
+        ctl.cancelled = True
+        with self.assertRaises(BackendError):
+            be.by_mood("tired", 10, ctl=ctl, near=QUERY)
+        with self.assertRaises(BackendError):
+            be.by_mood("tired", 10, ctl=ctl, near="something else")
+
+    def test_a_call_cancelled_after_the_listing_raises_backend_error(self):
+        be = self.filled()
+        ctl = FakeCtl()
+        ctl.cancelled = False
+        real = be._loaded
+
+        def loaded_then_cancelled(deadline, cues):
+            out = real(deadline, cues)
+            ctl.cancelled = True
+            return out
+
+        with mock.patch.object(be, "_loaded", loaded_then_cancelled):
+            with self.assertRaises(BackendError):
+                be.by_mood("tired", 10, ctl=ctl, near=QUERY)
+
+    def test_a_budget_spent_after_the_listing_raises_backend_error(self):
+        real = _sqlfile.mood_rows
+
+        def listed_then_late(*args, **kwargs):
+            out = real(*args, **kwargs)
+            time.sleep(0.15)
+            return out
+
+        be = self.filled()
+        be.by_mood("tired", 10, near=QUERY)  # the query vector is cached now: no embeddings request can fail first
+        with mock.patch.object(_sqlfile, "mood_rows", listed_then_late), \
+                mock.patch.object(be, "_loaded", side_effect=AssertionError("loaded after the budget was spent")):
+            with self.assertRaises(BackendError):
+                be.by_mood("tired", 10, timeout=0.05, near=QUERY)
+
+    def test_a_budget_spent_while_the_vectors_load_raises_backend_error(self):
+        be = self.filled()
+        real = be._loaded
+
+        def loaded_then_late(deadline, cues):
+            out = real(deadline, cues)
+            time.sleep(0.15)
+            return out
+
+        with mock.patch.object(be, "_loaded", loaded_then_late):
+            with self.assertRaises(BackendError):
+                be.by_mood("tired", 10, timeout=0.1, near=QUERY)
+
+    def test_a_vector_of_another_size_raises_backend_error_as_find_does(self):
+        be = self.filled()
+        self.server.set(dims=8)
+        with self.assertRaises(BackendError):
+            be.by_mood("tired", 10, near="a query of another size")
+
+    def test_only_the_newest_max_mood_scan_memories_are_scored(self):
+        self.assertEqual(MAX_MOOD_SCAN, 1000)
+        be = self.filled()
+        with mock.patch.object(embedding_module, "MAX_MOOD_SCAN", 2):
+            hits = be.by_mood("tired", 10, near=QUERY)
+        self.assertEqual(sorted(self.refs(hits)), ["mid", "new-far"])  # the closest one is the oldest: out of the scan
+        self.assertEqual(self.refs(hits)[0], "mid")
+
+    def test_a_memory_whose_vector_is_missing_comes_last(self):
+        be = self.filled()
+        real = be._loaded
+
+        def without(deadline, cues):
+            snapshot, owned, version = real(deadline, cues)
+            return [(ref, vec) for ref, vec in snapshot if ref != "old-close"], owned, version
+
+        with mock.patch.object(be, "_loaded", without):
+            hits = be.by_mood("tired", 10, near=QUERY)
+        self.assertEqual(self.refs(hits)[-1], "old-close")
+        self.assertEqual(len(hits), 3)
+        self.assertEqual(hits[-1].score, 0.0)
+
+    def test_one_statement_lists_the_memories_with_the_scan_limit_and_no_vector_is_read_from_the_file(self):
+        be = self.filled()
+        be.by_mood("tired", 10, near=QUERY)  # loads the cache
+        calls = []
+        real = embedding_module._sqlfile.mood_rows
+
+        def spy(read, stored, mood, limit, budget, ctl):
+            calls.append((mood, limit))
+            return real(read, stored, mood, limit, budget, ctl)
+
+        with mock.patch.object(embedding_module._sqlfile, "mood_rows", spy):
+            be.by_mood("tired", 3, near=QUERY)
+            be.by_mood("tired", 3)
+        self.assertEqual(calls, [("tired", MAX_MOOD_SCAN), ("tired", 3)])
+
+    def test_a_write_by_another_connection_is_seen(self):
+        be = self.filled()
+        be.by_mood("tired", 10, near=QUERY)
+        other = self.open(path=self.path)
+        other.put(QUERY, ref="fresh", date="2026-01-02", fields=tired())
+        self.assertEqual(self.refs(be.by_mood("tired", 10, near=QUERY))[0], "fresh")
+
+    def test_a_whitespace_only_near_is_asked_for_nothing_and_answers_newest_first(self):
+        be = self.filled()
+        before = len(self.server.requests)
+        hits = be.by_mood("tired", 10, near="   ")
+        self.assertEqual(self.refs(hits), ["new-far", "mid", "old-close"])
+        self.assertEqual(len(self.server.requests), before)
+
+    def test_a_read_only_store_answers_by_similarity_too(self):
+        be = self.filled()
+        be.close()
+        ro = self.open(writable=False)
+        self.assertEqual(self.refs(ro.by_mood("tired", 1, near=QUERY)), ["old-close"])
 
 
 class _FileWithoutMood:
@@ -414,6 +714,16 @@ class Plain(MemoryBackend):
         return []
 
 
+class NearMoody(Moody):
+    """A child that can order by similarity and records the `near` it was given."""
+
+    mood_near = True
+
+    def by_mood(self, mood, limit, timeout=None, ctl=None, near=None):
+        self.calls.append((mood, limit, timeout, ctl, near))
+        return [Hit(ref="near-" + str(self.cue_search), score=0.5 if near else 0.0, text="t", date="2026-03-01")]
+
+
 class HybridByMoodTest(unittest.TestCase):
     def test_it_asks_the_vector_child(self):
         keyword, vector = Moody("keyword"), Moody("vector")
@@ -474,6 +784,58 @@ class HybridByMoodTest(unittest.TestCase):
         be.put("in April", ref="a", date="2026-04-05", fields=tired())
         be.put("another", ref="o", date="2026-04-06", fields={"mood": "sad"})
         self.assertEqual([h.ref for h in be.by_mood("tired", 5)], ["a", "m"])
+
+
+class HybridNearTest(unittest.TestCase):
+    def test_it_passes_near_on_to_a_vector_child_that_has_the_similarity_order(self):
+        keyword, vector = Moody("keyword"), NearMoody("vector")
+        be = hybrid_of(keyword, vector, writable=False)
+        self.assertIs(be.mood_near, True)
+        hits = be.by_mood("tired", 3, near="a message")
+        self.assertEqual([(h.ref, h.score) for h in hits], [("near-vector", 0.5)])
+        self.assertEqual(vector.calls[0][4], "a message")
+        self.assertEqual(keyword.calls, [])
+        be.by_mood("tired", 3)
+        self.assertIsNone(vector.calls[1][4])
+
+    def test_it_asks_a_child_without_the_similarity_order_without_near(self):
+        child = Moody("vector")  # its by_mood has no `near` parameter at all
+        be = hybrid_of(Plain(), child, writable=False)
+        self.assertIs(be.mood_near, False)
+        hits = be.by_mood("tired", 3, near="a message")
+        self.assertEqual([h.ref for h in hits], ["from-vector"])
+        self.assertEqual(child.calls[0][:2], ("tired", 3))
+
+    def test_it_takes_mood_near_from_the_child_it_delegates_to(self):
+        be = hybrid_of(NearMoody("keyword"), Moody("vector"), writable=False)
+        self.assertIs(be.mood_near, False)  # the vector child answers, and it cannot
+        be = hybrid_of(Plain(), NearMoody("first"), Moody("second"), writable=False)
+        self.assertIs(be.mood_near, True)
+        be = hybrid_of(Plain(), writable=False)
+        self.assertFalse(getattr(be, "mood_near", False))
+
+    def test_a_bad_near_is_a_value_error_before_any_child_is_asked(self):
+        vector = NearMoody("vector")
+        be = hybrid_of(vector, writable=False)
+        for bad in ("", "x" * (MAX_NEAR + 1), 3, ["x"]):
+            with self.assertRaises(ValueError):
+                be.by_mood("tired", 3, near=bad)
+        self.assertEqual(vector.calls, [])
+
+    def test_a_hybrid_of_a_keyword_and_a_vector_store_orders_by_similarity(self):
+        server = FakeEmbeddingServer()
+        self.addCleanup(server.stop)
+        from feiyu_memgate import registry
+        be = registry.create("backend", {"type": "hybrid", "children": [
+            {"type": "sqlite", "path": ":memory:"},
+            {"type": "embedding", "path": ":memory:", "url": server.url, "model": "fake-model",
+             "floor": 0.0, "ceil": 1.0}]})
+        self.addCleanup(be.close)
+        be.put(CLOSE, ref="old", date="2026-01-01", fields=tired())
+        be.put(FAR, ref="new", date="2026-04-01", fields=tired())
+        self.assertIs(be.mood_near, True)
+        self.assertEqual([h.ref for h in be.by_mood("tired", 5)], ["new", "old"])
+        self.assertEqual([h.ref for h in be.by_mood("tired", 5, near=QUERY)], ["old", "new"])
 
 
 if __name__ == "__main__":
